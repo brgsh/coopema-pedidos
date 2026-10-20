@@ -13,7 +13,8 @@ apt-get install -y git python3-venv
 
 id coopema &>/dev/null || useradd --system --home "$DADOS" --shell /usr/sbin/nologin coopema
 install -d -o coopema -g coopema -m 750 "$DADOS" /var/backups/coopema-pedidos
-install -d -m 750 /etc/coopema-pedidos
+install -d -m 750 -g coopema /etc/coopema-pedidos
+chgrp coopema /etc/coopema-pedidos   # garante o grupo se a pasta já existia
 
 if [ ! -d "$APP/.git" ]; then
     git clone "$REPO" "$APP"   # como root, que tem acesso ao repositório privado

@@ -53,50 +53,72 @@
     {% endif %}
   </div>
 
+  {% if cliente %}
   <h2 class="secao">
-    Cotas{% if contrato %} — {{ contrato }}{% endif %}
-    {% if contratos|length > 1 %}
-    <select aria-label="Contrato" style="width:auto; font-size:14px;"
-      onchange="location.search = '?contrato=' + this.value">
-      {% for c in contratos %}<option value="{{ c.pk }}" {% if c == contrato %}selected{% endif %}>{{ c }} ({{ c.inicio|date:"d/m/y" }} a {{ c.fim|date:"d/m/y" }})</option>{% endfor %}
-    </select>
-    {% endif %}
+    Contratos
+    <a href="{% url 'contrato_novo' %}?cliente={{ cliente.pk }}" class="btn btn-secondary btn-sm">+ Novo contrato</a>
   </h2>
-  {% if contrato %}
-  <input type="hidden" name="contrato" value="{{ contrato.pk }}">
-  <p class="discreto" style="margin:-.25rem 0 .75rem;">
-    Vigência de {{ contrato.inicio|date:"d/m/Y" }} a {{ contrato.fim|date:"d/m/Y" }}.
-    Marque o que o cliente pode pedir, a quantidade contratada e o preço. Mudar o preço vale para os próximos pedidos.
-    Um produto que já tem pedidos neste contrato não pode ser retirado.
-  </p>
-  {% else %}
-  <div class="aviso aviso-atencao">
-    <strong>Nenhum contrato cadastrado.</strong>
-    As cotas pertencem a um contrato com vigência. <a href="{% url 'contrato_novo' %}">Crie o primeiro contrato</a> e depois volte aqui.
-  </div>
-  {% endif %}
-  {% if contrato %}
-  <div class="card card-tabela tabela">
+  {% if contratos %}
+  <div class="card card-tabela tabela" style="margin-bottom:1.25rem;">
     <table>
-      <thead><tr><th class="centro">Pode pedir</th><th>Produto</th><th class="num">Qtd. contratada</th><th class="num">Preço (R$)</th><th class="num">Já pedido</th></tr></thead>
+      <thead><tr><th>Contrato</th><th class="so-largo">Chamada</th><th>Vigência</th><th></th></tr></thead>
       <tbody>
-        {% for l in linhas %}
+        {% for c in contratos %}
         <tr>
-          <td class="centro"><input type="checkbox" name="ativo_{{ l.produto.pk }}" id="ativo_{{ l.produto.pk }}" value="1" {% if l.marcado %}checked{% endif %} data-linha="{{ l.produto.pk }}"></td>
-          <td>
-            <label for="ativo_{{ l.produto.pk }}" style="margin:0; font-weight:normal;">{{ l.produto.nome }} <span class="discreto">({{ l.produto.unidade }})</span></label>
-            {% if not l.produto.ativo %}<span class="selo selo-bloqueado">produto desativado</span>{% endif %}
-          </td>
-          <td class="num"><input type="text" inputmode="decimal" style="width:110px; text-align:right;" name="quantidade_{{ l.produto.pk }}" id="qtd_{{ l.produto.pk }}" value="{{ l.quantidade|qtd_campo }}" placeholder="—" aria-label="Quantidade contratada de {{ l.produto.nome }}" {% if not l.marcado %}disabled{% endif %}></td>
-          <td class="num"><input type="text" inputmode="decimal" style="width:100px; text-align:right;" name="preco_{{ l.produto.pk }}" id="preco_{{ l.produto.pk }}" value="{{ l.preco|qtd_campo }}" placeholder="0" aria-label="Preço de {{ l.produto.nome }}" {% if not l.marcado %}disabled{% endif %}></td>
-          <td class="num discreto">{% if l.cp %}{{ l.consumido|qtd }}{% else %}—{% endif %}</td>
+          <td><a href="{% url 'contrato_detalhe' c.pk %}"><strong>{% if c.numero %}Nº {{ c.numero }}{% else %}sem número{% endif %}</strong></a>
+            {% if c.arquivo %}<a href="{% url 'contrato_arquivo' c.pk %}" target="_blank" title="Contrato assinado">📄</a>{% endif %}</td>
+          <td class="so-largo discreto">{{ c.chamada|default:"—" }}</td>
+          <td>{{ c.inicio|date:"d/m/Y" }} a {{ c.fim|date:"d/m/Y" }}
+            {% with s=c.situacao %}<span class="selo {% if s == 'vigente' %}selo-ativo{% elif s == 'futuro' %}selo-neutro{% else %}selo-cancelado{% endif %}">{{ s }}</span>{% endwith %}</td>
+          <td class="acoes-celula">{% if c == contrato %}<span class="discreto">cotas abaixo</span>{% else %}<a href="?contrato={{ c.pk }}" class="btn btn-secondary btn-sm">Ver cotas</a>{% endif %}</td>
         </tr>
-        {% empty %}
-        <tr><td colspan="5" class="vazio">Nenhum produto cadastrado. <a href="{% url 'produto_novo' %}">Cadastrar produtos</a> primeiro.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% else %}
+  <div class="aviso aviso-atencao">
+    <strong>Este colégio ainda não tem contrato.</strong>
+    Sem contrato vigente, ele não consegue fazer pedidos.
+    <a href="{% url 'contrato_novo' %}?cliente={{ cliente.pk }}">Criar contrato</a> ou adicioná-lo a uma chamada pública em Cadastros → Contratos.
+  </div>
+  {% endif %}
+  {% else %}
+  <h2 class="secao">Contrato</h2>
+  <div class="card">
+    {% if chamadas %}
+    <div class="grade-form">
+      <div class="campo">
+        <label for="id_chamada">Chamada pública <span class="discreto">(opcional)</span></label>
+        <select name="chamada" id="id_chamada">
+          <option value="">— criar o contrato depois —</option>
+          {% for c in chamadas %}<option value="{{ c.pk }}" {% if c == chamada %}selected{% endif %}>{{ c }} ({{ c.inicio|date:"d/m/Y" }} a {{ c.fim|date:"d/m/Y" }})</option>{% endfor %}
+        </select>
+        <div class="ajuda">O contrato do colégio é criado nesta chamada, com a vigência dela.</div>
+      </div>
+      <div class="campo">
+        <label for="id_numero_contrato">Nº do contrato <span class="discreto">(opcional)</span></label>
+        <input type="text" name="numero_contrato" id="id_numero_contrato" value="{{ numero_contrato }}" maxlength="50">
+      </div>
+    </div>
+    {% else %}
+    <p class="discreto">Nenhuma chamada pública cadastrada. Cadastre o colégio agora e crie o contrato depois.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if contrato or not cliente and chamadas %}
+  <h2 class="secao">Cotas{% if contrato %} — {% if contrato.numero %}contrato nº {{ contrato.numero }}{% else %}contrato sem número{% endif %}{% endif %}</h2>
+  {% if contrato %}
+  <input type="hidden" name="contrato" value="{{ contrato.pk }}">
+  <p class="discreto" style="margin:-.25rem 0 .75rem;">
+    Vigência de {{ contrato.inicio|date:"d/m/Y" }} a {{ contrato.fim|date:"d/m/Y" }}.
+    Marque o que o colégio pode pedir, a quantidade contratada e o preço. Mudar o preço vale para os próximos pedidos.
+  </p>
+  {% else %}
+  <p class="discreto" style="margin:-.25rem 0 .75rem;">Valem para o contrato criado na chamada escolhida acima.</p>
+  {% endif %}
+  {% include 'pedidos/cadastros/_tabela_cotas.html' %}
   {% endif %}
 
   <div class="acoes">
@@ -111,16 +133,4 @@
 <form method="post" id="form-acesso" action="{% url 'cliente_acesso' cliente.pk %}"
   onsubmit="return confirm('{% if cliente.user.is_active %}Bloquear o acesso de {{ cliente|escapejs }}?{% else %}Liberar o acesso de {{ cliente|escapejs }}?{% endif %}');">{% csrf_token %}</form>
 {% endif %}
-{% endblock %}
-
-{% block scripts %}
-<script>
-document.querySelectorAll('input[data-linha]').forEach(function (caixa) {
-  caixa.addEventListener('change', function () {
-    var id = caixa.dataset.linha;
-    ['qtd_', 'preco_'].forEach(function (prefixo) { document.getElementById(prefixo + id).disabled = !caixa.checked; });
-    if (caixa.checked) document.getElementById('qtd_' + id).focus();
-  });
-});
-</script>
 {% endblock %}

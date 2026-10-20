@@ -4,7 +4,7 @@ from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 
-from .models import UNIDADES, Cliente, Contrato, Produto
+from .models import UNIDADES, Chamada, Cliente, Contrato, Pedido, Produto
 
 USUARIO_VALIDO = re.compile(r'^[a-z0-9._-]{3,150}$')
 
@@ -139,32 +139,79 @@ class ProdutoForm(forms.ModelForm):
         return preco
 
 
-class ContratoForm(forms.ModelForm):
-    copiar_de = forms.ModelChoiceField(
-        label='Copiar as cotas de', required=False, queryset=None, empty_label='— começar sem cotas —',
-        help_text='Para renovar: traz as escolas, produtos, quantidades e preços de outro contrato.',
-    )
+DATA = forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')
 
-    class Meta:
-        model = Contrato
-        fields = ['nome', 'inicio', 'fim', 'observacoes']
-        widgets = {
-            'inicio': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
-            'fim': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
-            'observacoes': forms.Textarea(attrs={'rows': 2}),
-        }
-        help_texts = {'nome': 'Ex.: Chamada Pública 01/2026 — Escolas estaduais'}
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if self.instance.pk:
-            del self.fields['copiar_de']
-        else:
-            self.fields['copiar_de'].queryset = Contrato.objects.all()
-
+class _Vigencia(forms.ModelForm):
     def clean(self):
         dados = super().clean()
         inicio, fim = dados.get('inicio'), dados.get('fim')
         if inicio and fim and fim < inicio:
             self.add_error('fim', 'O fim da vigência deve ser depois do início.')
         return dados
+
+
+class ChamadaForm(_Vigencia):
+    copiar_de = forms.ModelChoiceField(
+        label='Renovar a partir de', required=False, queryset=Chamada.objects.all(),
+        empty_label='— chamada nova, sem contratos —',
+        help_text='Cria um contrato novo (com as datas acima) para cada colégio da chamada escolhida, '
+                  'com as mesmas cotas e preços. Os números dos contratos ficam em branco para você preencher.',
+    )
+
+    class Meta:
+        model = Chamada
+        fields = ['nome', 'inicio', 'fim', 'observacoes']
+        widgets = {'inicio': DATA, 'fim': DATA, 'observacoes': forms.Textarea(attrs={'rows': 2})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            del self.fields['copiar_de']
+
+
+class ContratoForm(_Vigencia):
+    class Meta:
+        model = Contrato
+        fields = ['cliente', 'chamada', 'numero', 'inicio', 'fim', 'arquivo', 'observacoes']
+        widgets = {'inicio': DATA, 'fim': DATA, 'observacoes': forms.Textarea(attrs={'rows': 2}),
+                   'arquivo': forms.ClearableFileInput(attrs={'accept': '.pdf,.jpg,.jpeg,.png'})}
+        help_texts = {'inicio': 'Se ficar em branco, usa a da chamada.', 'fim': 'Se ficar em branco, usa a da chamada.'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['cliente'].queryset = Cliente.objects.order_by('nome')
+        self.fields['inicio'].required = self.fields['fim'].required = False
+        if self.instance.pk:
+            self.fields['cliente'].disabled = True
+
+    def clean(self):
+        dados = super().clean()
+        chamada = dados.get('chamada')
+        for campo in ('inicio', 'fim'):
+            if not dados.get(campo):
+                if chamada:
+                    dados[campo] = getattr(chamada, campo)
+                else:
+                    self.add_error(campo, 'Informe a data (ou escolha uma chamada pública).')
+        cliente = dados.get('cliente') or (self.instance.cliente if self.instance.pk else None)
+        if cliente and dados.get('inicio') and dados.get('fim') and not self.errors:
+            outros = Contrato.objects.filter(cliente=cliente, inicio__lte=dados['fim'], fim__gte=dados['inicio'])
+            if self.instance.pk:
+                outros = outros.exclude(pk=self.instance.pk)
+            conflito = outros.first()
+            if conflito:
+                raise forms.ValidationError(
+                    f'{cliente} já tem o {conflito} vigente de {conflito.inicio:%d/%m/%Y} a {conflito.fim:%d/%m/%Y}, '
+                    'que se sobrepõe a estas datas.'
+                )
+            if chamada and Contrato.objects.filter(chamada=chamada, cliente=cliente).exclude(pk=self.instance.pk).exists():
+                raise forms.ValidationError(f'{cliente} já tem um contrato nesta chamada.')
+        return dados
+
+
+class AFForm(forms.ModelForm):
+    class Meta:
+        model = Pedido
+        fields = ['af_numero', 'af_arquivo']
+        widgets = {'af_arquivo': forms.ClearableFileInput(attrs={'accept': '.pdf,.jpg,.jpeg,.png'})}

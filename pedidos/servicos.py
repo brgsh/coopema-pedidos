@@ -141,22 +141,9 @@ def cancelar_pedido(pedido, motivo, usuario):
     return pedido
 
 
-def verificar_sobreposicao(contrato, cliente):
-    """Um cliente não pode ter cotas em dois contratos com vigências que se cruzam."""
-    conflito = (
-        Contrato.objects.filter(cotas__cliente=cliente, inicio__lte=contrato.fim, fim__gte=contrato.inicio)
-        .exclude(pk=contrato.pk).distinct().first()
-    )
-    if conflito:
-        raise ValidationError(
-            f'{cliente} já tem cotas no contrato "{conflito}" ({conflito.inicio:%d/%m/%Y} a '
-            f'{conflito.fim:%d/%m/%Y}), que se sobrepõe a este.'
-        )
-
-
-def atualizar_cotas(contrato, cliente, linhas):
+def atualizar_cotas(contrato, linhas):
     """
-    Grava as cotas de um cliente num contrato.
+    Grava as cotas de um contrato (de um colégio).
 
     `linhas` é uma lista de dicts {produto, ativo, quantidade, preco} (texto cru do formulário
     ou da planilha). Valida tudo antes de gravar: ou salva tudo, ou nada.
@@ -164,7 +151,7 @@ def atualizar_cotas(contrato, cliente, linhas):
     """
     erros = []
     criar, alterar, remover = [], [], []
-    existentes = {cp.produto_id: cp for cp in ClienteProduto.objects.filter(contrato=contrato, cliente=cliente)
+    existentes = {cp.produto_id: cp for cp in ClienteProduto.objects.filter(contrato=contrato)
                   .select_related('contrato')}
 
     for linha in linhas:
@@ -198,17 +185,12 @@ def atualizar_cotas(contrato, cliente, linhas):
             )
             continue
         if cp is None:
-            criar.append(ClienteProduto(contrato=contrato, cliente=cliente, produto=produto,
+            criar.append(ClienteProduto(contrato=contrato, cliente_id=contrato.cliente_id, produto=produto,
                                         quantidade_total=quantidade, preco=preco))
         elif cp.quantidade_total != quantidade or cp.preco != preco:
             cp.quantidade_total, cp.preco = quantidade, preco
             alterar.append(cp)
 
-    if criar and not existentes:
-        try:
-            verificar_sobreposicao(contrato, cliente)
-        except ValidationError as erro:
-            erros.extend(erro.messages)
     if erros:
         raise ValidationError(erros)
 
@@ -220,11 +202,11 @@ def atualizar_cotas(contrato, cliente, linhas):
     return len(criar), len(alterar), len(remover)
 
 
-def aplicar_precos(contrato, precos):
-    """Define o preço de cada produto ({produto_id: Decimal}) para todos os clientes do contrato."""
+def aplicar_precos(contratos, precos):
+    """Define o preço de cada produto ({produto_id: Decimal}) em todos os contratos indicados."""
     alteradas = 0
     with transaction.atomic():
-        for cp in ClienteProduto.objects.filter(contrato=contrato, produto_id__in=precos.keys()):
+        for cp in ClienteProduto.objects.filter(contrato__in=contratos, produto_id__in=precos.keys()):
             if cp.preco != precos[cp.produto_id]:
                 cp.preco = precos[cp.produto_id]
                 cp.save()  # um a um, para ficar na auditoria
@@ -232,23 +214,40 @@ def aplicar_precos(contrato, precos):
     return alteradas
 
 
-def copiar_cotas(origem, destino):
-    """Copia todas as cotas de um contrato para outro (renovação). Retorna quantas foram criadas."""
+def _conflito(cliente, inicio, fim):
+    return Contrato.objects.filter(cliente=cliente, inicio__lte=fim, fim__gte=inicio).first()
+
+
+def criar_contratos(chamada, clientes):
+    """Cria, com as datas da chamada, um contrato para cada colégio que ainda não tem um nela."""
+    erros, criados = [], []
     with transaction.atomic():
-        clientes = Cliente.objects.filter(cotas__contrato=origem).distinct()
-        erros = []
+        ja_tem = set(chamada.contratos.values_list('cliente_id', flat=True))
         for cliente in clientes:
-            try:
-                verificar_sobreposicao(destino, cliente)
-            except ValidationError as erro:
-                erros.extend(erro.messages)
+            if cliente.pk in ja_tem:
+                continue
+            conflito = _conflito(cliente, chamada.inicio, chamada.fim)
+            if conflito:
+                erros.append(f'{cliente}: já tem o {conflito} ({conflito.inicio:%d/%m/%Y} a {conflito.fim:%d/%m/%Y}).')
+                continue
+            criados.append(Contrato.objects.create(cliente=cliente, chamada=chamada,
+                                                   inicio=chamada.inicio, fim=chamada.fim))
         if erros:
+            transaction.set_rollback(True)
             raise ValidationError(erros)
-        criadas = 0
-        for cp in origem.cotas.all():
-            _, novo = ClienteProduto.objects.get_or_create(
-                contrato=destino, cliente_id=cp.cliente_id, produto_id=cp.produto_id,
-                defaults={'quantidade_total': cp.quantidade_total, 'preco': cp.preco},
-            )
-            criadas += novo
-    return criadas
+    return criados
+
+
+def renovar_chamada(origem, nova):
+    """Novo contrato na chamada `nova` para cada colégio de `origem`, com as mesmas cotas."""
+    with transaction.atomic():
+        anteriores = list(origem.contratos.select_related('cliente').prefetch_related('cotas'))
+        novos = {c.cliente_id: c for c in criar_contratos(nova, [c.cliente for c in anteriores])}
+        for anterior in anteriores:
+            novo = novos.get(anterior.cliente_id)
+            if novo is None:
+                continue
+            for cp in anterior.cotas.all():
+                ClienteProduto.objects.create(contrato=novo, cliente_id=novo.cliente_id, produto_id=cp.produto_id,
+                                              quantidade_total=cp.quantidade_total, preco=cp.preco)
+    return len(novos)

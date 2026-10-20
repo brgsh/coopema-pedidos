@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Sum
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -17,7 +17,8 @@ from django.views.decorators.http import require_POST
 
 from . import prazo, servicos
 from .auditoria import descrever, eventos_recentes
-from .models import Cliente, ItemPedido, Pedido
+from .forms import AFForm
+from .models import Cliente, Contrato, ItemPedido, Pedido
 from .guias import gerar_guias_pdf
 from .recibo import gerar_recibo_pdf
 from .relatorios import gerar_relatorio_xlsx
@@ -105,6 +106,12 @@ def _formulario_pedido(request, cliente, *, como_admin):
         if not pode_enviar:
             messages.error(request, 'O prazo para pedidos desta semana está encerrado.')
             return redirect(request.path)
+        af = AFForm(request.POST, request.FILES, instance=pedido)
+        if not af.is_valid():
+            for erros in af.errors.values():
+                for texto in erros:
+                    messages.error(request, texto)
+            return redirect(request.path)
         try:
             quantidades = {
                 cp.produto_id: servicos.ler_quantidade(request.POST.get(f'quantidade_{cp.produto_id}'))
@@ -114,6 +121,11 @@ def _formulario_pedido(request, cliente, *, como_admin):
         except ValidationError as erro:
             _mensagens_de_erro(request, erro)
             return redirect(request.path)
+        if af.cleaned_data.get('af_numero') or af.cleaned_data.get('af_arquivo'):
+            pedido.af_numero = af.cleaned_data['af_numero'] or pedido.af_numero
+            if af.cleaned_data.get('af_arquivo'):
+                pedido.af_arquivo = af.cleaned_data['af_arquivo']
+            pedido.save()
         acao = 'registrado' if criado else 'alterado'
         messages.success(request, f'Pedido #{pedido.pk:04d} {acao}. Entrega em {pedido.data_entrega:%d/%m/%Y}.')
         if como_admin:
@@ -306,3 +318,57 @@ def guia_pedido(request, pedido_id):
     pedido = get_object_or_404(Pedido.objects.select_related('cliente'), pk=pedido_id)
     vias = 2 if request.GET.get('vias') == '2' else 1
     return _pdf(gerar_guias_pdf([pedido], vias), f'guia_pedido_{pedido.pk:04d}.pdf')
+
+
+# ─── Arquivos (contrato assinado e AF) ───────────────────────────────────────
+# Não ficam em pasta pública: só a COOPEMA e o próprio colégio conseguem abrir.
+
+def _pode_ver(user, cliente):
+    return user.is_staff or getattr(user, 'cliente', None) == cliente
+
+
+def _arquivo(campo, nome):
+    if not campo:
+        raise Http404
+    try:
+        arquivo = campo.open('rb')
+    except FileNotFoundError:
+        raise Http404
+    extensao = campo.name.rsplit('.', 1)[-1].lower()
+    return FileResponse(arquivo, filename=f'{nome}.{extensao}', as_attachment=False)
+
+
+@login_required
+def contrato_arquivo(request, contrato_id):
+    contrato = get_object_or_404(Contrato, pk=contrato_id)
+    if not _pode_ver(request.user, contrato.cliente):
+        raise Http404
+    return _arquivo(contrato.arquivo, f'contrato_{contrato.numero or contrato.pk}'.replace('/', '-'))
+
+
+@login_required
+def af_arquivo(request, pedido_id):
+    pedido = get_object_or_404(Pedido, pk=pedido_id)
+    if not _pode_ver(request.user, pedido.cliente):
+        raise Http404
+    return _arquivo(pedido.af_arquivo, f'AF_pedido_{pedido.pk:04d}')
+
+
+@login_required
+@require_POST
+def pedido_af(request, pedido_id):
+    """Anexa ou troca a AF de um pedido ativo (colégio dono ou COOPEMA)."""
+    pedido = get_object_or_404(Pedido, pk=pedido_id, status=Pedido.ATIVO)
+    if not _pode_ver(request.user, pedido.cliente):
+        raise Http404
+    form = AFForm(request.POST, request.FILES, instance=pedido)
+    if form.is_valid():
+        form.save()
+        messages.success(request, f'AF do pedido #{pedido.pk:04d} salva.')
+    else:
+        for erros in form.errors.values():
+            for texto in erros:
+                messages.error(request, texto)
+    if request.user.is_staff:
+        return redirect('admin_pedidos_cliente', cliente_id=pedido.cliente_id)
+    return redirect('historico')

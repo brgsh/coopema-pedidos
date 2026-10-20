@@ -4,37 +4,66 @@
 {% block content %}
 <div class="cabecalho">
   <div><h1>Cadastros</h1></div>
-  <a href="{% url 'contrato_novo' %}" class="btn btn-primary">+ Novo contrato</a>
+  <div class="botoes" style="margin:0;">
+    <a href="{% url 'chamada_nova' %}" class="btn btn-primary">+ Chamada pública</a>
+    <a href="{% url 'contrato_novo' %}" class="btn btn-secondary">+ Contrato avulso</a>
+  </div>
 </div>
 {% include 'pedidos/cadastros/_abas.html' %}
 
-<p class="discreto" style="margin-bottom:1rem;">
-  Cada contrato tem uma vigência. As cotas das escolas pertencem a um contrato, e o saldo conta só os pedidos
-  com entrega dentro dela. Para renovar, crie um contrato novo copiando as cotas do anterior.
-</p>
+{% if sem_contrato %}
+<div class="aviso aviso-atencao">
+  <strong>{{ sem_contrato }} colégio{{ sem_contrato|pluralize }} com acesso não {{ sem_contrato|pluralize:"tem,têm" }} contrato vigente</strong>
+  e não {{ sem_contrato|pluralize:"consegue,conseguem" }} fazer pedidos. Adicione-os a uma chamada pública abaixo.
+</div>
+{% endif %}
 
-<div class="lista">
-  {% for c in contratos %}
+<h2 class="secao" style="margin-top:0;">Chamadas públicas</h2>
+<p class="discreto" style="margin:-.25rem 0 .75rem;">
+  Cada colégio tem o seu contrato. A chamada pública agrupa os contratos do mesmo edital: é nela que você cria
+  os contratos de vários colégios de uma vez, preenche as cotas pela planilha e renova para o ano seguinte.
+</p>
+<div class="lista" style="margin-bottom:2rem;">
+  {% for c in chamadas %}
   <div class="linha-lista">
     <div class="info">
-      <div class="titulo">
-        <a href="{% url 'contrato_detalhe' c.pk %}">{{ c }}</a>
-        {% with s=c.situacao %}
-        <span class="selo {% if s == 'vigente' %}selo-ativo{% elif s == 'futuro' %}selo-neutro{% else %}selo-cancelado{% endif %}">{{ s }}</span>
-        {% endwith %}
-      </div>
-      <div class="discreto">
-        {{ c.inicio|date:"d/m/Y" }} a {{ c.fim|date:"d/m/Y" }} ·
-        {{ c.n_clientes }} cliente{{ c.n_clientes|pluralize }} · {{ c.n_cotas }} cota{{ c.n_cotas|pluralize }}
-      </div>
+      <div class="titulo"><a href="{% url 'chamada_detalhe' c.pk %}">{{ c }}</a></div>
+      <div class="discreto">{{ c.inicio|date:"d/m/Y" }} a {{ c.fim|date:"d/m/Y" }} · {{ c.n_contratos }} contrato{{ c.n_contratos|pluralize }}</div>
     </div>
-    <div class="botoes">
-      <a href="{% url 'contrato_detalhe' c.pk %}" class="btn btn-primary btn-sm">Abrir</a>
-      <a href="{% url 'contrato_planilha' c.pk %}" class="btn btn-secondary btn-sm">↓ Planilha de cotas</a>
-    </div>
+    <div class="botoes"><a href="{% url 'chamada_detalhe' c.pk %}" class="btn btn-primary btn-sm">Abrir</a></div>
   </div>
   {% empty %}
-  <div class="card"><p class="vazio">Nenhum contrato ainda. <a href="{% url 'contrato_novo' %}">Criar o primeiro</a>.</p></div>
+  <div class="card"><p class="vazio">Nenhuma chamada ainda. <a href="{% url 'chamada_nova' %}">Criar a primeira</a>.</p></div>
   {% endfor %}
+</div>
+
+<h2 class="secao">Contratos dos colégios</h2>
+<form method="get" class="filtros">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Buscar por colégio ou nº do contrato" aria-label="Buscar contrato">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    <option value="vigentes" {% if situacao == 'vigentes' %}selected{% endif %}>Vigentes</option>
+    <option value="futuros" {% if situacao == 'futuros' %}selected{% endif %}>Futuros</option>
+    <option value="encerrados" {% if situacao == 'encerrados' %}selected{% endif %}>Encerrados</option>
+    <option value="todos" {% if situacao == 'todos' %}selected{% endif %}>Todos</option>
+  </select>
+  <button type="submit" class="btn btn-secondary">Buscar</button>
+</form>
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Colégio</th><th>Nº</th><th class="so-largo">Chamada</th><th>Vigência</th><th class="num so-largo">Produtos</th></tr></thead>
+    <tbody>
+      {% for c in contratos %}
+      <tr>
+        <td><a href="{% url 'contrato_detalhe' c.pk %}"><strong>{{ c.cliente }}</strong></a></td>
+        <td>{{ c.numero|default:"—" }}{% if c.arquivo %} <a href="{% url 'contrato_arquivo' c.pk %}" target="_blank" title="Contrato assinado">📄</a>{% endif %}</td>
+        <td class="so-largo discreto">{{ c.chamada|default:"avulso" }}</td>
+        <td style="white-space:nowrap;">{{ c.inicio|date:"d/m/y" }} a {{ c.fim|date:"d/m/y" }}</td>
+        <td class="num so-largo">{% if c.n_cotas %}{{ c.n_cotas }}{% else %}<span class="saldo-zero">sem cotas</span>{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="vazio">Nenhum contrato encontrado.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
 </div>
 {% endblock %}

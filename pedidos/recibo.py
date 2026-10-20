@@ -13,6 +13,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import HRFlowable, Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from .formatos import numero, reais
+from .models import Contrato
 
 LOGO = Path(__file__).parent / 'static' / 'pedidos' / 'logo-completa.jpg'
 
@@ -79,6 +80,11 @@ def gerar_recibo_pdf(pedido):
                           ('Endereço de entrega:', cliente.endereco)):
         if valor:
             info.append([rotulo, Paragraph(escape(valor).replace('\n', '<br/>'), CELULA)])
+    contrato = Contrato.do_cliente(cliente, pedido.data_entrega)
+    if contrato and contrato.numero:
+        info.append(['Contrato:', f'Nº {contrato.numero}'])
+    if pedido.af_numero:
+        info.append(['AF:', f'Nº {pedido.af_numero}'])
     linha_situacao = len(info) + 2
     info += [
         ['Data do pedido:', timezone.localtime(pedido.data).strftime('%d/%m/%Y às %H:%M')],

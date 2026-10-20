@@ -8,7 +8,7 @@ telas do sistema, que aplicam as regras de saldo e prazo.
 from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
 
-from .models import Cliente, ClienteProduto, Contrato, ItemPedido, Pedido, Produto
+from .models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, Pedido, Produto
 
 
 class ContratoInline(admin.TabularInline):
@@ -41,10 +41,18 @@ class ProdutoAdmin(SimpleHistoryAdmin):
     search_fields = ('nome',)
 
 
-@admin.register(Contrato)
-class ContratoAdmin(SimpleHistoryAdmin):
+@admin.register(Chamada)
+class ChamadaAdmin(SimpleHistoryAdmin):
     list_display = ('nome', 'inicio', 'fim')
     search_fields = ('nome',)
+
+
+@admin.register(Contrato)
+class ContratoAdmin(SimpleHistoryAdmin):
+    list_display = ('__str__', 'chamada', 'inicio', 'fim')
+    list_filter = ('chamada',)
+    search_fields = ('numero', 'cliente__nome')
+    autocomplete_fields = ('cliente',)
 
 
 @admin.register(ClienteProduto)

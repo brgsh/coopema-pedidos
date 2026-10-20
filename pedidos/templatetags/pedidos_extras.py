@@ -16,6 +16,11 @@ def qtd(valor):
 
 
 @register.filter
+def chave(dicionario, chave):
+    return dicionario.get(chave, 0) if dicionario else 0
+
+
+@register.filter
 def qtd_campo(valor):
     """Valor para preencher um campo de quantidade: vazio quando não há.
     Texto (o que a pessoa digitou e voltou com erro) é devolvido como está."""

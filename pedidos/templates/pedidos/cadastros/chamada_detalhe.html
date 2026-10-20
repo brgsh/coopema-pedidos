@@ -1,0 +1,119 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ chamada }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'contratos_lista' %}">← Contratos</a>
+    <h1>{{ chamada }}</h1>
+    <p>Vigência padrão de {{ chamada.inicio|date:"d/m/Y" }} a {{ chamada.fim|date:"d/m/Y" }}{% if chamada.observacoes %} · {{ chamada.observacoes }}{% endif %}</p>
+  </div>
+  <a href="{% url 'chamada_editar' chamada.pk %}" class="btn btn-secondary btn-sm">Editar chamada</a>
+</div>
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ contratos|length }}</div><div class="rotulo-ind">colégios com contrato</div></div>
+  <div class="indicador"><div class="valor">{{ linhas|length }}</div><div class="rotulo-ind">produtos</div></div>
+  <div class="indicador"><div class="valor">{{ valor_total|reais }}</div><div class="rotulo-ind">valor total das cotas</div></div>
+</div>
+
+<h2 class="secao" style="margin-top:0;">Cotas em lote pela planilha</h2>
+<div class="card">
+  <ol style="padding-left:1.2rem; font-size:14px; display:grid; gap:.35rem; margin-bottom:1rem;">
+    <li>Baixe a planilha: uma linha por colégio desta chamada, uma coluna por produto, já com o que está cadastrado.</li>
+    <li>No Excel, preencha o <strong>nº do contrato</strong>, as quantidades (em branco ou zero = o colégio não pede
+      o produto) e, na linha <strong>PREÇO</strong>, o preço de cada produto para todos os colégios.</li>
+    <li>Envie de volta. Se algo estiver errado, nada é alterado e o sistema mostra o que corrigir.</li>
+  </ol>
+  <div class="botoes" style="margin:0; align-items:center;">
+    <a href="{% url 'chamada_planilha' chamada.pk %}" class="btn btn-success">↓ Baixar planilha de cotas</a>
+    <form method="post" action="{% url 'chamada_importar' chamada.pk %}" enctype="multipart/form-data"
+      style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center;">
+      {% csrf_token %}
+      <input type="file" name="planilha" accept=".xlsx" required aria-label="Planilha de cotas preenchida" style="font-size:14px; max-width:260px;">
+      <button type="submit" class="btn btn-primary">↑ Enviar planilha</button>
+    </form>
+  </div>
+</div>
+
+<h2 class="secao">Contratos desta chamada</h2>
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Colégio</th><th>Nº</th><th>Vigência</th><th class="num so-largo">Produtos</th></tr></thead>
+    <tbody>
+      {% for c in contratos %}
+      <tr>
+        <td><a href="{% url 'contrato_detalhe' c.pk %}"><strong>{{ c.cliente }}</strong></a></td>
+        <td>{{ c.numero|default:"—" }}{% if c.arquivo %} <a href="{% url 'contrato_arquivo' c.pk %}" target="_blank" title="Contrato assinado">📄</a>{% endif %}</td>
+        <td style="white-space:nowrap;">{{ c.inicio|date:"d/m/y" }} a {{ c.fim|date:"d/m/y" }}</td>
+        <td class="num so-largo">{% if c.n_cotas %}{{ c.n_cotas }}{% else %}<span class="saldo-zero">sem cotas</span>{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4" class="vazio">Nenhum colégio nesta chamada ainda. Adicione abaixo.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if fora %}
+<details class="card" {% if not contratos %}open{% endif %}>
+  <summary style="cursor:pointer; font-weight:600;">+ Adicionar colégios a esta chamada ({{ fora|length }} sem contrato nela)</summary>
+  <form method="post" action="{% url 'chamada_adicionar' chamada.pk %}" style="margin-top:1rem;">
+    {% csrf_token %}
+    <label class="caixa" style="margin-bottom:.75rem;"><input type="checkbox" id="marcar-todos"> <strong>Marcar todos</strong></label>
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:.35rem .75rem;">
+      {% for c in fora %}
+      <label class="caixa" style="font-size:14px;"><input type="checkbox" name="clientes" value="{{ c.pk }}" class="colegio"> {{ c }}</label>
+      {% endfor %}
+    </div>
+    <div class="acoes">
+      <p class="discreto" style="margin-right:auto;">Cria um contrato para cada colégio marcado, com as datas da chamada. Depois, preencha as cotas e os números pela planilha.</p>
+      <button type="submit" class="btn btn-primary">Criar contratos</button>
+    </div>
+  </form>
+</details>
+{% endif %}
+
+<h2 class="secao">Produtos e preços</h2>
+{% if linhas %}
+<form method="post" action="{% url 'chamada_precos' chamada.pk %}">
+  {% csrf_token %}
+  <div class="card card-tabela tabela">
+    <table>
+      <thead>
+        <tr><th>Produto</th><th class="num so-largo">Colégios</th><th class="num">Contratado</th><th class="num so-largo">Já pedido</th><th class="num">Uso</th><th class="num">Preço para todos (R$)</th></tr>
+      </thead>
+      <tbody>
+        {% for r in linhas %}
+        <tr>
+          <td><strong>{{ r.produto.nome }}</strong></td>
+          <td class="num so-largo">{{ r.clientes }}</td>
+          <td class="num">{{ r.contratado|qtd }} {{ r.produto.unidade }}</td>
+          <td class="num so-largo">{{ r.pedido|qtd }}</td>
+          <td class="num {% if r.percentual >= 90 %}saldo-zero{% elif r.percentual >= 70 %}forte{% endif %}">{{ r.percentual }}%</td>
+          <td class="num"><input type="text" inputmode="decimal" name="preco_{{ r.produto.pk }}" style="width:100px; text-align:right;"
+              value="{{ r.preco|qtd_campo }}" placeholder="{% if r.preco is None %}vários{% else %}0{% endif %}" aria-label="Preço de {{ r.produto.nome }}"></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="acoes">
+    <p class="discreto" style="margin-right:auto; max-width:520px;">O preço vale para todos os colégios desta chamada, nos próximos pedidos. "vários" = preços diferentes; deixe em branco para manter.</p>
+    <button type="submit" class="btn btn-primary">Aplicar preços</button>
+  </div>
+</form>
+{% else %}
+<div class="card"><p class="vazio">Nenhuma cota ainda. Use a planilha acima.</p></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+var todos = document.getElementById('marcar-todos');
+if (todos) todos.addEventListener('change', function () {
+  document.querySelectorAll('.colegio').forEach(function (c) { c.checked = todos.checked; });
+});
+</script>
+{% endblock %}

@@ -18,11 +18,22 @@ Regras:
 - Fora do prazo o cliente é orientado a escrever para coopemars@gmail.com com assunto PEDIDOS.
 
 ### Contratos e cotas
-As cotas (quanto cada escola pode pedir de cada produto, e o preço) pertencem a um **contrato** com vigência.
-O saldo conta só os pedidos com entrega dentro da vigência.
-- Cadastros → Contratos → abra o contrato → **Baixar planilha de cotas**, preencha no Excel e **Enviar planilha**.
-- Na mesma tela, **Produtos e preços** muda o preço de um produto para todas as escolas.
-- Para o ano seguinte: **+ Novo contrato** com as novas datas e "Copiar as cotas de" o contrato anterior.
+Cada colégio tem o seu **contrato** (número, vigência, PDF assinado) com as suas **cotas**: quanto pode pedir de
+cada produto e a que preço. O saldo conta só os pedidos com entrega dentro da vigência.
+
+Os contratos do mesmo edital ficam numa **chamada pública** (Cadastros → Contratos), onde se trabalha em lote:
+1. **+ Chamada pública** com nome e vigência.
+2. **Adicionar colégios**: marca os colégios e cria um contrato para cada um.
+3. **Baixar planilha de cotas**: preencha no Excel o nº do contrato, as quantidades e o preço de cada produto.
+   **Enviar planilha**: se houver erro, nada é alterado e o sistema lista o que corrigir.
+4. **Produtos e preços**: muda o preço de um produto para todos os colégios da chamada.
+5. No ano seguinte: **+ Chamada pública** com as novas datas e "Renovar a partir de" a chamada anterior.
+
+O PDF do contrato assinado é anexado em "Editar" na tela do contrato.
+
+### AF (Autorização de Fornecimento)
+Opcional, por pedido. O colégio pode anexar ao fazer o pedido ou depois, em "Meus pedidos"; a COOPEMA também, na
+tela de pedidos do colégio. O nº da AF aparece no recibo, na guia e na planilha.
 
 ### Guias de entrega
 No Painel, **Guias de entrega** gera um PDF com uma página por escola da próxima entrega (ou 2 vias por escola),
@@ -91,6 +102,7 @@ Não há portas abertas nem certificado para renovar; o Cloudflare cuida do HTTP
 |---|---|
 | Código | `/opt/coopema-pedidos` (usuário `coopema`) |
 | Banco | `/var/lib/coopema-pedidos/db.sqlite3` |
+| Contratos assinados e AFs | `/var/lib/coopema-pedidos/arquivos/` |
 | Configuração e segredos | `/etc/coopema-pedidos/env` |
 | Backups (30 dias, todo dia às 3h) | `/var/backups/coopema-pedidos/` |
 

@@ -5,6 +5,20 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Mudou: um contrato por colégio
+- Cada colégio tem o seu contrato: número, vigência, PDF do contrato assinado (opcional) e as suas cotas.
+  Um colégio não pode ter dois contratos com datas sobrepostas.
+- **Chamada pública** agrupa os contratos do mesmo edital e concentra o trabalho em lote: criar contratos para
+  vários colégios de uma vez, planilha de cotas (agora com a coluna "Nº do contrato"), preço por produto para
+  todos e renovação para o período seguinte (copia colégios, cotas e preços).
+- Os contratos que já existiam viraram chamadas públicas, e cada colégio ganhou um contrato próprio com as mesmas
+  datas e cotas.
+- **AF por pedido** (opcional): número e arquivo (PDF ou foto), enviados pelo colégio ao pedir ou depois, ou pela
+  COOPEMA. Aparece no recibo, na guia de entrega e na planilha.
+- Contratos assinados e AFs não ficam em pasta pública: só a COOPEMA e o próprio colégio conseguem abrir.
+  Entram no backup diário.
+- Aviso em Cadastros → Contratos quando há colégios com acesso mas sem contrato vigente.
+
 ### Novo
 - **Contratos com vigência** (Cadastros → Contratos): nome, início e fim. As cotas pertencem a um contrato e o
   saldo conta só os pedidos com entrega dentro da vigência. Sem contrato vigente, a escola não consegue pedir.

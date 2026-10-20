@@ -42,7 +42,12 @@ def _pagina(pedido, via):
         ['Pedido:', f'Nº {pedido.pk:04d}, feito em {timezone.localtime(pedido.data):%d/%m/%Y às %H:%M}'],
     ]
     if contrato:
-        info.append(['Contrato:', Paragraph(escape(str(contrato)), CELULA)])
+        texto = f'Nº {contrato.numero}' if contrato.numero else 'sem número'
+        if contrato.chamada_id:
+            texto += f' — {contrato.chamada}'
+        info.append(['Contrato:', Paragraph(escape(texto), CELULA)])
+    if pedido.af_numero:
+        info.append(['AF:', f'Nº {pedido.af_numero}'])
     tabela_info = Table(info, colWidths=[3.8 * cm, 13.2 * cm])
     tabela_info.setStyle(TableStyle([
         ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),

@@ -35,6 +35,26 @@
       <tfoot><tr><td colspan="2">Total</td><td class="so-largo"></td><td class="num">{{ pedido.total|reais }}</td></tr></tfoot>
     </table>
   </div>
+  {% if pedido.af_numero or pedido.af_arquivo %}
+  <p class="discreto" style="margin-top:.75rem;">
+    AF{% if pedido.af_numero %} nº <strong>{{ pedido.af_numero }}</strong>{% endif %}
+    {% if pedido.af_arquivo %} · <a href="{% url 'af_arquivo' pedido.pk %}" target="_blank">📄 ver arquivo</a>{% endif %}
+  </p>
+  {% endif %}
+  {% if pedido.ativo %}
+  <details style="margin-top:.6rem;">
+    <summary class="discreto" style="cursor:pointer;">{% if pedido.af_numero or pedido.af_arquivo %}Trocar a AF{% else %}Anexar AF (opcional){% endif %}</summary>
+    <form method="post" action="{% url 'pedido_af' pedido.pk %}" enctype="multipart/form-data"
+      style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:flex-end; margin-top:.6rem;">
+      {% csrf_token %}
+      <div><label for="af_numero_{{ pedido.pk }}">Nº da AF</label>
+        <input type="text" name="af_numero" id="af_numero_{{ pedido.pk }}" maxlength="50" value="{{ pedido.af_numero }}" style="width:160px;"></div>
+      <div><label for="af_arquivo_{{ pedido.pk }}">Arquivo (PDF ou foto)</label>
+        <input type="file" name="af_arquivo" id="af_arquivo_{{ pedido.pk }}" accept=".pdf,.jpg,.jpeg,.png" style="font-size:14px;"></div>
+      <button type="submit" class="btn btn-secondary btn-sm">Salvar AF</button>
+    </form>
+  </details>
+  {% endif %}
   {% if not pedido.ativo %}
   <div class="motivo">
     <strong>Cancelado em {{ pedido.cancelado_em|date:"d/m/Y H:i" }}{% if admin and pedido.cancelado_por %} por {{ pedido.cancelado_por.get_full_name|default:pedido.cancelado_por.username }}{% endif %}.</strong>

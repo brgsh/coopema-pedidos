@@ -10,5 +10,6 @@
 
 # Gerados
 staticfiles/
+arquivos/
 __pycache__/
 *.pyc

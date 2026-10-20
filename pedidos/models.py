@@ -70,25 +70,63 @@ class Produto(models.Model):
         return self.nome
 
 
-class Contrato(models.Model):
-    """Período de fornecimento (ex.: Chamada Pública 2026). As cotas pertencem a um contrato."""
+def _validar_arquivo(arquivo):
+    from django.core.exceptions import ValidationError
+    nome = arquivo.name.lower()
+    if not nome.endswith(EXTENSOES_ARQUIVO):
+        raise ValidationError('Envie um PDF ou uma imagem (JPG/PNG).')
+    if arquivo.size > TAMANHO_MAXIMO_ARQUIVO:
+        raise ValidationError('O arquivo passa de 10 MB.')
 
-    nome = models.CharField(max_length=200)
+
+EXTENSOES_ARQUIVO = ('.pdf', '.jpg', '.jpeg', '.png')
+TAMANHO_MAXIMO_ARQUIVO = 10 * 1024 * 1024
+
+
+class Chamada(models.Model):
+    """Chamada pública / edital: agrupa os contratos dos colégios e define a vigência padrão."""
+
+    nome = models.CharField(max_length=200, help_text='Ex.: Chamada Pública 01/2026')
     inicio = models.DateField('início da vigência')
     fim = models.DateField('fim da vigência')
     observacoes = models.TextField('observações', blank=True)
     history = HistoricalRecords()
 
     class Meta:
-        verbose_name = 'Contrato'
-        verbose_name_plural = 'Contratos'
+        verbose_name = 'Chamada pública'
+        verbose_name_plural = 'Chamadas públicas'
         ordering = ['-inicio', 'nome']
-        constraints = [
-            models.CheckConstraint(condition=Q(fim__gte=F('inicio')), name='contrato_fim_depois_do_inicio'),
-        ]
 
     def __str__(self):
         return self.nome
+
+
+class Contrato(models.Model):
+    """Contrato de um colégio: número, vigência, arquivo assinado e as cotas de cada produto."""
+
+    cliente = models.ForeignKey('Cliente', on_delete=models.PROTECT, related_name='contratos', verbose_name='colégio')
+    chamada = models.ForeignKey(Chamada, on_delete=models.PROTECT, related_name='contratos', null=True, blank=True,
+                                verbose_name='chamada pública')
+    numero = models.CharField('número do contrato', max_length=50, blank=True)
+    inicio = models.DateField('início da vigência')
+    fim = models.DateField('fim da vigência')
+    arquivo = models.FileField('contrato assinado (PDF)', upload_to='contratos/%Y/', blank=True,
+                               validators=[_validar_arquivo])
+    observacoes = models.TextField('observações', blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Contrato'
+        verbose_name_plural = 'Contratos'
+        ordering = ['-inicio', 'cliente__nome']
+        constraints = [
+            models.CheckConstraint(condition=Q(fim__gte=F('inicio')), name='contrato_fim_depois_do_inicio'),
+            models.UniqueConstraint(fields=['chamada', 'cliente'], name='um_contrato_por_colegio_na_chamada'),
+        ]
+
+    def __str__(self):
+        numero = f'Contrato {self.numero}' if self.numero else 'Contrato sem número'
+        return f'{numero} — {self.cliente}' if self.cliente_id else numero
 
     def situacao(self, hoje=None):
         hoje = hoje or timezone.localdate()
@@ -98,13 +136,15 @@ class Contrato(models.Model):
             return 'encerrado'
         return 'vigente'
 
-    def sobrepoe(self, outro):
-        return self.inicio <= outro.fim and outro.inicio <= self.fim
+    def sobrepostos(self):
+        """Outros contratos do mesmo colégio com vigência que cruza a deste."""
+        return (Contrato.objects.filter(cliente_id=self.cliente_id, inicio__lte=self.fim, fim__gte=self.inicio)
+                .exclude(pk=self.pk))
 
     @classmethod
     def do_cliente(cls, cliente, dia):
-        """O contrato em que o cliente tem cotas na data `dia` (há no máximo um)."""
-        return cls.objects.filter(cotas__cliente=cliente, inicio__lte=dia, fim__gte=dia).distinct().first()
+        """O contrato do colégio vigente na data `dia` (há no máximo um)."""
+        return cls.objects.filter(cliente=cliente, inicio__lte=dia, fim__gte=dia).first()
 
 
 class ClienteProduto(models.Model):
@@ -162,6 +202,9 @@ class Pedido(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True,
         on_delete=models.PROTECT, related_name='+',
     )
+    af_numero = models.CharField('nº da AF', max_length=50, blank=True,
+                                 help_text='Autorização de Fornecimento (opcional).')
+    af_arquivo = models.FileField('arquivo da AF', upload_to='af/%Y/', blank=True, validators=[_validar_arquivo])
     history = HistoricalRecords()
 
     class Meta:

@@ -42,7 +42,7 @@
 {% endif %}
 
 {% if linhas %}
-<form method="post" id="form-pedido">
+<form method="post" id="form-pedido" enctype="multipart/form-data">
   {% csrf_token %}
   <div class="itens-pedido">
     {% for l in linhas %}
@@ -76,6 +76,21 @@
   </div>
 
   {% if pode_enviar %}
+  <details class="card" style="margin-top:1rem;" {% if pedido.af_numero or pedido.af_arquivo %}open{% endif %}>
+    <summary style="cursor:pointer; font-weight:600;">Autorização de Fornecimento (AF) <span class="discreto">— opcional</span></summary>
+    <div class="grade-form" style="margin-top:1rem;">
+      <div class="campo">
+        <label for="id_af_numero">Nº da AF</label>
+        <input type="text" name="af_numero" id="id_af_numero" maxlength="50" value="{{ pedido.af_numero|default:'' }}">
+      </div>
+      <div class="campo">
+        <label for="id_af_arquivo">Arquivo da AF (PDF ou foto)</label>
+        <input type="file" name="af_arquivo" id="id_af_arquivo" accept=".pdf,.jpg,.jpeg,.png">
+        {% if pedido.af_arquivo %}<div class="ajuda">Já anexada: <a href="{% url 'af_arquivo' pedido.pk %}" target="_blank">ver AF</a>. Envie outra para trocar.</div>{% endif %}
+      </div>
+    </div>
+  </details>
+
   <div class="acoes">
     {% if pedido %}
       <a href="{% if como_admin %}{% url 'admin_cancelar_pedido' pedido.pk %}{% else %}{% url 'cancelar_pedido' pedido.pk %}{% endif %}" class="btn btn-secondary">Cancelar o pedido</a>

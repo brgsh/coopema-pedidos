@@ -4,19 +4,22 @@
 {% block content %}
 <div class="cabecalho">
   <div>
-    <a class="voltar" href="{% if contrato %}{% url 'contrato_detalhe' contrato.pk %}{% else %}{% url 'contratos_lista' %}{% endif %}">← {% if contrato %}{{ contrato }}{% else %}Contratos{% endif %}</a>
-    <h1>{% if contrato %}Editar contrato{% else %}Novo contrato{% endif %}</h1>
-    {% if contrato %}<p>Mudar a vigência muda quais pedidos contam no saldo das escolas.</p>{% endif %}
+    <a class="voltar" href="{% if contrato %}{% url 'contrato_detalhe' contrato.pk %}{% else %}{% url 'contratos_lista' %}{% endif %}">← {% if contrato %}Contrato{% else %}Contratos{% endif %}</a>
+    <h1>{% if contrato %}Editar contrato — {{ contrato.cliente }}{% else %}Novo contrato{% endif %}</h1>
+    {% if contrato %}<p>Mudar a vigência muda quais pedidos contam no saldo do colégio.</p>{% endif %}
   </div>
 </div>
 
-<form method="post" class="card" style="max-width:640px;">
+<form method="post" enctype="multipart/form-data" class="card" style="max-width:680px;">
   {% csrf_token %}
+  {% for erro in form.non_field_errors %}<div class="msg msg-error" style="margin-bottom:1rem;">{{ erro }}</div>{% endfor %}
   <div class="grade-form">
-    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.cliente largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.chamada %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.numero %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.inicio %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.fim %}
-    {% if form.copiar_de %}{% include 'pedidos/cadastros/_campo.html' with campo=form.copiar_de largo=True %}{% endif %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.arquivo largo=True %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
   </div>
   <div class="acoes">

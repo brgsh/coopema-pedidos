@@ -14,6 +14,9 @@ urlpatterns = [
     path('historico/', views.historico, name='historico'),
     path('cancelar/<int:pedido_id>/', views.cancelar_pedido, name='cancelar_pedido'),
     path('recibo/<int:pedido_id>/pdf/', views.recibo_pdf, name='recibo_pdf'),
+    path('pedido/<int:pedido_id>/af/', views.pedido_af, name='pedido_af'),
+    path('pedido/<int:pedido_id>/af/arquivo/', views.af_arquivo, name='af_arquivo'),
+    path('contrato/<int:contrato_id>/arquivo/', views.contrato_arquivo, name='contrato_arquivo'),
 
     # Admin — pedidos e relatórios
     path('admin-painel/', views.admin_painel, name='admin_painel'),
@@ -46,7 +49,11 @@ urlpatterns = [
     path('cadastros/contratos/novo/', cadastros.contrato_form, name='contrato_novo'),
     path('cadastros/contratos/<int:contrato_id>/', cadastros.contrato_detalhe, name='contrato_detalhe'),
     path('cadastros/contratos/<int:contrato_id>/editar/', cadastros.contrato_form, name='contrato_editar'),
-    path('cadastros/contratos/<int:contrato_id>/precos/', cadastros.contrato_precos, name='contrato_precos'),
-    path('cadastros/contratos/<int:contrato_id>/planilha/', cadastros.contrato_planilha, name='contrato_planilha'),
-    path('cadastros/contratos/<int:contrato_id>/importar/', cadastros.contrato_importar, name='contrato_importar'),
+    path('cadastros/chamadas/nova/', cadastros.chamada_form, name='chamada_nova'),
+    path('cadastros/chamadas/<int:chamada_id>/', cadastros.chamada_detalhe, name='chamada_detalhe'),
+    path('cadastros/chamadas/<int:chamada_id>/editar/', cadastros.chamada_form, name='chamada_editar'),
+    path('cadastros/chamadas/<int:chamada_id>/colegios/', cadastros.chamada_adicionar, name='chamada_adicionar'),
+    path('cadastros/chamadas/<int:chamada_id>/precos/', cadastros.chamada_precos, name='chamada_precos'),
+    path('cadastros/chamadas/<int:chamada_id>/planilha/', cadastros.chamada_planilha, name='chamada_planilha'),
+    path('cadastros/chamadas/<int:chamada_id>/importar/', cadastros.chamada_importar, name='chamada_importar'),
 ]

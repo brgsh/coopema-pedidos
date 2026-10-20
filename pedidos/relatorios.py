@@ -82,9 +82,9 @@ def _linha_total(ws, linha, rotulo, ate_coluna, coluna_valor, valor):
 
 def _aba_pedidos(ws, pedidos, titulo):
     titulos = ['Nº pedido', 'Cliente', 'Feito em', 'Entrega', 'Produto', 'Quantidade', 'Unidade',
-               'Preço unit.', 'Subtotal', 'Situação', 'Motivo do cancelamento']
-    larguras = [10, 24, 17, 12, 28, 11, 9, 13, 14, 11, 40]
-    _cabecalho_documento(ws, titulo, 'K')
+               'Preço unit.', 'Subtotal', 'Situação', 'AF', 'Motivo do cancelamento']
+    larguras = [10, 24, 17, 12, 28, 11, 9, 13, 14, 11, 12, 40]
+    _cabecalho_documento(ws, titulo, 'L')
     linha = 5
     _linha_titulos(ws, linha, titulos, larguras)
     ws.freeze_panes = f'A{linha + 1}'
@@ -108,6 +108,7 @@ def _aba_pedidos(ws, pedidos, titulo):
                 (float(item.preco), 'right', FMT_REAIS),
                 (float(subtotal), 'right', FMT_REAIS),
                 (pedido.get_status_display(), 'center', None),
+                (pedido.af_numero, 'center', None),
                 (pedido.motivo_cancelamento, 'left', None),
             ]
             for col, (valor, alinhamento, formato) in enumerate(valores, 1):

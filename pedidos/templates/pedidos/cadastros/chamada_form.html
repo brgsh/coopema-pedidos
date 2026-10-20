@@ -1,0 +1,33 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{% if chamada %}{{ chamada }}{% else %}Nova chamada pública{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% if chamada %}{% url 'chamada_detalhe' chamada.pk %}{% else %}{% url 'contratos_lista' %}{% endif %}">← {% if chamada %}{{ chamada }}{% else %}Contratos{% endif %}</a>
+    <h1>{% if chamada %}Editar chamada pública{% else %}Nova chamada pública{% endif %}</h1>
+    <p>A vigência da chamada é a padrão dos contratos criados nela. Cada contrato pode ter datas próprias.</p>
+  </div>
+</div>
+
+<form method="post" class="card" style="max-width:680px;">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.inicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.fim %}
+    {% if form.copiar_de %}{% include 'pedidos/cadastros/_campo.html' with campo=form.copiar_de largo=True %}{% endif %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+    {% if chamada %}
+    <div class="campo largo">
+      <label class="caixa"><input type="checkbox" name="aplicar_datas" value="1"> Aplicar as datas acima a todos os contratos desta chamada</label>
+      <div class="ajuda">Sem marcar, cada contrato mantém as suas datas.</div>
+    </div>
+    {% endif %}
+  </div>
+  <div class="acoes">
+    <a href="{% url 'contratos_lista' %}" class="btn btn-secondary">Voltar</a>
+    <button type="submit" class="btn btn-primary">Salvar</button>
+  </div>
+</form>
+{% endblock %}

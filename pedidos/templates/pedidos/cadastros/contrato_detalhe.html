@@ -5,78 +5,32 @@
 {% block content %}
 <div class="cabecalho">
   <div>
-    <a class="voltar" href="{% url 'contratos_lista' %}">← Contratos</a>
-    <h1>{{ contrato }}</h1>
-    <p>Vigência de {{ contrato.inicio|date:"d/m/Y" }} a {{ contrato.fim|date:"d/m/Y" }}{% if contrato.observacoes %} · {{ contrato.observacoes }}{% endif %}</p>
+    <a class="voltar" href="{% if contrato.chamada %}{% url 'chamada_detalhe' contrato.chamada.pk %}{% else %}{% url 'contratos_lista' %}{% endif %}">← {{ contrato.chamada|default:"Contratos" }}</a>
+    <h1>{{ contrato.cliente }}</h1>
+    <p>
+      {% if contrato.numero %}Contrato nº <strong>{{ contrato.numero }}</strong>{% else %}Contrato sem número{% endif %} ·
+      {{ contrato.inicio|date:"d/m/Y" }} a {{ contrato.fim|date:"d/m/Y" }}
+      {% with s=contrato.situacao %}<span class="selo {% if s == 'vigente' %}selo-ativo{% elif s == 'futuro' %}selo-neutro{% else %}selo-cancelado{% endif %}">{{ s }}</span>{% endwith %}
+      {% if contrato.observacoes %}<br>{{ contrato.observacoes }}{% endif %}
+    </p>
   </div>
-  <a href="{% url 'contrato_editar' contrato.pk %}" class="btn btn-secondary btn-sm">Editar contrato</a>
+  <div class="botoes" style="margin:0;">
+    {% if contrato.arquivo %}<a href="{% url 'contrato_arquivo' contrato.pk %}" target="_blank" class="btn btn-secondary btn-sm">📄 Contrato assinado</a>{% endif %}
+    <a href="{% url 'contrato_editar' contrato.pk %}" class="btn btn-secondary btn-sm">{% if contrato.arquivo %}Editar{% else %}Editar / anexar PDF{% endif %}</a>
+    <a href="{% url 'cliente_editar' contrato.cliente.pk %}?contrato={{ contrato.pk }}" class="btn btn-secondary btn-sm">Cadastro do colégio</a>
+  </div>
 </div>
 
 <div class="indicadores">
-  <div class="indicador"><div class="valor">{{ n_clientes }}</div><div class="rotulo-ind">clientes com cotas</div></div>
-  <div class="indicador"><div class="valor">{{ linhas|length }}</div><div class="rotulo-ind">produtos</div></div>
-  <div class="indicador"><div class="valor">{{ valor_total|reais }}</div><div class="rotulo-ind">valor total contratado</div></div>
+  <div class="indicador"><div class="valor">{{ valor_total|reais }}</div><div class="rotulo-ind">valor total das cotas</div></div>
 </div>
 
-<h2 class="secao" style="margin-top:0;">Cotas em lote pela planilha</h2>
-<div class="card">
-  <ol style="padding-left:1.2rem; font-size:14px; display:grid; gap:.35rem; margin-bottom:1rem;">
-    <li>Baixe a planilha. Ela vem com uma linha por escola e uma coluna por produto, já com as cotas atuais.</li>
-    <li>No Excel, preencha a quantidade contratada (em branco ou zero = a escola não pede o produto) e, na linha
-      <strong>PREÇO</strong>, o preço de cada produto para todas as escolas.</li>
-    <li>Envie a planilha de volta. Se algo estiver errado, nada é alterado e o sistema mostra o que corrigir.</li>
-  </ol>
-  <div class="botoes" style="margin:0; align-items:center;">
-    <a href="{% url 'contrato_planilha' contrato.pk %}" class="btn btn-success">↓ Baixar planilha de cotas</a>
-    <form method="post" action="{% url 'contrato_importar' contrato.pk %}" enctype="multipart/form-data"
-      style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center;">
-      {% csrf_token %}
-      <input type="file" name="planilha" accept=".xlsx" required aria-label="Planilha de cotas preenchida" style="font-size:14px; max-width:260px;">
-      <button type="submit" class="btn btn-primary">↑ Enviar planilha</button>
-    </form>
-  </div>
-  <p class="discreto" style="margin-top:.75rem;">A planilha também traz as abas "Já pedido" e "Saldo" de cada escola, só para consulta.</p>
-</div>
-
-<h2 class="secao">Produtos e preços</h2>
-{% if linhas %}
-<form method="post" action="{% url 'contrato_precos' contrato.pk %}">
+<h2 class="secao" style="margin-top:0;">Cotas</h2>
+<form method="post">
   {% csrf_token %}
-  <div class="card card-tabela tabela">
-    <table>
-      <thead>
-        <tr>
-          <th>Produto</th><th class="num so-largo">Escolas</th><th class="num">Contratado</th>
-          <th class="num so-largo">Já pedido</th><th class="num">Uso</th><th class="num">Preço para todos (R$)</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in linhas %}
-        <tr>
-          <td><strong>{{ r.produto.nome }}</strong></td>
-          <td class="num so-largo">{{ r.clientes }}</td>
-          <td class="num">{{ r.contratado|qtd }} {{ r.produto.unidade }}</td>
-          <td class="num so-largo">{{ r.pedido|qtd }}</td>
-          <td class="num {% if r.percentual >= 90 %}saldo-zero{% elif r.percentual >= 70 %}forte{% endif %}">{{ r.percentual }}%</td>
-          <td class="num">
-            <input type="text" inputmode="decimal" name="preco_{{ r.produto.pk }}" style="width:100px; text-align:right;"
-              value="{{ r.preco|qtd_campo }}" placeholder="{% if r.preco is None %}vários{% else %}0{% endif %}"
-              aria-label="Preço de {{ r.produto.nome }}">
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  {% include 'pedidos/cadastros/_tabela_cotas.html' %}
   <div class="acoes">
-    <p class="discreto" style="margin-right:auto; max-width:520px;">
-      O preço vale para todas as escolas deste contrato, nos próximos pedidos. "vários" = escolas com preços diferentes;
-      deixe em branco para manter.
-    </p>
-    <button type="submit" class="btn btn-primary">Aplicar preços</button>
+    <button type="submit" class="btn btn-primary">Salvar cotas</button>
   </div>
 </form>
-{% else %}
-<div class="card"><p class="vazio">Nenhuma cota neste contrato ainda. Use a planilha acima ou o cadastro de cada cliente.</p></div>
-{% endif %}
 {% endblock %}

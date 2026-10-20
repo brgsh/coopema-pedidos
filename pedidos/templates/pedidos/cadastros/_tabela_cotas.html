@@ -1,0 +1,32 @@
+{% load pedidos_extras %}
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th class="centro">Pode pedir</th><th>Produto</th><th class="num">Qtd. contratada</th><th class="num">Preço (R$)</th><th class="num so-largo">Já pedido</th>{% if uso %}<th class="num so-largo">Uso</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for l in linhas %}
+      <tr>
+        <td class="centro"><input type="checkbox" name="ativo_{{ l.produto.pk }}" id="ativo_{{ l.produto.pk }}" value="1" {% if l.marcado %}checked{% endif %} data-linha="{{ l.produto.pk }}"></td>
+        <td>
+          <label for="ativo_{{ l.produto.pk }}" style="margin:0; font-weight:normal;">{{ l.produto.nome }} <span class="discreto">({{ l.produto.unidade }})</span></label>
+          {% if not l.produto.ativo %}<span class="selo selo-bloqueado">produto desativado</span>{% endif %}
+        </td>
+        <td class="num"><input type="text" inputmode="decimal" style="width:110px; text-align:right;" name="quantidade_{{ l.produto.pk }}" id="qtd_{{ l.produto.pk }}" value="{{ l.quantidade|qtd_campo }}" placeholder="—" aria-label="Quantidade contratada de {{ l.produto.nome }}" {% if not l.marcado %}disabled{% endif %}></td>
+        <td class="num"><input type="text" inputmode="decimal" style="width:100px; text-align:right;" name="preco_{{ l.produto.pk }}" id="preco_{{ l.produto.pk }}" value="{{ l.preco|qtd_campo }}" placeholder="0" aria-label="Preço de {{ l.produto.nome }}" {% if not l.marcado %}disabled{% endif %}></td>
+        <td class="num discreto so-largo">{% if l.cp %}{{ l.consumido|qtd }}{% else %}—{% endif %}</td>
+        {% if uso %}<td class="num so-largo">{% if l.cp %}{% with p=uso|chave:l.produto.pk %}<span class="{% if p >= 90 %}saldo-zero{% elif p >= 70 %}forte{% endif %}">{{ p }}%</span>{% endwith %}{% else %}—{% endif %}</td>{% endif %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="vazio">Nenhum produto cadastrado. <a href="{% url 'produto_novo' %}">Cadastrar produtos</a> primeiro.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<script>
+document.querySelectorAll('input[data-linha]').forEach(function (caixa) {
+  caixa.addEventListener('change', function () {
+    var id = caixa.dataset.linha;
+    ['qtd_', 'preco_'].forEach(function (prefixo) { document.getElementById(prefixo + id).disabled = !caixa.checked; });
+    if (caixa.checked) document.getElementById('qtd_' + id).focus();
+  });
+});
+</script>

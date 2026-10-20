@@ -127,6 +127,11 @@ STORAGES = {
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Arquivos enviados (contratos assinados, AFs). Ficam ao lado do banco, fora de pasta pública:
+# só são entregues pelas views que conferem quem pode ver.
+MEDIA_ROOT = Path(os.environ.get('DJANGO_MEDIA_ROOT') or Path(DATABASES['default']['NAME']).parent / 'arquivos')
+MEDIA_URL = '/arquivos/'
+
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'painel'
 LOGOUT_REDIRECT_URL = 'login'

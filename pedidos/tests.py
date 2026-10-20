@@ -1,16 +1,17 @@
 from datetime import date, datetime
 from decimal import Decimal
+from tempfile import TemporaryDirectory
 from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from . import prazo, servicos
 from .auditoria import descrever, eventos_recentes
-from .models import Cliente, ClienteProduto, Contrato, ItemPedido, Pedido, Produto
+from .models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, Pedido, Produto
 
 SP = ZoneInfo('America/Sao_Paulo')
 SEGUNDA = datetime(2026, 10, 19, 9, 0, tzinfo=SP)
@@ -49,7 +50,9 @@ class Base(TestCase):
         self.cliente = Cliente.objects.create(user=self.user, nome='Maria Silva', telefone='(51) 99999-0000')
         self.alface = Produto.objects.create(nome='Alface')
         self.tomate = Produto.objects.create(nome='Tomate')
-        self.contrato = Contrato.objects.create(nome='Contrato 2026', inicio=date(2026, 1, 1), fim=date(2026, 12, 31))
+        self.chamada = Chamada.objects.create(nome='Chamada 2026', inicio=date(2026, 1, 1), fim=date(2026, 12, 31))
+        self.contrato = Contrato.objects.create(cliente=self.cliente, chamada=self.chamada, numero='015/2026',
+                                                inicio=date(2026, 1, 1), fim=date(2026, 12, 31))
         self.cp_alface = ClienteProduto.objects.create(contrato=self.contrato,
             cliente=self.cliente, produto=self.alface, quantidade_total=Decimal('10'), preco=Decimal('2.50'))
         self.cp_tomate = ClienteProduto.objects.create(contrato=self.contrato,
@@ -126,7 +129,7 @@ class PedidoTests(Base):
                 servicos.ler_quantidade(ruim)
 
 
-class ContratoTests(Base):
+class CotasTests(Base):
     def linhas(self, **por_produto):
         return [
             {'produto': p, **por_produto.get(p.nome, {'ativo': False, 'quantidade': '', 'preco': ''})}
@@ -138,7 +141,7 @@ class ContratoTests(Base):
             self.pedir(alface='1')
         linhas = self.linhas(Tomate={'ativo': True, 'quantidade': '5', 'preco': '4'})
         with self.assertRaises(ValidationError):
-            servicos.atualizar_cotas(self.contrato, self.cliente, linhas)
+            servicos.atualizar_cotas(self.contrato, linhas)
         self.assertTrue(ClienteProduto.objects.filter(pk=self.cp_alface.pk).exists())
 
     def test_erro_em_uma_linha_nao_grava_nenhuma(self):
@@ -147,13 +150,13 @@ class ContratoTests(Base):
             Tomate={'ativo': True, 'quantidade': 'abc', 'preco': '4'},
         )
         with self.assertRaises(ValidationError):
-            servicos.atualizar_cotas(self.contrato, self.cliente, linhas)
+            servicos.atualizar_cotas(self.contrato, linhas)
         self.cp_alface.refresh_from_db()
         self.assertEqual(self.cp_alface.quantidade_total, Decimal('10'))
 
     def test_desmarca_produto_sem_pedido(self):
         linhas = self.linhas(Alface={'ativo': True, 'quantidade': '10', 'preco': '2.50'})
-        servicos.atualizar_cotas(self.contrato, self.cliente, linhas)
+        servicos.atualizar_cotas(self.contrato, linhas)
         self.assertFalse(ClienteProduto.objects.filter(pk=self.cp_tomate.pk).exists())
 
 
@@ -252,7 +255,7 @@ class CadastrosTests(Base):
         dados = {
             'nome': 'José da Horta', 'usuario': 'jose.horta', 'senha': 'Cenoura4821',
             'telefone': '(51) 98888-7777', 'email': '', 'documento': '', 'endereco': 'Estrada Velha, 100',
-            'observacoes': '',
+            'observacoes': '', 'chamada': self.chamada.pk, 'numero_contrato': '020/2026',
             f'ativo_{self.alface.pk}': '1', f'quantidade_{self.alface.pk}': '20', f'preco_{self.alface.pk}': '',
         }
         dados.update(extra)
@@ -268,6 +271,7 @@ class CadastrosTests(Base):
         self.assertEqual(jose.user.username, 'jose.horta')
         self.assertTrue(jose.user.check_password('Cenoura4821'))
         self.assertFalse(jose.user.is_staff)
+        self.assertEqual(jose.contratos.get().numero, '020/2026')
         cota = jose.cotas.get()
         self.assertEqual((cota.produto, cota.quantidade_total, cota.preco), (self.alface, Decimal('20'), Decimal('3.10')))
 
@@ -344,8 +348,9 @@ class CadastrosTests(Base):
         self.assertTrue(self.admin.is_active, 'ninguém pode bloquear o próprio acesso')
 
     def test_painel_resume_a_semana(self):
-        outro = Cliente.objects.create(user=User.objects.create_user('joao', password='x-teste-1234'), nome='João')
-        ClienteProduto.objects.create(contrato=self.contrato, cliente=outro, produto=self.alface, quantidade_total=5, preco=2)
+        outro = novo_colegio('joao', 'João', contrato_de=self.contrato)
+        ClienteProduto.objects.create(contrato=outro.contratos.get(), cliente=outro, produto=self.alface,
+                                      quantidade_total=5, preco=2)
         with em(SEGUNDA):
             self.pedir(alface='3')
             servicos.salvar_pedido(outro, {self.alface.pk: Decimal('2')})
@@ -415,6 +420,15 @@ class ImportacaoTests(TestCase):
         self.assertEqual(Produto.objects.get(nome='RÚCULA').unidade, 'maço')
 
 
+def novo_colegio(usuario, nome, contrato_de=None):
+    """Cliente com contrato próprio (na mesma chamada de `contrato_de`, se informado)."""
+    cliente = Cliente.objects.create(user=User.objects.create_user(usuario, password='x-teste-1234'), nome=nome)
+    if contrato_de is not None:
+        Contrato.objects.create(cliente=cliente, chamada=contrato_de.chamada,
+                                inicio=contrato_de.inicio, fim=contrato_de.fim)
+    return cliente
+
+
 class ContratoTests(Base):
     def test_saldo_conta_so_pedidos_dentro_da_vigencia(self):
         with em(SEGUNDA):
@@ -431,46 +445,109 @@ class ContratoTests(Base):
         with em(SEGUNDA), self.assertRaisesMessage(ValidationError, 'Não há contrato vigente'):
             self.pedir(alface='1')
 
-    def test_contrato_novo_vale_na_sua_vigencia(self):
-        self.contrato.fim = date(2026, 10, 31)
+    def test_renovar_chamada(self):
+        self.contrato.fim = self.chamada.fim = date(2026, 10, 31)
         self.contrato.save()
-        novo = Contrato.objects.create(nome='2026/2', inicio=date(2026, 11, 1), fim=date(2027, 6, 30))
-        self.assertEqual(servicos.copiar_cotas(self.contrato, novo), 2)
+        self.chamada.save()
+        nova = Chamada.objects.create(nome='2026/2', inicio=date(2026, 11, 1), fim=date(2027, 6, 30))
+        self.assertEqual(servicos.renovar_chamada(self.chamada, nova), 1)
+        novo = nova.contratos.get()
+        self.assertEqual((novo.cliente, novo.cotas.count(), novo.numero), (self.cliente, 2, ''))
         with em(SEGUNDA):
             self.pedir(alface='10')
         with em(SEGUNDA_SEGUINTE):  # entrega 02/11 → contrato novo, saldo cheio
             pedido, _ = self.pedir(alface='10')
         self.assertEqual(Contrato.do_cliente(self.cliente, pedido.data_entrega), novo)
 
-    def test_cliente_nao_pode_ter_contratos_sobrepostos(self):
-        outro = Contrato.objects.create(nome='Sobreposto', inicio=date(2026, 6, 1), fim=date(2027, 5, 31))
-        with self.assertRaisesMessage(ValidationError, 'se sobrepõe'):
-            servicos.atualizar_cotas(outro, self.cliente, [
-                {'produto': self.alface, 'ativo': True, 'quantidade': '5', 'preco': ''},
-            ])
+    def test_colegio_nao_pode_ter_contratos_sobrepostos(self):
+        nova = Chamada.objects.create(nome='Sobreposta', inicio=date(2026, 6, 1), fim=date(2027, 5, 31))
+        with self.assertRaisesMessage(ValidationError, 'já tem o'):
+            servicos.criar_contratos(nova, [self.cliente])
         with self.assertRaises(ValidationError):
-            servicos.copiar_cotas(self.contrato, outro)
-        self.assertFalse(outro.cotas.exists())
+            servicos.renovar_chamada(self.chamada, nova)
+        self.assertFalse(nova.contratos.exists())
 
-    def test_editar_datas_criando_sobreposicao_e_recusado(self):
-        outro = Contrato.objects.create(nome='2027', inicio=date(2027, 1, 1), fim=date(2027, 12, 31))
-        ClienteProduto.objects.create(contrato=outro, cliente=self.cliente, produto=self.alface, quantidade_total=1)
         self.client.force_login(self.admin)
-        self.client.post(reverse('contrato_editar', args=[outro.pk]), {
-            'nome': '2027', 'inicio': '2026-12-01', 'fim': '2027-12-31', 'observacoes': '',
+        resposta = self.client.post(reverse('contrato_novo'), {
+            'cliente': self.cliente.pk, 'numero': 'X', 'inicio': '2026-12-01', 'fim': '2027-12-31', 'observacoes': '',
         })
-        outro.refresh_from_db()
-        self.assertEqual(outro.inicio, date(2027, 1, 1))
+        self.assertContains(resposta, 'se sobrepõe')
+        self.assertEqual(Contrato.objects.count(), 1)
+
+    def test_criar_contratos_em_lote(self):
+        joao = novo_colegio('joao', 'João')
+        ana = novo_colegio('ana', 'Ana')
+        self.client.force_login(self.admin)
+        self.client.post(reverse('chamada_adicionar', args=[self.chamada.pk]), {'clientes': [joao.pk, ana.pk, self.cliente.pk]})
+        self.assertEqual(self.chamada.contratos.count(), 3)  # maria já tinha: não duplica
+        self.assertEqual(joao.contratos.get().fim, date(2026, 12, 31))
 
     def test_precos_em_lote(self):
-        outro = Cliente.objects.create(user=User.objects.create_user('joao', password='x-teste-1234'), nome='João')
-        ClienteProduto.objects.create(contrato=self.contrato, cliente=outro, produto=self.alface, quantidade_total=5, preco=9)
+        joao = novo_colegio('joao', 'João', contrato_de=self.contrato)
+        ClienteProduto.objects.create(contrato=joao.contratos.get(), cliente=joao, produto=self.alface,
+                                      quantidade_total=5, preco=9)
         self.client.force_login(self.admin)
-        self.client.post(reverse('contrato_precos', args=[self.contrato.pk]), {f'preco_{self.alface.pk}': '3,75'})
+        self.client.post(reverse('chamada_precos', args=[self.chamada.pk]), {f'preco_{self.alface.pk}': '3,75'})
         self.assertEqual(set(ClienteProduto.objects.filter(produto=self.alface).values_list('preco', flat=True)),
                          {Decimal('3.75')})
         self.cp_tomate.refresh_from_db()
         self.assertEqual(self.cp_tomate.preco, Decimal('4'))
+
+    def test_cotas_na_tela_do_contrato(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('contrato_detalhe', args=[self.contrato.pk]), {
+            f'ativo_{self.alface.pk}': '1', f'quantidade_{self.alface.pk}': '12', f'preco_{self.alface.pk}': '2,5',
+        })
+        self.cp_alface.refresh_from_db()
+        self.assertEqual(self.cp_alface.quantidade_total, Decimal('12'))
+        self.assertFalse(ClienteProduto.objects.filter(pk=self.cp_tomate.pk).exists())
+
+
+@override_settings(MEDIA_ROOT=TemporaryDirectory().name)
+class ArquivosTests(Base):
+    def pdf(self, nome='af.pdf'):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return SimpleUploadedFile(nome, b'%PDF-1.4 teste', content_type='application/pdf')
+
+    def test_af_do_pedido(self):
+        with em(SEGUNDA):
+            pedido, _ = self.pedir(alface='1')
+        self.client.force_login(self.user)
+        self.client.post(reverse('pedido_af', args=[pedido.pk]), {'af_numero': 'AF 123', 'af_arquivo': self.pdf()})
+        pedido.refresh_from_db()
+        self.assertEqual(pedido.af_numero, 'AF 123')
+        self.assertEqual(b''.join(self.client.get(reverse('af_arquivo', args=[pedido.pk])).streaming_content), b'%PDF-1.4 teste')
+
+        # Outro colégio não vê; arquivo que não é PDF/imagem é recusado.
+        joao = novo_colegio('joao', 'João')
+        self.client.force_login(joao.user)
+        self.assertEqual(self.client.get(reverse('af_arquivo', args=[pedido.pk])).status_code, 404)
+        self.client.force_login(self.user)
+        self.client.post(reverse('pedido_af', args=[pedido.pk]), {'af_numero': 'X', 'af_arquivo': self.pdf('virus.exe')})
+        pedido.refresh_from_db()
+        self.assertEqual(pedido.af_numero, 'AF 123')
+
+    def test_af_junto_com_o_pedido(self):
+        self.client.force_login(self.user)
+        with em(SEGUNDA):
+            self.client.post(reverse('painel'), {f'quantidade_{self.alface.pk}': '1', 'af_numero': 'AF 9',
+                                                  'af_arquivo': self.pdf()})
+        pedido = Pedido.objects.get()
+        self.assertEqual(pedido.af_numero, 'AF 9')
+        self.assertTrue(pedido.af_arquivo)
+
+    def test_contrato_assinado(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('contrato_editar', args=[self.contrato.pk]), {
+            'chamada': self.chamada.pk, 'numero': '015/2026', 'inicio': '2026-01-01', 'fim': '2026-12-31',
+            'observacoes': '', 'arquivo': self.pdf('contrato.pdf'),
+        })
+        self.contrato.refresh_from_db()
+        self.assertTrue(self.contrato.arquivo)
+        self.client.force_login(self.user)  # o próprio colégio pode ver o seu contrato
+        self.assertEqual(self.client.get(reverse('contrato_arquivo', args=[self.contrato.pk])).status_code, 200)
+        self.client.force_login(novo_colegio('joao', 'João').user)
+        self.assertEqual(self.client.get(reverse('contrato_arquivo', args=[self.contrato.pk])).status_code, 404)
 
 
 class PlanilhaCotasTests(Base):
@@ -478,7 +555,7 @@ class PlanilhaCotasTests(Base):
         from io import BytesIO
         from openpyxl import load_workbook
         self.client.force_login(self.admin)
-        resposta = self.client.get(reverse('contrato_planilha', args=[self.contrato.pk]))
+        resposta = self.client.get(reverse('chamada_planilha', args=[self.chamada.pk]))
         self.assertEqual(resposta.status_code, 200)
         return load_workbook(BytesIO(resposta.content))
 
@@ -488,7 +565,7 @@ class PlanilhaCotasTests(Base):
         buffer = BytesIO()
         wb.save(buffer)
         arquivo = SimpleUploadedFile('cotas.xlsx', buffer.getvalue())
-        return self.client.post(reverse('contrato_importar', args=[self.contrato.pk]), {'planilha': arquivo}, follow=True)
+        return self.client.post(reverse('chamada_importar', args=[self.chamada.pk]), {'planilha': arquivo}, follow=True)
 
     def coluna(self, ws, produto):
         return next(c.column for c in ws[2] if c.value == produto.pk)
@@ -497,22 +574,28 @@ class PlanilhaCotasTests(Base):
         return next(c.row for c in ws['B'] if c.value == usuario)
 
     def test_ida_e_volta(self):
-        joao = Cliente.objects.create(user=User.objects.create_user('joao', password='x-teste-1234'), nome='João')
+        joao = novo_colegio('joao', 'João', contrato_de=self.contrato)
+        novo_colegio('ana', 'Ana')  # sem contrato na chamada: não entra na planilha
         wb = self.baixar()
         ws = wb['Cotas']
+        self.assertIsNone(next((c for c in ws['B'] if c.value == 'ana'), None))
+        self.assertEqual(ws.cell(self.linha(ws, 'maria'), 3).value, '015/2026')
         self.assertEqual(ws.cell(self.linha(ws, 'maria'), self.coluna(ws, self.alface)).value, 10)
-        ws.cell(self.linha(ws, 'maria'), self.coluna(ws, self.alface), 25)      # altera
-        ws.cell(self.linha(ws, 'maria'), self.coluna(ws, self.tomate)).value = None    # retira
-        ws.cell(self.linha(ws, 'joao'), self.coluna(ws, self.tomate), '7,5')    # cria
-        ws.cell(4, self.coluna(ws, self.tomate), 5.2)                           # preço para todos
+        ws.cell(self.linha(ws, 'maria'), self.coluna(ws, self.alface), 25)            # altera
+        ws.cell(self.linha(ws, 'maria'), self.coluna(ws, self.tomate)).value = None   # retira
+        ws.cell(self.linha(ws, 'joao'), self.coluna(ws, self.tomate), '7,5')          # cria
+        ws.cell(self.linha(ws, 'joao'), 3, '016/2026')                                # nº do contrato
+        ws.cell(4, self.coluna(ws, self.tomate), 5.2)                                 # preço para todos
         resposta = self.enviar(wb)
         self.assertContains(resposta, '1 cota(s) nova(s)')
 
         self.cp_alface.refresh_from_db()
         self.assertEqual(self.cp_alface.quantidade_total, Decimal('25'))
         self.assertFalse(ClienteProduto.objects.filter(pk=self.cp_tomate.pk).exists())
-        cota_joao = joao.cotas.get()
+        contrato_joao = joao.contratos.get()
+        cota_joao = contrato_joao.cotas.get()
         self.assertEqual((cota_joao.quantidade_total, cota_joao.preco), (Decimal('7.5'), Decimal('5.2')))
+        self.assertEqual(contrato_joao.numero, '016/2026')
 
     def test_erro_nao_altera_nada(self):
         with em(SEGUNDA):
@@ -520,16 +603,18 @@ class PlanilhaCotasTests(Base):
         wb = self.baixar()
         ws = wb['Cotas']
         ws.cell(self.linha(ws, 'maria'), self.coluna(ws, self.alface), 99)
+        ws.cell(self.linha(ws, 'maria'), 3, 'NOVO')
         ws.cell(self.linha(ws, 'maria'), self.coluna(ws, self.tomate)).value = None  # tem pedido: não pode retirar
         resposta = self.enviar(wb)
         self.assertContains(resposta, 'nada foi alterado')
         self.cp_alface.refresh_from_db()
-        self.assertEqual(self.cp_alface.quantidade_total, Decimal('10'))
+        self.contrato.refresh_from_db()
+        self.assertEqual((self.cp_alface.quantidade_total, self.contrato.numero), (Decimal('10'), '015/2026'))
 
     def test_arquivo_invalido(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         self.client.force_login(self.admin)
-        resposta = self.client.post(reverse('contrato_importar', args=[self.contrato.pk]),
+        resposta = self.client.post(reverse('chamada_importar', args=[self.chamada.pk]),
                                     {'planilha': SimpleUploadedFile('x.xlsx', b'nada')}, follow=True)
         self.assertContains(resposta, 'Não consegui abrir o arquivo')
 
@@ -544,9 +629,14 @@ class GuiasTests(Base):
                 resposta = self.client.get(url)
                 self.assertEqual(resposta.status_code, 200, url)
                 self.assertTrue(resposta.content.startswith(b'%PDF'))
-            for url in (reverse('contratos_lista'), reverse('contrato_novo'),
+            for url in (reverse('contratos_lista'), reverse('contratos_lista') + '?situacao=todos&q=maria',
+                        reverse('contrato_novo'), reverse('contrato_novo') + f'?cliente={self.cliente.pk}',
                         reverse('contrato_detalhe', args=[self.contrato.pk]),
-                        reverse('contrato_editar', args=[self.contrato.pk])):
+                        reverse('contrato_editar', args=[self.contrato.pk]),
+                        reverse('chamada_nova'), reverse('chamada_detalhe', args=[self.chamada.pk]),
+                        reverse('chamada_editar', args=[self.chamada.pk]),
+                        reverse('cliente_editar', args=[self.cliente.pk]),
+                        reverse('cliente_editar', args=[self.cliente.pk]) + f'?contrato={self.contrato.pk}'):
                 self.assertEqual(self.client.get(url).status_code, 200, url)
 
     def test_cliente_nao_acessa_guias(self):

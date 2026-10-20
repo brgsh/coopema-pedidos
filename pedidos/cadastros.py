@@ -15,8 +15,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import planilha_cotas, servicos
-from .forms import ClienteForm, ContratoForm, EquipeForm, ProdutoForm
-from .models import UNIDADES, Cliente, ClienteProduto, Contrato, Produto
+from .forms import ChamadaForm, ClienteForm, ContratoForm, EquipeForm, ProdutoForm
+from .models import UNIDADES, Chamada, Cliente, ClienteProduto, Contrato, Produto
 from .views import XLSX, staff_required
 
 
@@ -71,22 +71,11 @@ def clientes_lista(request):
     })
 
 
-def _contrato_padrao(cliente):
-    """Contrato mostrado no cadastro do cliente: o vigente dele, senão o vigente geral, senão o mais recente."""
-    hoje = timezone.localdate()
-    if cliente is not None:
-        do_cliente = Contrato.do_cliente(cliente, hoje)
-        if do_cliente:
-            return do_cliente
-    return Contrato.objects.filter(inicio__lte=hoje, fim__gte=hoje).first() or Contrato.objects.first()
-
-
-def _linhas_cotas(contrato, cliente, post=None):
-    """Produtos ativos + os já vinculados (mesmo se desativados), com o que foi digitado."""
+def _linhas_cotas(contrato, post=None):
+    """Produtos ativos + os já vinculados ao contrato (mesmo se desativados), com o que foi digitado."""
     cotas = {}
-    if cliente is not None and contrato is not None:
-        cotas = {cp.produto_id: cp for cp in
-                 ClienteProduto.objects.filter(contrato=contrato, cliente=cliente).select_related('contrato')}
+    if contrato is not None and contrato.pk:
+        cotas = {cp.produto_id: cp for cp in ClienteProduto.objects.filter(contrato=contrato).select_related('contrato')}
     produtos = Produto.objects.filter(Q(ativo=True) | Q(pk__in=cotas.keys()))
     linhas = []
     for p in produtos:
@@ -106,25 +95,44 @@ def _linhas_cotas(contrato, cliente, post=None):
     return linhas
 
 
+def _dados_cotas(linhas):
+    return [{'produto': l['produto'], 'ativo': l['marcado'], 'quantidade': str(l['quantidade']),
+             'preco': str(l['preco'])} for l in linhas]
+
+
 @staff_required
 def cliente_form(request, cliente_id=None):
     cliente = get_object_or_404(Cliente.objects.select_related('user'), pk=cliente_id) if cliente_id else None
     form = ClienteForm(request.POST or None, instance=cliente,
                        initial={} if cliente else {'senha': servicos.gerar_senha()})
-    contratos = Contrato.objects.all()
-    escolhido = request.POST.get('contrato') or request.GET.get('contrato')
-    contrato = contratos.filter(pk=escolhido).first() if escolhido and escolhido.isdigit() else _contrato_padrao(cliente)
-    linhas = _linhas_cotas(contrato, cliente, request.POST if request.method == 'POST' else None)
+    post = request.POST if request.method == 'POST' else None
 
-    if request.method == 'POST' and form.is_valid():
+    if cliente is None:
+        # Colégio novo: o contrato pode nascer junto, numa chamada pública.
+        chamadas = Chamada.objects.all()
+        chamada_id = (post or {}).get('chamada') or request.GET.get('chamada') or ''
+        chamada = chamadas.filter(pk=chamada_id).first() if chamada_id.isdigit() else None
+        contrato, contratos = None, []
+    else:
+        chamadas, chamada = [], None
+        contratos = list(cliente.contratos.select_related('chamada'))
+        escolhido = (post or {}).get('contrato') or request.GET.get('contrato') or ''
+        contrato = next((c for c in contratos if str(c.pk) == escolhido), None) \
+            or Contrato.do_cliente(cliente, timezone.localdate()) or (contratos[0] if contratos else None)
+    linhas = _linhas_cotas(contrato, post)
+
+    if post is not None and form.is_valid():
         try:
             with transaction.atomic():
                 salvo = form.save()
+                if cliente is None and chamada is not None:
+                    contrato = servicos.criar_contratos(chamada, [salvo])[0]
+                    contrato.numero = post.get('numero_contrato', '').strip()[:50]
+                    contrato.save()
                 if contrato is not None:
-                    servicos.atualizar_cotas(contrato, salvo, [{
-                    'produto': l['produto'], 'ativo': l['marcado'],
-                    'quantidade': str(l['quantidade']), 'preco': str(l['preco']),
-                } for l in linhas])
+                    servicos.atualizar_cotas(contrato, _dados_cotas(linhas))
+                elif any(l['marcado'] for l in linhas):
+                    raise ValidationError('Para definir as cotas, escolha a chamada pública do contrato.')
         except ValidationError as erro:
             for texto in erro.messages:
                 messages.error(request, texto)
@@ -140,7 +148,8 @@ def cliente_form(request, cliente_id=None):
 
     return render(request, 'pedidos/cadastros/cliente_form.html', {
         'form': form, 'cliente': cliente, 'linhas': linhas, 'aba': 'clientes',
-        'contrato': contrato, 'contratos': contratos,
+        'contrato': contrato, 'contratos': contratos, 'chamadas': chamadas, 'chamada': chamada,
+        'numero_contrato': (post or {}).get('numero_contrato', ''),
     })
 
 
@@ -260,54 +269,69 @@ def equipe_acesso(request, user_id):
     return redirect('equipe_editar', user_id=membro.pk)
 
 
-# ─── Contratos ───────────────────────────────────────────────────────────────
+# ─── Chamadas públicas e contratos ───────────────────────────────────────────
 
 @staff_required
 def contratos_lista(request):
-    contratos = Contrato.objects.annotate(
-        n_clientes=Count('cotas__cliente', distinct=True), n_cotas=Count('cotas'),
-    )
-    return render(request, 'pedidos/cadastros/contratos.html', {'contratos': contratos, 'aba': 'contratos'})
-
-
-@staff_required
-def contrato_form(request, contrato_id=None):
-    contrato = get_object_or_404(Contrato, pk=contrato_id) if contrato_id else None
-    form = ContratoForm(request.POST or None, instance=contrato)
-    if request.method == 'POST' and form.is_valid():
-        try:
-            with transaction.atomic():
-                salvo = form.save()
-                # Mudou as datas? Nenhum cliente pode ficar com dois contratos no mesmo período.
-                for cliente in Cliente.objects.filter(cotas__contrato=salvo).distinct():
-                    servicos.verificar_sobreposicao(salvo, cliente)
-                origem = form.cleaned_data.get('copiar_de')
-                copiadas = servicos.copiar_cotas(origem, salvo) if origem else 0
-        except ValidationError as erro:
-            for texto in erro.messages:
-                messages.error(request, texto)
-        else:
-            extra = f' {copiadas} cotas copiadas de "{origem}".' if copiadas else ''
-            messages.success(request, f'Contrato "{salvo}" salvo.{extra}')
-            return redirect('contrato_detalhe', contrato_id=salvo.pk)
-    return render(request, 'pedidos/cadastros/contrato_form.html', {
-        'form': form, 'contrato': contrato, 'aba': 'contratos',
+    busca = request.GET.get('q', '').strip()
+    situacao = request.GET.get('situacao', 'vigentes')
+    hoje = timezone.localdate()
+    contratos = Contrato.objects.select_related('cliente', 'chamada').annotate(n_cotas=Count('cotas'))
+    if busca:
+        contratos = contratos.filter(Q(cliente__nome__icontains=busca) | Q(numero__icontains=busca))
+    if situacao == 'vigentes':
+        contratos = contratos.filter(inicio__lte=hoje, fim__gte=hoje)
+    elif situacao == 'futuros':
+        contratos = contratos.filter(inicio__gt=hoje)
+    elif situacao == 'encerrados':
+        contratos = contratos.filter(fim__lt=hoje)
+    chamadas = Chamada.objects.annotate(n_contratos=Count('contratos'))
+    colegios_sem_contrato = Cliente.objects.filter(user__is_active=True).exclude(
+        contratos__inicio__lte=hoje, contratos__fim__gte=hoje).count()
+    return render(request, 'pedidos/cadastros/contratos.html', {
+        'contratos': contratos.order_by('cliente__nome', '-inicio'), 'chamadas': chamadas, 'busca': busca,
+        'situacao': situacao, 'sem_contrato': colegios_sem_contrato, 'aba': 'contratos',
     })
 
 
 @staff_required
-def contrato_detalhe(request, contrato_id):
-    contrato = get_object_or_404(Contrato, pk=contrato_id)
-    cotas = list(ClienteProduto.objects.filter(contrato=contrato).select_related('produto', 'contrato'))
+def chamada_form(request, chamada_id=None):
+    chamada = get_object_or_404(Chamada, pk=chamada_id) if chamada_id else None
+    form = ChamadaForm(request.POST or None, instance=chamada)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            with transaction.atomic():
+                salva = form.save()
+                extra = ''
+                if chamada is not None and request.POST.get('aplicar_datas'):
+                    for contrato in salva.contratos.all():
+                        contrato.inicio, contrato.fim = salva.inicio, salva.fim
+                        conflito = contrato.sobrepostos().first()
+                        if conflito:
+                            raise ValidationError(f'{contrato.cliente}: as novas datas se sobrepõem ao {conflito}.')
+                        contrato.save()
+                    extra = ' As datas foram aplicadas aos contratos.'
+                origem = form.cleaned_data.get('copiar_de')
+                if origem:
+                    extra = f' {servicos.renovar_chamada(origem, salva)} contrato(s) criados a partir de "{origem}".'
+        except ValidationError as erro:
+            for texto in erro.messages:
+                messages.error(request, texto)
+        else:
+            messages.success(request, f'Chamada "{salva}" salva.{extra}')
+            return redirect('chamada_detalhe', chamada_id=salva.pk)
+    return render(request, 'pedidos/cadastros/chamada_form.html', {'form': form, 'chamada': chamada, 'aba': 'contratos'})
+
+
+def _resumo_produtos(cotas):
     resumo = {}
     for cp in cotas:
         r = resumo.setdefault(cp.produto_id, {
             'produto': cp.produto, 'contratado': Decimal('0'), 'pedido': Decimal('0'),
             'valor': Decimal('0'), 'clientes': 0, 'precos': set(),
         })
-        consumido = cp.consumido()
         r['contratado'] += cp.quantidade_total
-        r['pedido'] += consumido
+        r['pedido'] += cp.consumido()
         r['valor'] += cp.quantidade_total * cp.preco
         r['clientes'] += 1
         r['precos'].add(cp.preco)
@@ -316,17 +340,43 @@ def contrato_detalhe(request, contrato_id):
         r['saldo'] = r['contratado'] - r['pedido']
         r['percentual'] = round(r['pedido'] * 100 / r['contratado']) if r['contratado'] else 0
         r['preco'] = next(iter(r['precos'])) if len(r['precos']) == 1 else None
-    return render(request, 'pedidos/cadastros/contrato_detalhe.html', {
-        'contrato': contrato, 'linhas': linhas, 'aba': 'contratos',
-        'n_clientes': len({cp.cliente_id for cp in cotas}),
+    return linhas
+
+
+@staff_required
+def chamada_detalhe(request, chamada_id):
+    chamada = get_object_or_404(Chamada, pk=chamada_id)
+    contratos = list(chamada.contratos.select_related('cliente').annotate(n_cotas=Count('cotas'))
+                     .order_by('cliente__nome'))
+    linhas = _resumo_produtos(ClienteProduto.objects.filter(contrato__chamada=chamada)
+                              .select_related('produto', 'contrato'))
+    fora = (Cliente.objects.filter(user__is_active=True).exclude(contratos__chamada=chamada).order_by('nome'))
+    return render(request, 'pedidos/cadastros/chamada_detalhe.html', {
+        'chamada': chamada, 'contratos': contratos, 'linhas': linhas, 'fora': fora, 'aba': 'contratos',
         'valor_total': sum((r['valor'] for r in linhas), Decimal('0')),
     })
 
 
 @staff_required
 @require_POST
-def contrato_precos(request, contrato_id):
-    contrato = get_object_or_404(Contrato, pk=contrato_id)
+def chamada_adicionar(request, chamada_id):
+    chamada = get_object_or_404(Chamada, pk=chamada_id)
+    clientes = Cliente.objects.filter(pk__in=request.POST.getlist('clientes'))
+    try:
+        criados = servicos.criar_contratos(chamada, clientes)
+    except ValidationError as erro:
+        messages.error(request, 'Nenhum contrato foi criado. Resolva antes:')
+        for texto in erro.messages:
+            messages.error(request, texto)
+    else:
+        messages.success(request, f'{len(criados)} contrato(s) criado(s). Defina as cotas pela planilha.')
+    return redirect('chamada_detalhe', chamada_id=chamada.pk)
+
+
+@staff_required
+@require_POST
+def chamada_precos(request, chamada_id):
+    chamada = get_object_or_404(Chamada, pk=chamada_id)
     precos, erros = {}, []
     for chave, valor in request.POST.items():
         if not chave.startswith('preco_') or not valor.strip():
@@ -339,30 +389,29 @@ def contrato_precos(request, contrato_id):
         for texto in erros:
             messages.error(request, texto)
     else:
-        alteradas = servicos.aplicar_precos(contrato, precos)
+        alteradas = servicos.aplicar_precos(chamada.contratos.all(), precos)
         messages.success(request, f'Preços aplicados: {alteradas} cota(s) alterada(s). Valem para os próximos pedidos.')
-    return redirect('contrato_detalhe', contrato_id=contrato.pk)
+    return redirect('chamada_detalhe', chamada_id=chamada.pk)
 
 
 @staff_required
-def contrato_planilha(request, contrato_id):
-    contrato = get_object_or_404(Contrato, pk=contrato_id)
-    resposta = HttpResponse(planilha_cotas.gerar_planilha(contrato), content_type=XLSX)
-    nome = f'cotas_{contrato.pk}_{timezone.localtime():%Y%m%d_%H%M}.xlsx'
-    resposta['Content-Disposition'] = f'attachment; filename="{nome}"'
+def chamada_planilha(request, chamada_id):
+    chamada = get_object_or_404(Chamada, pk=chamada_id)
+    resposta = HttpResponse(planilha_cotas.gerar_planilha(chamada), content_type=XLSX)
+    resposta['Content-Disposition'] = f'attachment; filename="cotas_chamada_{chamada.pk}_{timezone.localtime():%Y%m%d_%H%M}.xlsx"'
     return resposta
 
 
 @staff_required
 @require_POST
-def contrato_importar(request, contrato_id):
-    contrato = get_object_or_404(Contrato, pk=contrato_id)
+def chamada_importar(request, chamada_id):
+    chamada = get_object_or_404(Chamada, pk=chamada_id)
     arquivo = request.FILES.get('planilha')
     if not arquivo:
         messages.error(request, 'Escolha o arquivo da planilha.')
-        return redirect('contrato_detalhe', contrato_id=contrato.pk)
+        return redirect('chamada_detalhe', chamada_id=chamada.pk)
     try:
-        criadas, alteradas, removidas = planilha_cotas.importar_planilha(contrato, arquivo)
+        criadas, alteradas, removidas = planilha_cotas.importar_planilha(chamada, arquivo)
     except ValidationError as erro:
         messages.error(request, 'A planilha não foi aplicada (nada foi alterado). Corrija e envie de novo:')
         for texto in erro.messages[:30]:
@@ -370,4 +419,38 @@ def contrato_importar(request, contrato_id):
     else:
         messages.success(request, f'Planilha aplicada: {criadas} cota(s) nova(s), {alteradas} alterada(s), '
                                   f'{removidas} retirada(s).')
-    return redirect('contrato_detalhe', contrato_id=contrato.pk)
+    return redirect('chamada_detalhe', chamada_id=chamada.pk)
+
+
+@staff_required
+def contrato_form(request, contrato_id=None):
+    contrato = get_object_or_404(Contrato, pk=contrato_id) if contrato_id else None
+    inicial = {k: request.GET[k] for k in ('cliente', 'chamada') if request.GET.get(k, '').isdigit()}
+    form = ContratoForm(request.POST or None, request.FILES or None, instance=contrato, initial=inicial)
+    if request.method == 'POST' and form.is_valid():
+        salvo = form.save()
+        messages.success(request, f'{salvo} salvo.')
+        return redirect('contrato_detalhe', contrato_id=salvo.pk)
+    return render(request, 'pedidos/cadastros/contrato_form.html', {'form': form, 'contrato': contrato, 'aba': 'contratos'})
+
+
+@staff_required
+def contrato_detalhe(request, contrato_id):
+    contrato = get_object_or_404(Contrato.objects.select_related('cliente', 'chamada'), pk=contrato_id)
+    post = request.POST if request.method == 'POST' else None
+    linhas = _linhas_cotas(contrato, post)
+    if post is not None:
+        try:
+            criadas, alteradas, removidas = servicos.atualizar_cotas(contrato, _dados_cotas(linhas))
+        except ValidationError as erro:
+            for texto in erro.messages:
+                messages.error(request, texto)
+        else:
+            messages.success(request, f'Cotas salvas: {criadas} nova(s), {alteradas} alterada(s), {removidas} retirada(s).')
+            return redirect('contrato_detalhe', contrato_id=contrato.pk)
+    resumo = _resumo_produtos(ClienteProduto.objects.filter(contrato=contrato).select_related('produto', 'contrato'))
+    return render(request, 'pedidos/cadastros/contrato_detalhe.html', {
+        'contrato': contrato, 'linhas': linhas, 'aba': 'contratos',
+        'valor_total': sum((r['valor'] for r in resumo), Decimal('0')),
+        'uso': {r['produto'].pk: r['percentual'] for r in resumo},
+    })

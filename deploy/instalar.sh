@@ -20,6 +20,8 @@ if [ ! -d "$APP/.git" ]; then
     git clone "$REPO" "$APP"   # como root, que tem acesso ao repositório privado
 fi
 chown -R coopema:coopema "$APP"
+# Permite ao root dar git pull numa pasta que pertence ao coopema.
+git config --global --get-all safe.directory | grep -qx "$APP" || git config --global --add safe.directory "$APP"
 
 if [ ! -f /etc/coopema-pedidos/env ]; then
     cat > /etc/coopema-pedidos/env <<EOF

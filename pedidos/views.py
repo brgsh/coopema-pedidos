@@ -55,8 +55,17 @@ class TrocarSenhaView(auth_views.PasswordChangeView):
     success_url = reverse_lazy('inicio')
 
     def form_valid(self, form):
+        resposta = super().form_valid(form)
+        cliente = getattr(self.request.user, 'cliente', None)
+        if cliente is not None and cliente.trocar_senha:
+            cliente.trocar_senha = False
+            cliente.save(update_fields=['trocar_senha'])
         messages.success(self.request, 'Senha alterada.')
-        return super().form_valid(form)
+        return resposta
+
+    def get_context_data(self, **kwargs):
+        cliente = getattr(self.request.user, 'cliente', None)
+        return super().get_context_data(obrigatoria=bool(cliente and cliente.trocar_senha), **kwargs)
 
 
 @login_required

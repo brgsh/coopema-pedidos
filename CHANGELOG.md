@@ -5,6 +5,13 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo
+- Senha provisória: cliente criado pelo admin, importado ou que recebeu "nova senha" é levado direto
+  para criar a própria senha no primeiro acesso, e não usa o sistema antes disso.
+- Comando `importar_dados` para cadastrar produtos e clientes a partir de planilhas (pasta `dados/`).
+  Pode rodar mais de uma vez sem duplicar.
+- Cadastro inicial: 40 produtos e 41 escolas (`dados/produtos.tsv`, `dados/clientes.tsv`).
+
 ### Corrigido
 - Sair do sistema dava erro 500.
 - Depois de uma atualização, o navegador podia continuar com o visual antigo guardado em cache

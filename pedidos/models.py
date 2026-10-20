@@ -21,6 +21,10 @@ class Cliente(models.Model):
     telefone = models.CharField('telefone/WhatsApp', max_length=30, blank=True)
     endereco = models.TextField('endereço de entrega', blank=True)
     observacoes = models.TextField('observações', blank=True)
+    trocar_senha = models.BooleanField(
+        'precisa trocar a senha', default=False,
+        help_text='Senha provisória: no próximo acesso o sistema exige uma senha nova.',
+    )
     history = HistoricalRecords()
 
     class Meta:

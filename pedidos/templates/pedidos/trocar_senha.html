@@ -4,10 +4,18 @@
 {% block content %}
 <div class="cabecalho">
   <div>
-    <h1>Trocar minha senha</h1>
+    <h1>{% if obrigatoria %}Crie a sua senha{% else %}Trocar minha senha{% endif %}</h1>
     <p>Use pelo menos 8 caracteres, misturando letras e números.</p>
   </div>
 </div>
+
+{% if obrigatoria %}
+<div class="aviso aviso-info" style="max-width:480px;">
+  <strong>Bem-vindo ao sistema de pedidos da COOPEMA!</strong>
+  Você entrou com uma senha provisória. Para continuar, crie uma senha só sua.
+  Em "Senha antiga", digite a senha que você recebeu.
+</div>
+{% endif %}
 
 <form method="post" class="card" style="max-width:480px;">
   {% csrf_token %}
@@ -20,7 +28,7 @@
   </div>
   {% endfor %}
   <div class="acoes">
-    <a href="{% url 'inicio' %}" class="btn btn-secondary">Voltar</a>
+    {% if not obrigatoria %}<a href="{% url 'inicio' %}" class="btn btn-secondary">Voltar</a>{% endif %}
     <button type="submit" class="btn btn-primary">Trocar senha</button>
   </div>
 </form>

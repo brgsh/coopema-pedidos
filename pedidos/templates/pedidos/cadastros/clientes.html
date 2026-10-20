@@ -24,7 +24,8 @@
     <div class="info">
       <div class="titulo">
         <a href="{% url 'cliente_editar' c.pk %}">{{ c }}</a>
-        {% if not c.user.is_active %}<span class="selo selo-bloqueado">sem acesso</span>{% endif %}
+        {% if not c.user.is_active %}<span class="selo selo-bloqueado">sem acesso</span>
+        {% elif c.trocar_senha %}<span class="selo selo-neutro">senha provisória</span>{% endif %}
       </div>
       <div class="discreto">
         {{ c.user.username }}{% if c.telefone %} · {{ c.telefone }}{% endif %} ·

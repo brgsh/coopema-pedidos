@@ -23,6 +23,14 @@ Regras:
    e marque os produtos com a quantidade contratada.
 3. Na tela seguinte, envie o acesso pelo WhatsApp ou copie a mensagem.
 
+### Importar produtos e clientes de planilha
+Salve a planilha como texto separado por TAB (veja os modelos em `dados/`) e rode no servidor:
+```bash
+cd /opt/coopema-pedidos && sudo -u coopema bash -c 'set -a; . /etc/coopema-pedidos/env; .venv/bin/python manage.py importar_dados --produtos dados/produtos.tsv --clientes dados/clientes.tsv'
+```
+O que já existe (mesmo nome) não é alterado. Clientes novos recebem a senha provisória `pedidos0000`
+e precisam criar a própria no primeiro acesso. O comando lista o usuário criado para cada cliente.
+
 O `/admin/` do Django continua disponível para casos especiais, mas não é necessário no dia a dia.
 
 ## Registro de alterações

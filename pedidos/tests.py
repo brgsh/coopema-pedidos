@@ -367,3 +367,48 @@ class CadastrosTests(Base):
         from django.contrib.auth.password_validation import validate_password
         for _ in range(20):
             validate_password(servicos.gerar_senha(), self.user)
+
+
+class SenhaProvisoriaTests(Base):
+    def test_cliente_com_senha_provisoria_so_acessa_troca_de_senha(self):
+        self.cliente.trocar_senha = True
+        self.cliente.save()
+        self.client.force_login(self.user)
+        for url in (reverse('painel'), reverse('historico'), reverse('inicio')):
+            self.assertRedirects(self.client.get(url), reverse('trocar_senha'), fetch_redirect_response=False)
+        self.assertContains(self.client.get(reverse('trocar_senha')), 'Crie a sua senha')
+
+        self.client.post(reverse('trocar_senha'), {
+            'old_password': 'senha-de-teste-1', 'new_password1': 'Beterraba-2026', 'new_password2': 'Beterraba-2026',
+        })
+        self.cliente.refresh_from_db()
+        self.assertFalse(self.cliente.trocar_senha)
+        with em(SEGUNDA):
+            self.assertEqual(self.client.get(reverse('painel')).status_code, 200)
+
+    def test_senha_criada_pelo_admin_e_provisoria(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('cliente_nova_senha', args=[self.cliente.pk]))
+        self.cliente.refresh_from_db()
+        self.assertTrue(self.cliente.trocar_senha)
+        self.assertIn('No primeiro acesso', self.client.get(reverse('credenciais')).context['texto'])
+
+
+class ImportacaoTests(TestCase):
+    def test_importa_uma_vez_so(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from pathlib import Path
+        dados = Path(__file__).resolve().parent.parent / 'dados'
+        for _ in range(2):
+            call_command('importar_dados', produtos=dados / 'produtos.tsv', clientes=dados / 'clientes.tsv', stdout=StringIO())
+        self.assertEqual(Produto.objects.count(), 40)
+        self.assertEqual(Cliente.objects.count(), 41)
+
+        escola = Cliente.objects.get(nome='E.E.E.M. DR. LUÍZ BASTOS DO PRADO')
+        self.assertEqual(escola.user.username, 'luiz.bastos.prado')
+        self.assertTrue(escola.user.check_password('pedidos0000'))
+        self.assertTrue(escola.trocar_senha)
+        self.assertEqual(escola.telefone, '(51) 3490-1386')
+        self.assertIn('CEP 94075-100', escola.endereco)
+        self.assertEqual(Produto.objects.get(nome='RÚCULA').unidade, 'maço')

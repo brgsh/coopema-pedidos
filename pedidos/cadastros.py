@@ -19,9 +19,10 @@ from .views import staff_required
 
 # ─── Credenciais (mostradas uma única vez, depois de criar ou trocar a senha) ──
 
-def _guardar_credenciais(request, *, nome, usuario, senha, telefone='', voltar):
+def _guardar_credenciais(request, *, nome, usuario, senha, telefone='', voltar, provisoria=False):
     request.session['credenciais'] = {
         'nome': nome, 'usuario': usuario, 'senha': senha, 'telefone': telefone, 'voltar': voltar,
+        'provisoria': provisoria,
     }
 
 
@@ -37,7 +38,8 @@ def credenciais(request):
         f'Usuário: {dados["usuario"]}\n'
         f'Senha: {dados["senha"]}\n\n'
         'Os pedidos são feitos de segunda-feira até quarta-feira às 22h, para entrega na segunda seguinte. '
-        'Depois de entrar, você pode trocar a senha em "Minha senha".'
+        + ('No primeiro acesso, o sistema vai pedir para você criar uma senha nova.' if dados.get('provisoria')
+           else 'Depois de entrar, você pode trocar a senha em "Minha senha".')
     )
     whatsapp = f'https://wa.me/{dados["telefone"]}?text={quote(texto)}' if dados['telefone'] else ''
     return render(request, 'pedidos/cadastros/credenciais.html', {**dados, 'texto': texto, 'whatsapp': whatsapp})
@@ -108,7 +110,7 @@ def cliente_form(request, cliente_id=None):
             if cliente is None:
                 _guardar_credenciais(
                     request, nome=salvo.nome, usuario=salvo.user.username, senha=form.cleaned_data['senha'],
-                    telefone=salvo.whatsapp(), voltar=reverse('clientes_lista'),
+                    telefone=salvo.whatsapp(), voltar=reverse('clientes_lista'), provisoria=True,
                 )
                 return redirect('credenciais')
             messages.success(request, f'Cadastro de {salvo} salvo.')
@@ -126,9 +128,11 @@ def cliente_nova_senha(request, cliente_id):
     senha = servicos.gerar_senha()
     cliente.user.set_password(senha)
     cliente.user.save()
+    cliente.trocar_senha = True
+    cliente.save(update_fields=['trocar_senha'])
     _guardar_credenciais(
         request, nome=cliente.nome, usuario=cliente.user.username, senha=senha,
-        telefone=cliente.whatsapp(), voltar=reverse('cliente_editar', args=[cliente.pk]),
+        telefone=cliente.whatsapp(), voltar=reverse('cliente_editar', args=[cliente.pk]), provisoria=True,
     )
     return redirect('credenciais')
 

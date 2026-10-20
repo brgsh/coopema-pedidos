@@ -85,6 +85,8 @@ class ClienteForm(_ComUsuario):
 
     def save(self, commit=True):
         cliente = super().save(commit=False)
+        if self.user is None:
+            cliente.trocar_senha = True  # a senha foi definida pelo admin: é provisória
         cliente.user = self.salvar_usuario(cliente.nome)
         cliente.save()
         return cliente

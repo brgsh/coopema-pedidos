@@ -62,6 +62,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'pedidos.middleware.TrocaDeSenhaObrigatoria',
     # Grava o usuário logado em cada registro de auditoria.
     'simple_history.middleware.HistoryRequestMiddleware',
 ]

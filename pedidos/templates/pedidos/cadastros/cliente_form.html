@@ -42,6 +42,7 @@
     {% if cliente %}
     <p class="discreto" style="margin-bottom:.75rem;">
       Situação: {% if cliente.user.is_active %}<span class="selo selo-ativo">pode entrar</span>{% else %}<span class="selo selo-bloqueado">bloqueado</span>{% endif %}
+      {% if cliente.trocar_senha %}<span class="selo selo-neutro">ainda usa a senha provisória</span>{% endif %}
     </p>
     <div class="botoes" style="margin:0;">
       <button type="submit" form="form-nova-senha" class="btn btn-secondary btn-sm">Gerar nova senha</button>

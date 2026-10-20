@@ -1,0 +1,8 @@
+[Unit]
+Description=COOPEMA — backup do banco de pedidos
+
+[Service]
+Type=oneshot
+User=coopema
+Group=coopema
+ExecStart=/usr/bin/python3 /opt/coopema-pedidos/deploy/backup.py /var/lib/coopema-pedidos/db.sqlite3 /var/backups/coopema-pedidos

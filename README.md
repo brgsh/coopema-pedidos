@@ -1,0 +1,108 @@
+# COOPEMA — Sistema de Pedidos
+
+Sistema web para os clientes da COOPEMA fazerem os pedidos semanais dentro do que contrataram.
+
+Endereço: https://pedidos.bastosborges.adv.br
+
+## Como funciona
+
+| Quem | O que faz |
+|---|---|
+| Cliente | Vê seus produtos com quantidade contratada, consumida e saldo. Faz **um pedido por semana**, que pode alterar ou cancelar (com motivo) até quarta 22h. Baixa o recibo em PDF. |
+| Admin | Painel da semana, cotas e preços por cliente, pedidos de qualquer cliente (inclusive fora do prazo), relatórios em Excel, auditoria. Cadastros de usuários, clientes e produtos em `/admin/`. |
+
+Regras:
+- Pedidos de **segunda 00h00 até quarta 22h00** (horário de Brasília). Admin não tem prazo.
+- Entrega na **segunda-feira seguinte** ao pedido.
+- Saldo = contratado − soma dos pedidos ativos. Cancelar devolve o saldo.
+- Fora do prazo o cliente é orientado a escrever para coopemars@gmail.com com assunto PEDIDOS.
+
+### Cadastrar um cliente novo
+1. `/admin/` → Usuários → Adicionar (usuário e senha; preencha nome).
+2. `/admin/` → Clientes → Adicionar → escolha o usuário.
+3. No sistema: Clientes → *Produtos e cotas* → marque os produtos, quantidade e preço.
+
+## Registro de alterações
+
+- **No código:** cada mudança é um commit no GitHub. As que vão para o ar entram no [CHANGELOG.md](CHANGELOG.md).
+  Cada atualização do servidor fica anotada em `/var/lib/coopema-pedidos/deploys.log`.
+- **Nos dados:** pedidos, itens, cotas, clientes, produtos e usuários têm histórico completo
+  (quem, quando, valor antigo → novo). Veja em **Auditoria** no menu do admin, ou no botão
+  *Histórico* de cada registro em `/admin/`.
+
+## Estrutura
+
+```
+config/            configurações do Django
+pedidos/
+  models.py        Cliente, Produto, ClienteProduto (cota), Pedido, ItemPedido
+  prazo.py         regras de calendário (prazo e data de entrega)
+  servicos.py      regras de pedido, cancelamento e cotas
+  views.py         telas
+  recibo.py        PDF do recibo
+  relatorios.py    planilhas Excel
+  auditoria.py     linha do tempo da auditoria
+  tests.py         testes automáticos
+deploy/            arquivos do servidor (systemd, backup, Cloudflare Tunnel)
+```
+
+## Desenvolvimento
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+echo "DJANGO_DEBUG=1" > .env
+.venv/bin/python manage.py migrate
+.venv/bin/python manage.py createsuperuser
+.venv/bin/python manage.py runserver
+.venv/bin/python manage.py test pedidos     # rodar os testes
+```
+
+## Servidor
+
+Arquitetura: `internet → Cloudflare (HTTPS) → cloudflared → gunicorn 127.0.0.1:8001 → Django`.
+Não há portas abertas nem certificado para renovar; o Cloudflare cuida do HTTPS.
+
+| O quê | Onde |
+|---|---|
+| Código | `/opt/coopema-pedidos` (usuário `coopema`) |
+| Banco | `/var/lib/coopema-pedidos/db.sqlite3` |
+| Configuração e segredos | `/etc/coopema-pedidos/env` |
+| Backups (30 dias, todo dia às 3h) | `/var/backups/coopema-pedidos/` |
+
+### Instalação (uma vez, como root)
+```bash
+git clone git@github.com:brgsh/coopema-pedidos.git /opt/coopema-pedidos
+/opt/coopema-pedidos/deploy/instalar.sh git@github.com:brgsh/coopema-pedidos.git
+```
+Depois, o túnel:
+```bash
+cloudflared tunnel login
+cloudflared tunnel create servidor
+cloudflared tunnel route dns servidor pedidos.bastosborges.adv.br
+# criar /etc/cloudflared/config.yml a partir de deploy/cloudflared.example.yml
+cloudflared service install
+```
+No painel do Cloudflare, ative **SSL/TLS → Edge Certificates → Always Use HTTPS**.
+
+### Atualizar
+```bash
+/opt/coopema-pedidos/deploy/atualizar.sh   # backup, git pull, migrate, reinicia
+```
+
+### Comandos úteis
+```bash
+systemctl status coopema-pedidos
+journalctl -u coopema-pedidos -f                       # logs em tempo real
+ls /var/backups/coopema-pedidos                        # backups
+cd /opt/coopema-pedidos && sudo -u coopema bash -c 'set -a; . /etc/coopema-pedidos/env; .venv/bin/python manage.py changepassword USUARIO'
+```
+
+### Restaurar um backup
+```bash
+systemctl stop coopema-pedidos
+gunzip -c /var/backups/coopema-pedidos/db-AAAAMMDD-HHMM.sqlite3.gz > /var/lib/coopema-pedidos/db.sqlite3
+rm -f /var/lib/coopema-pedidos/db.sqlite3-wal /var/lib/coopema-pedidos/db.sqlite3-shm
+chown coopema:coopema /var/lib/coopema-pedidos/db.sqlite3
+systemctl start coopema-pedidos
+```

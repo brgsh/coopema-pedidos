@@ -1,0 +1,48 @@
+"""Junta os registros históricos de todos os modelos numa linha do tempo única."""
+
+from heapq import merge
+from itertools import islice
+
+from django.contrib.auth.models import User
+
+from .models import Cliente, ClienteProduto, ItemPedido, Pedido, Produto
+
+MODELOS = [Pedido, ItemPedido, ClienteProduto, Cliente, Produto, User]
+ACOES = {'+': 'Criou', '~': 'Alterou', '-': 'Removeu'}
+LIMITE = 2000
+# Campos que mudam sozinhos ou que não convém mostrar.
+IGNORAR = {'password', 'last_login'}
+
+
+def eventos_recentes(limite=LIMITE):
+    fontes = [
+        m.history.select_related('history_user').order_by('-history_date')[:limite]
+        for m in MODELOS
+    ]
+    return list(islice(merge(*fontes, key=lambda r: r.history_date, reverse=True), limite))
+
+
+def descrever(registro):
+    """Texto legível de um registro: 'Alterou Pedido #0012: status: ativo → cancelado'."""
+    modelo = registro.instance_type._meta.verbose_name
+    alvo = f'{modelo} #{registro.id:04d}'
+    try:
+        alvo = f'{modelo} {registro.instance}'
+    except Exception:
+        pass
+
+    detalhes = []
+    if registro.history_type == '~' and registro.prev_record is not None:
+        delta = registro.diff_against(registro.prev_record, excluded_fields=IGNORAR)
+        for mudanca in delta.changes:
+            detalhes.append(f'{mudanca.field}: {mudanca.old} → {mudanca.new}')
+    elif registro.history_type == '+' and registro.instance_type is ItemPedido:
+        detalhes.append(f'quantidade {registro.quantidade:g} a R$ {registro.preco:.2f}')
+
+    return {
+        'quando': registro.history_date,
+        'quem': registro.history_user,
+        'acao': ACOES.get(registro.history_type, registro.history_type),
+        'alvo': alvo,
+        'detalhes': '; '.join(detalhes),
+    }

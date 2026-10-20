@@ -1,0 +1,57 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Painel administrativo{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Painel administrativo</h1>
+  <p>
+    Próxima entrega: <strong>{{ prazo.entrega|date:"d/m/Y" }}</strong>.
+    {% if prazo.aberto %}Pedidos abertos até quarta-feira às 22h.
+    {% else %}Prazo dos clientes encerrado; reabre em {{ prazo.reabre_em|date:"d/m/Y" }}.{% endif %}
+  </p>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card"><div class="stat-num" style="color:var(--verde);">{{ pedidos_semana }}</div><div class="stat-label">Pedidos p/ {{ prazo.entrega|date:"d/m" }}</div></div>
+  <div class="stat-card"><div class="stat-num" style="color:var(--muted);">{{ clientes_sem_pedido }}</div><div class="stat-label">Clientes sem pedido</div></div>
+  <div class="stat-card"><div class="stat-num">{{ total_clientes }}</div><div class="stat-label">Clientes</div></div>
+  <div class="stat-card"><div class="stat-num">{{ total_produtos }}</div><div class="stat-label">Produtos</div></div>
+</div>
+
+<div class="botoes">
+  <a href="{% url 'listar_clientes' %}" class="btn btn-primary">Clientes</a>
+  <a href="{% url 'relatorio_geral_xlsx' %}?entrega={{ prazo.entrega|date:'Y-m-d' }}" class="btn btn-success">↓ Relatório da entrega {{ prazo.entrega|date:"d/m" }}</a>
+  <a href="{% url 'relatorio_geral_xlsx' %}" class="btn btn-success">↓ Relatório geral</a>
+  <a href="{% url 'admin:pedidos_produto_add' %}" class="btn btn-secondary">+ Produto</a>
+  <a href="{% url 'admin:auth_user_add' %}" class="btn btn-secondary">+ Usuário</a>
+  <a href="{% url 'admin:pedidos_cliente_add' %}" class="btn btn-secondary">+ Cliente</a>
+</div>
+
+<div class="page-header"><h2>Pedidos recentes</h2></div>
+<div class="card card-tabela tabela">
+  <table>
+    <thead>
+      <tr><th>Nº</th><th>Cliente</th><th>Feito em</th><th>Entrega</th><th class="num">Total</th><th class="centro">Situação</th><th class="centro">Ações</th></tr>
+    </thead>
+    <tbody>
+      {% for pedido in pedidos_recentes %}
+      <tr>
+        <td><strong>#{{ pedido.pk|stringformat:"04d" }}</strong></td>
+        <td><a href="{% url 'admin_pedidos_cliente' pedido.cliente_id %}">{{ pedido.cliente }}</a></td>
+        <td class="discreto">{{ pedido.data|date:"d/m/Y H:i" }}</td>
+        <td class="discreto">{{ pedido.data_entrega|date:"d/m/Y" }}</td>
+        <td class="num"><strong>{{ pedido.total|reais }}</strong></td>
+        <td class="centro"><span class="badge badge-{{ pedido.status }}">{{ pedido.get_status_display }}</span></td>
+        <td class="centro" style="white-space:nowrap;">
+          <a href="{% url 'recibo_pdf' pedido.pk %}" class="btn btn-secondary btn-sm" target="_blank">PDF</a>
+          {% if pedido.ativo %}<a href="{% url 'admin_cancelar_pedido' pedido.pk %}" class="btn btn-danger btn-sm">Cancelar</a>{% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="vazio">Nenhum pedido ainda.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

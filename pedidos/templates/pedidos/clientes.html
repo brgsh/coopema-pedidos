@@ -1,0 +1,29 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Clientes{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Clientes</h1>
+  <p>Produtos e cotas de cada cliente, pedidos e relatórios. Para cadastrar um cliente, crie o usuário e depois o cliente em <a href="{% url 'admin:pedidos_cliente_add' %}">Cadastros</a>.</p>
+</div>
+
+{% for cliente in clientes %}
+<div class="card">
+  <div class="card-topo" style="margin-bottom:0;">
+    <div>
+      <strong>{{ cliente }}</strong>
+      <span class="discreto" style="margin-left:0.75rem;">{{ cliente.user.username }} · {{ cliente.contratos.all|length }} produto{{ cliente.contratos.all|length|pluralize }}</span>
+      {% if not cliente.user.is_active %}<span class="badge badge-cancelado" style="margin-left:0.5rem;">sem acesso</span>{% endif %}
+    </div>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <a href="{% url 'admin_pedidos_cliente' cliente.pk %}" class="btn btn-secondary btn-sm">Pedidos</a>
+      <a href="{% url 'admin_novo_pedido' cliente.pk %}" class="btn btn-secondary btn-sm">Pedido da semana</a>
+      <a href="{% url 'relatorio_cliente_xlsx' cliente.pk %}" class="btn btn-success btn-sm">↓ XLSX</a>
+      <a href="{% url 'gerenciar_produtos_cliente' cliente.pk %}" class="btn btn-primary btn-sm">Produtos e cotas</a>
+    </div>
+  </div>
+</div>
+{% empty %}
+<div class="card"><p class="vazio">Nenhum cliente cadastrado. <a href="{% url 'admin:pedidos_cliente_add' %}">Cadastrar cliente</a>.</p></div>
+{% endfor %}
+{% endblock %}

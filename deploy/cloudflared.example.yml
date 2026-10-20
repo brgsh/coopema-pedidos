@@ -1,0 +1,12 @@
+# Modelo de /etc/cloudflared/config.yml
+# Troque <ID-DO-TUNEL> pelo ID mostrado em `cloudflared tunnel create`.
+# O arquivo de credenciais (.json) NUNCA vai para o Git.
+
+tunnel: <ID-DO-TUNEL>
+credentials-file: /etc/cloudflared/<ID-DO-TUNEL>.json
+
+ingress:
+  - hostname: pedidos.bastosborges.adv.br
+    service: http://127.0.0.1:8001
+  # Outros serviços deste servidor entram aqui, antes da linha final.
+  - service: http_status:404

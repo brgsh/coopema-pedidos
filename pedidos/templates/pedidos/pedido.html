@@ -1,0 +1,96 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{% if pedido %}Alterar pedido{% else %}Novo pedido{% endif %}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  {% if como_admin %}
+    <p><a href="{% url 'admin_pedidos_cliente' cliente.pk %}">← Pedidos de {{ cliente }}</a></p>
+    <h1>{% if pedido %}Alterar pedido #{{ pedido.pk|stringformat:"04d" }}{% else %}Novo pedido{% endif %} — {{ cliente }}</h1>
+  {% else %}
+    <h1>{% if pedido %}Seu pedido desta semana{% else %}Novo pedido{% endif %}</h1>
+  {% endif %}
+  <p>Entrega na segunda-feira, <strong>{{ prazo.entrega|date:"d/m/Y" }}</strong>.
+    {% if prazo.aberto %}Pedidos e alterações até quarta-feira às 22h.{% endif %}</p>
+</div>
+
+{% if como_admin and not prazo.aberto %}
+<div class="aviso aviso-info">
+  <strong>Fora do prazo dos clientes</strong>
+  Como administrador, você pode registrar ou alterar este pedido mesmo assim.
+</div>
+{% endif %}
+
+{% if not pode_enviar %}
+<div class="aviso aviso-perigo">
+  <strong>⚠ Prazo de pedidos encerrado</strong>
+  Os pedidos desta semana fecharam na quarta-feira às 22h. O prazo reabre em {{ prazo.reabre_em|date:"d/m/Y" }}.<br>
+  Para pedidos fora do prazo, escreva para
+  <a href="mailto:{{ email_contato }}?subject=PEDIDOS">{{ email_contato }}</a> com o assunto <strong>PEDIDOS</strong>.
+</div>
+{% endif %}
+
+{% if pedido and pode_enviar %}
+<div class="aviso aviso-info">
+  <strong>Já existe um pedido para esta entrega (#{{ pedido.pk|stringformat:"04d" }}).</strong>
+  As quantidades abaixo são as do pedido. Mude o que precisar e clique em "Salvar alterações".
+  Deixe em branco ou zero para tirar um produto do pedido.
+</div>
+{% endif %}
+
+{% if linhas %}
+<form method="post">
+  {% csrf_token %}
+  <div class="card card-tabela tabela">
+    <table>
+      <thead>
+        <tr>
+          <th>Produto</th>
+          <th class="num">Contratado</th>
+          <th class="num">Consumido</th>
+          <th class="num">Saldo</th>
+          <th class="num">Preço unit.</th>
+          {% if pode_enviar %}<th class="num">Quantidade</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in linhas %}
+        <tr>
+          <td><strong>{{ l.cp.produto.nome }}</strong></td>
+          <td class="num discreto">{{ l.cp.quantidade_total|qtd }}</td>
+          <td class="num discreto">{{ l.consumido|qtd }}</td>
+          <td class="num">
+            {% if l.saldo > 0 %}<span class="saldo-ok">{{ l.saldo|qtd }}</span>{% else %}<span class="saldo-zero">0</span>{% endif %}
+          </td>
+          <td class="num discreto">{{ l.cp.preco|reais }}</td>
+          {% if pode_enviar %}
+          <td class="num">
+            {% if l.disponivel > 0 %}
+            <input class="qty-input" type="text" inputmode="decimal" name="quantidade_{{ l.cp.produto_id }}"
+              value="{{ l.ja_pedida|qtd_campo }}" placeholder="—" aria-label="Quantidade de {{ l.cp.produto.nome }}"
+              title="Máximo: {{ l.disponivel|qtd }}">
+            {% else %}
+            <span class="discreto">Sem saldo</span>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pode_enviar %}
+  <div class="acoes">
+    {% if pedido and not como_admin %}
+      <a href="{% url 'cancelar_pedido' pedido.pk %}" class="btn btn-secondary">Cancelar pedido</a>
+    {% elif pedido and como_admin %}
+      <a href="{% url 'admin_cancelar_pedido' pedido.pk %}" class="btn btn-secondary">Cancelar pedido</a>
+    {% endif %}
+    <button type="submit" class="btn btn-primary">{% if pedido %}Salvar alterações{% else %}Registrar pedido{% endif %}</button>
+  </div>
+  {% endif %}
+</form>
+{% else %}
+<div class="card"><p class="vazio">Nenhum produto disponível{% if not como_admin %}. Fale com a COOPEMA{% endif %}.</p></div>
+{% endif %}
+{% endblock %}

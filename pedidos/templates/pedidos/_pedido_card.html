@@ -1,0 +1,47 @@
+{% load pedidos_extras %}
+<div class="card">
+  <div class="card-topo">
+    <div>
+      <span class="numero-pedido">#{{ pedido.pk|stringformat:"04d" }}</span>
+      <span class="discreto" style="margin-left:1rem;">feito em {{ pedido.data|date:"d/m/Y H:i" }} · entrega {{ pedido.data_entrega|date:"d/m/Y" }}</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+      <span class="badge badge-{{ pedido.status }}">{{ pedido.get_status_display }}</span>
+      <a href="{% url 'recibo_pdf' pedido.pk %}" class="btn btn-secondary btn-sm" target="_blank">↓ Recibo PDF</a>
+      {% if admin %}
+        {% if pedido.ativo %}
+          <a href="{% url 'admin_cancelar_pedido' pedido.pk %}" class="btn btn-danger btn-sm">Cancelar</a>
+        {% endif %}
+      {% elif pedido.pode_mexer %}
+        <a href="{% url 'painel' %}" class="btn btn-primary btn-sm">Alterar</a>
+        <a href="{% url 'cancelar_pedido' pedido.pk %}" class="btn btn-danger btn-sm">Cancelar</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="tabela">
+    <table>
+      <thead>
+        <tr><th>Produto</th><th class="num">Quantidade</th><th class="num">Preço unit.</th><th class="num">Subtotal</th></tr>
+      </thead>
+      <tbody>
+        {% for item in pedido.itens.all %}
+        <tr>
+          <td>{{ item.produto.nome }}</td>
+          <td class="num">{{ item.quantidade|qtd }}</td>
+          <td class="num discreto">{{ item.preco|reais }}</td>
+          <td class="num"><strong>{{ item.subtotal|reais }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="3" class="num">Total</td><td class="num">{{ pedido.total|reais }}</td></tr>
+      </tfoot>
+    </table>
+  </div>
+  {% if not pedido.ativo %}
+  <div class="motivo">
+    <strong>Cancelado em {{ pedido.cancelado_em|date:"d/m/Y H:i" }}{% if admin and pedido.cancelado_por %} por {{ pedido.cancelado_por.get_full_name|default:pedido.cancelado_por.username }}{% endif %}.</strong>
+    Motivo: {{ pedido.motivo_cancelamento }}
+  </div>
+  {% endif %}
+</div>

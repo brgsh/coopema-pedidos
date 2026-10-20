@@ -1,0 +1,136 @@
+from decimal import Decimal
+
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.db import models
+from django.db.models import Q, Sum
+from simple_history import register
+from simple_history.models import HistoricalRecords
+
+# Toda alteração nestes modelos fica registrada (quem, quando, o quê) nas
+# tabelas históricas criadas pelo django-simple-history.
+
+# Usuários também: quem criou, desativou ou virou admin. A senha fica de fora.
+register(User, app='pedidos', excluded_fields=['password', 'last_login'])
+
+
+class Cliente(models.Model):
+    user = models.OneToOneField(User, on_delete=models.PROTECT, related_name='cliente')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Cliente'
+        verbose_name_plural = 'Clientes'
+        ordering = ['user__first_name', 'user__username']
+
+    def __str__(self):
+        return self.user.get_full_name() or self.user.username
+
+
+class Produto(models.Model):
+    nome = models.CharField(max_length=200, unique=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Produto'
+        verbose_name_plural = 'Produtos'
+        ordering = ['nome']
+
+    def __str__(self):
+        return self.nome
+
+
+class ClienteProduto(models.Model):
+    """Contrato: quanto de cada produto o cliente pode pedir, e a que preço."""
+
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name='contratos')
+    produto = models.ForeignKey(Produto, on_delete=models.PROTECT, related_name='contratos')
+    quantidade_total = models.DecimalField('quantidade contratada', max_digits=10, decimal_places=2)
+    preco = models.DecimalField('preço unitário', max_digits=10, decimal_places=2, default=0)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Produto do cliente'
+        verbose_name_plural = 'Produtos dos clientes'
+        ordering = ['cliente', 'produto__nome']
+        constraints = [
+            models.UniqueConstraint(fields=['cliente', 'produto'], name='contrato_unico'),
+        ]
+
+    def __str__(self):
+        return f'{self.cliente} — {self.produto}'
+
+    def consumido(self, ignorar_pedido=None):
+        itens = ItemPedido.objects.filter(
+            pedido__cliente_id=self.cliente_id,
+            pedido__status=Pedido.ATIVO,
+            produto_id=self.produto_id,
+        )
+        if ignorar_pedido is not None:
+            itens = itens.exclude(pedido=ignorar_pedido)
+        return itens.aggregate(total=Sum('quantidade'))['total'] or Decimal('0')
+
+    def saldo(self, ignorar_pedido=None):
+        return self.quantidade_total - self.consumido(ignorar_pedido)
+
+
+class Pedido(models.Model):
+    ATIVO = 'ativo'
+    CANCELADO = 'cancelado'
+    STATUS_CHOICES = [(ATIVO, 'Ativo'), (CANCELADO, 'Cancelado')]
+
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name='pedidos')
+    data = models.DateTimeField('feito em', auto_now_add=True)
+    data_entrega = models.DateField('entrega')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=ATIVO)
+    motivo_cancelamento = models.TextField(blank=True)
+    cancelado_em = models.DateTimeField(null=True, blank=True)
+    cancelado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.PROTECT, related_name='+',
+    )
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Pedido'
+        verbose_name_plural = 'Pedidos'
+        ordering = ['-data']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['cliente', 'data_entrega'],
+                condition=Q(status='ativo'),
+                name='um_pedido_ativo_por_entrega',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Pedido #{self.pk:04d} — {self.cliente}'
+
+    @property
+    def ativo(self):
+        return self.status == self.ATIVO
+
+    def total(self):
+        return sum((item.subtotal() for item in self.itens.all()), Decimal('0'))
+
+
+class ItemPedido(models.Model):
+    pedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, related_name='itens')
+    produto = models.ForeignKey(Produto, on_delete=models.PROTECT)
+    quantidade = models.DecimalField(max_digits=10, decimal_places=2)
+    preco = models.DecimalField('preço unitário', max_digits=10, decimal_places=2)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Item do pedido'
+        verbose_name_plural = 'Itens do pedido'
+        ordering = ['produto__nome']
+        constraints = [
+            models.UniqueConstraint(fields=['pedido', 'produto'], name='produto_unico_no_pedido'),
+        ]
+
+    def __str__(self):
+        return f'{self.produto} × {self.quantidade}'
+
+    def subtotal(self):
+        return self.quantidade * self.preco

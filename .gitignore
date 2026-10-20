@@ -1,0 +1,14 @@
+# Ambiente e segredos
+.venv/
+.env
+*.json
+
+# Banco e backups — nunca versionar dados de clientes
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.gz
+
+# Gerados
+staticfiles/
+__pycache__/
+*.pyc

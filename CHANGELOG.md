@@ -1,0 +1,34 @@
+# Histórico de mudanças
+
+Toda mudança que vai para o ar entra aqui, da mais nova para a mais antiga.
+O detalhe de cada alteração no código está no histórico do Git (`git log`).
+
+## [Não publicado]
+
+## 1.0.0 — 2026-10-20
+
+Sistema refeito do zero, a partir das versões anteriores (junho e outubro de 2026).
+
+### Funcionalidades
+- Login de clientes e administradores.
+- Cliente faz o pedido da semana dentro do limite contratado de cada produto (saldo).
+- Um pedido por cliente por entrega; enquanto o prazo está aberto, o cliente pode alterá-lo.
+- Prazo: segunda 00h00 até quarta 22h00. Fora do prazo, aviso com o e-mail coopemars@gmail.com (assunto PEDIDOS).
+- Entrega na segunda-feira seguinte ao pedido.
+- Cancelamento com motivo obrigatório (15 a 250 caracteres); o saldo volta automaticamente.
+- Recibo em PDF e relatórios em Excel (geral, por entrega e por cliente), com aba de resumo por produto.
+- Administrador: painel da semana, cotas e preços por cliente, pedido em nome do cliente fora do prazo,
+  cancelamento de qualquer pedido.
+- Auditoria: tudo o que é criado, alterado ou removido fica registrado com usuário e horário (tela "Auditoria").
+- Backup diário do banco, mantendo 30 dias.
+
+### Correções em relação às versões anteriores
+- Remover produto de um cliente não apaga mais o vínculo se houver pedidos ativos.
+- Erro em um produto ao salvar cotas não grava os demais pela metade.
+- Horários no Excel saem no fuso de Brasília (antes saíam em UTC, 3 horas adiantados).
+- Motivo de cancelamento com `<` ou `&` não quebra mais o PDF.
+- Limite de 250 caracteres no motivo também quando o admin cancela.
+- Cliente não consegue cancelar um pedido de semana já entregue.
+- Dois pedidos enviados ao mesmo tempo não conseguem passar do saldo.
+- Sair do sistema exige POST (evita logout por link).
+- Chave secreta fora do código.

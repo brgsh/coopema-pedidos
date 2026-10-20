@@ -1,0 +1,47 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Sistema de Pedidos{% endblock %} — COOPEMA</title>
+  <link rel="stylesheet" href="{% static 'pedidos/estilo.css' %}">
+</head>
+<body>
+
+{% if user.is_authenticated %}
+<header>
+  <a class="header-logo" href="{% url 'inicio' %}"><img src="{% static 'pedidos/logo1.jpeg' %}" alt="COOPEMA"></a>
+  <nav>
+    {% with nome=request.resolver_match.url_name %}
+    {% if user.is_staff %}
+      <a href="{% url 'admin_painel' %}" {% if nome == 'admin_painel' %}class="active"{% endif %}>Painel</a>
+      <a href="{% url 'listar_clientes' %}" {% if nome == 'listar_clientes' or nome == 'gerenciar_produtos_cliente' or nome == 'admin_pedidos_cliente' or nome == 'admin_novo_pedido' %}class="active"{% endif %}>Clientes</a>
+      <a href="{% url 'auditoria' %}" {% if nome == 'auditoria' %}class="active"{% endif %}>Auditoria</a>
+      <a href="{% url 'admin:index' %}">Cadastros</a>
+    {% else %}
+      <a href="{% url 'painel' %}" {% if nome == 'painel' %}class="active"{% endif %}>Pedido</a>
+      <a href="{% url 'historico' %}" {% if nome == 'historico' %}class="active"{% endif %}>Histórico</a>
+    {% endif %}
+    {% endwith %}
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}
+      <button type="submit" class="nav-logout">Sair</button>
+    </form>
+  </nav>
+</header>
+{% endif %}
+
+<main>
+  {% if messages %}
+  <ul class="messages">
+    {% for message in messages %}
+    <li class="msg {% if message.tags == 'error' %}msg-error{% elif message.tags == 'success' %}msg-success{% else %}msg-info{% endif %}">{{ message }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer>COOPEMA — O Pequeno Produtor Unido, É Mais Forte!</footer>
+</body>
+</html>

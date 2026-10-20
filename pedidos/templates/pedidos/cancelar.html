@@ -1,0 +1,36 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Cancelar pedido #{{ pedido.pk|stringformat:"04d" }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Cancelar pedido #{{ pedido.pk|stringformat:"04d" }}</h1>
+  <p>{{ pedido.cliente }} · entrega {{ pedido.data_entrega|date:"d/m/Y" }}. O saldo dos itens volta para o contrato.</p>
+</div>
+
+<div class="card" style="max-width:560px;">
+  <div class="tabela" style="margin-bottom:1.25rem;">
+    <table>
+      <thead><tr><th>Produto</th><th class="num">Quantidade</th></tr></thead>
+      <tbody>
+        {% for item in pedido.itens.all %}
+        <tr><td>{{ item.produto.nome }}</td><td class="num">{{ item.quantidade|qtd }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-group">
+      <label for="motivo">Motivo do cancelamento <span style="font-weight:400; text-transform:none;">(15 a 250 caracteres)</span></label>
+      <textarea id="motivo" name="motivo" rows="4" minlength="15" maxlength="250" required
+        placeholder="Descreva o motivo do cancelamento…">{{ motivo }}</textarea>
+    </div>
+    <div class="acoes">
+      <a href="{{ voltar }}" class="btn btn-secondary">Voltar</a>
+      <button type="submit" class="btn btn-danger">Confirmar cancelamento</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

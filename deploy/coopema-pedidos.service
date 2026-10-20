@@ -1,0 +1,26 @@
+[Unit]
+Description=COOPEMA — Sistema de Pedidos (gunicorn)
+After=network.target
+
+[Service]
+Type=notify
+User=coopema
+Group=coopema
+WorkingDirectory=/opt/coopema-pedidos
+EnvironmentFile=/etc/coopema-pedidos/env
+ExecStart=/opt/coopema-pedidos/.venv/bin/gunicorn config.wsgi:application \
+    --bind 127.0.0.1:8001 \
+    --workers 3 \
+    --access-logfile - \
+    --error-logfile -
+Restart=on-failure
+
+# Endurecimento: o serviço só escreve no diretório do banco.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/coopema-pedidos
+
+[Install]
+WantedBy=multi-user.target

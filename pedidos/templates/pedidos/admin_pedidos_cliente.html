@@ -1,0 +1,21 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Pedidos — {{ cliente }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <p><a href="{% url 'listar_clientes' %}">← Clientes</a></p>
+  <h1>Pedidos de {{ cliente }}</h1>
+</div>
+
+<div class="botoes">
+  <a href="{% url 'admin_novo_pedido' cliente.pk %}" class="btn btn-primary">Fazer ou alterar o pedido desta semana</a>
+  <a href="{% url 'relatorio_cliente_xlsx' cliente.pk %}" class="btn btn-success">↓ Relatório XLSX</a>
+  <a href="{% url 'gerenciar_produtos_cliente' cliente.pk %}" class="btn btn-secondary">Produtos e cotas</a>
+</div>
+
+{% for pedido in pedidos %}
+  {% include 'pedidos/_pedido_card.html' with admin=True %}
+{% empty %}
+  <div class="card"><p class="vazio">Nenhum pedido registrado.</p></div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,175 @@
+"""Operações que mudam pedidos. As views só chamam estas funções."""
+
+from decimal import Decimal, InvalidOperation
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from . import prazo
+from .models import Cliente, ClienteProduto, ItemPedido, Pedido
+
+MOTIVO_MIN, MOTIVO_MAX = 15, 250
+
+
+def ler_quantidade(texto):
+    """Converte o que foi digitado ("2,5", "3") em Decimal. Vazio vira zero."""
+    texto = (texto or '').strip().replace(',', '.')
+    if not texto:
+        return Decimal('0')
+    try:
+        valor = Decimal(texto)
+    except InvalidOperation:
+        raise ValidationError(f'"{texto}" não é uma quantidade válida.')
+    if not valor.is_finite() or valor < 0:
+        raise ValidationError(f'"{texto}" não é uma quantidade válida.')
+    return valor.quantize(Decimal('0.01'))
+
+
+def pedido_da_semana(cliente, entrega=None):
+    entrega = entrega or prazo.entrega_atual()
+    return Pedido.objects.filter(cliente=cliente, data_entrega=entrega, status=Pedido.ATIVO).first()
+
+
+def cliente_pode_mexer(pedido):
+    """O cliente só altera/cancela o pedido da entrega atual, e só dentro do prazo."""
+    return pedido.ativo and prazo.pedidos_abertos() and pedido.data_entrega == prazo.entrega_atual()
+
+
+def salvar_pedido(cliente, quantidades, *, ignorar_prazo=False):
+    """
+    Cria o pedido da entrega atual, ou substitui os itens se ele já existir.
+
+    `quantidades` é {produto_id: Decimal}. Produto com zero sai do pedido.
+    Retorna (pedido, criado).
+    """
+    with transaction.atomic():
+        # Trava o cliente: dois envios ao mesmo tempo não furam o saldo.
+        cliente = Cliente.objects.select_for_update().get(pk=cliente.pk)
+
+        if not ignorar_prazo and not prazo.pedidos_abertos():
+            raise ValidationError('O prazo para pedidos desta semana está encerrado.')
+
+        entrega = prazo.entrega_atual()
+        pedido = pedido_da_semana(cliente, entrega)
+        contratos = {
+            cp.produto_id: cp
+            for cp in ClienteProduto.objects.filter(cliente=cliente).select_related('produto')
+        }
+
+        erros = []
+        itens = []
+        for produto_id, quantidade in quantidades.items():
+            if quantidade <= 0:
+                continue
+            cp = contratos.get(produto_id)
+            if cp is None:
+                erros.append('Produto não disponível para este cliente.')
+                continue
+            saldo = cp.saldo(ignorar_pedido=pedido)
+            if quantidade > saldo:
+                erros.append(f'"{cp.produto.nome}": pedido de {quantidade:g} supera o saldo de {saldo:g}.')
+                continue
+            itens.append((cp, quantidade))
+
+        if erros:
+            raise ValidationError(erros)
+        if not itens:
+            if pedido:
+                raise ValidationError('Informe ao menos um item. Para desistir do pedido, use "Cancelar".')
+            raise ValidationError('Informe a quantidade de ao menos um produto.')
+
+        criado = pedido is None
+        if criado:
+            pedido = Pedido.objects.create(cliente=cliente, data_entrega=entrega)
+        else:
+            # Apagar item a item (e não em lote) deixa a remoção na auditoria.
+            for item in pedido.itens.all():
+                item.delete()
+
+        for cp, quantidade in itens:
+            ItemPedido.objects.create(pedido=pedido, produto=cp.produto, quantidade=quantidade, preco=cp.preco)
+
+        if not criado:
+            pedido.save()  # registra na auditoria que o pedido foi alterado
+        return pedido, criado
+
+
+def validar_motivo(motivo):
+    motivo = (motivo or '').strip()
+    if len(motivo) < MOTIVO_MIN:
+        raise ValidationError(f'O motivo deve ter ao menos {MOTIVO_MIN} caracteres.')
+    if len(motivo) > MOTIVO_MAX:
+        raise ValidationError(f'O motivo deve ter no máximo {MOTIVO_MAX} caracteres.')
+    return motivo
+
+
+def cancelar_pedido(pedido, motivo, usuario):
+    motivo = validar_motivo(motivo)
+    with transaction.atomic():
+        pedido = Pedido.objects.select_for_update().get(pk=pedido.pk)
+        if not pedido.ativo:
+            raise ValidationError('Este pedido já está cancelado.')
+        pedido.status = Pedido.CANCELADO
+        pedido.motivo_cancelamento = motivo
+        pedido.cancelado_em = timezone.now()
+        pedido.cancelado_por = usuario
+        pedido.save()
+    return pedido
+
+
+def atualizar_contratos(cliente, linhas):
+    """
+    Grava os produtos que o cliente pode pedir.
+
+    `linhas` é uma lista de dicts {produto, ativo, quantidade, preco} (texto cru do formulário).
+    Valida tudo antes de gravar: ou salva tudo, ou nada.
+    """
+    erros = []
+    gravar, remover = [], []
+    contratos = {cp.produto_id: cp for cp in ClienteProduto.objects.filter(cliente=cliente)}
+
+    for linha in linhas:
+        produto = linha['produto']
+        cp = contratos.get(produto.pk)
+        if not linha['ativo']:
+            if cp is None:
+                continue
+            if cp.consumido() > 0:
+                erros.append(
+                    f'"{produto.nome}" já tem pedidos ativos e não pode ser desmarcado. '
+                    'Cancele os pedidos ou ajuste a quantidade contratada.'
+                )
+            else:
+                remover.append(cp)
+            continue
+        try:
+            quantidade = ler_quantidade(linha['quantidade'])
+            preco = ler_quantidade(linha['preco'])
+        except ValidationError:
+            erros.append(f'"{produto.nome}": valores inválidos.')
+            continue
+        if quantidade <= 0:
+            erros.append(f'"{produto.nome}": a quantidade contratada deve ser maior que zero.')
+            continue
+        if cp is not None and quantidade < cp.consumido():
+            erros.append(
+                f'"{produto.nome}": a quantidade contratada ({quantidade:g}) é menor que o já consumido '
+                f'({cp.consumido():g}).'
+            )
+            continue
+        if cp is None:
+            gravar.append(ClienteProduto(cliente=cliente, produto=produto, quantidade_total=quantidade, preco=preco))
+        elif cp.quantidade_total != quantidade or cp.preco != preco:
+            cp.quantidade_total, cp.preco = quantidade, preco
+            gravar.append(cp)
+
+    if erros:
+        raise ValidationError(erros)
+
+    with transaction.atomic():
+        for cp in remover:
+            cp.delete()
+        for cp in gravar:
+            cp.save()
+    return len(gravar) + len(remover)

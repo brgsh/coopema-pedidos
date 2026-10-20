@@ -1,0 +1,28 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{% if produto %}{{ produto }}{% else %}Novo produto{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'produtos_lista' %}">← Produtos</a>
+    <h1>{% if produto %}{{ produto }}{% else %}Novo produto{% endif %}</h1>
+    {% if produto %}<p>Para tirar um produto de circulação, desmarque "Ativo". Ele some dos pedidos novos, mas o histórico fica.</p>{% endif %}
+  </div>
+</div>
+
+<form method="post" class="card" style="max-width:640px;">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.unidade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.preco_padrao %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.ativo largo=True %}
+  </div>
+  <datalist id="unidades">{% for u in unidades %}<option value="{{ u }}">{% endfor %}</datalist>
+  <div class="acoes">
+    <a href="{% url 'produtos_lista' %}" class="btn btn-secondary">Voltar</a>
+    {% if not produto %}<button type="submit" name="outro" value="1" class="btn btn-secondary">Salvar e cadastrar outro</button>{% endif %}
+    <button type="submit" class="btn btn-primary">Salvar</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{% if membro %}{{ membro.get_full_name|default:membro.username }}{% else %}Novo administrador{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'equipe_lista' %}">← Equipe</a>
+    <h1>{% if membro %}{{ membro.get_full_name|default:membro.username }}{% else %}Novo administrador{% endif %}</h1>
+  </div>
+</div>
+
+<form method="post" class="card" style="max-width:640px;">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.usuario %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.email %}
+    {% if form.senha %}{% include 'pedidos/cadastros/_campo.html' with campo=form.senha largo=True %}{% endif %}
+  </div>
+  <div class="acoes">
+    <a href="{% url 'equipe_lista' %}" class="btn btn-secondary">Voltar</a>
+    <button type="submit" class="btn btn-primary">Salvar</button>
+  </div>
+</form>
+
+{% if membro %}
+<h2 class="secao">Acesso</h2>
+<div class="card" style="max-width:640px;">
+  <p class="discreto" style="margin-bottom:.75rem;">
+    Situação: {% if membro.is_active %}<span class="selo selo-ativo">pode entrar</span>{% else %}<span class="selo selo-bloqueado">bloqueado</span>{% endif %}
+  </p>
+  <div class="botoes" style="margin:0;">
+    <form method="post" action="{% url 'equipe_nova_senha' membro.pk %}" onsubmit="return confirm('Gerar uma nova senha? A atual deixa de funcionar.');">
+      {% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">Gerar nova senha</button>
+    </form>
+    {% if membro != user %}
+    <form method="post" action="{% url 'equipe_acesso' membro.pk %}" onsubmit="return confirm('Tem certeza?');">
+      {% csrf_token %}
+      <button type="submit" class="btn {% if membro.is_active %}btn-danger{% else %}btn-success{% endif %} btn-sm">{% if membro.is_active %}Bloquear acesso{% else %}Liberar acesso{% endif %}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

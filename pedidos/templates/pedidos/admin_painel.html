@@ -1,55 +1,87 @@
 {% extends 'pedidos/base.html' %}
 {% load pedidos_extras %}
-{% block title %}Painel administrativo{% endblock %}
+{% block title %}Painel{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <h1>Painel administrativo</h1>
-  <p>
-    Próxima entrega: <strong>{{ prazo.entrega|date:"d/m/Y" }}</strong>.
-    {% if prazo.aberto %}Pedidos abertos até quarta-feira às 22h.
-    {% else %}Prazo dos clientes encerrado; reabre em {{ prazo.reabre_em|date:"d/m/Y" }}.{% endif %}
-  </p>
+<div class="cabecalho">
+  <div>
+    <h1>Entrega de segunda, {{ prazo.entrega|date:"d/m" }}</h1>
+    <p>
+      {% if prazo.aberto %}Clientes podem pedir e alterar até quarta-feira às 22h.
+      {% else %}Prazo dos clientes encerrado. Reabre em {{ prazo.reabre_em|date:"d/m/Y" }}.{% endif %}
+    </p>
+  </div>
+  <span class="selo {% if prazo.aberto %}selo-aberto{% else %}selo-fechado{% endif %}">{% if prazo.aberto %}Pedidos abertos{% else %}Pedidos fechados{% endif %}</span>
 </div>
 
-<div class="stat-grid">
-  <div class="stat-card"><div class="stat-num" style="color:var(--verde);">{{ pedidos_semana }}</div><div class="stat-label">Pedidos p/ {{ prazo.entrega|date:"d/m" }}</div></div>
-  <div class="stat-card"><div class="stat-num" style="color:var(--muted);">{{ clientes_sem_pedido }}</div><div class="stat-label">Clientes sem pedido</div></div>
-  <div class="stat-card"><div class="stat-num">{{ total_clientes }}</div><div class="stat-label">Clientes</div></div>
-  <div class="stat-card"><div class="stat-num">{{ total_produtos }}</div><div class="stat-label">Produtos</div></div>
+<div class="indicadores">
+  <div class="indicador"><div class="valor" style="color:var(--verde);">{{ pedidos_semana|length }}</div><div class="rotulo-ind">pedidos para esta entrega</div></div>
+  <div class="indicador"><div class="valor">{{ sem_pedido|length }}</div><div class="rotulo-ind">clientes ainda não pediram</div></div>
+  <div class="indicador"><div class="valor">{{ total_semana|reais }}</div><div class="rotulo-ind">valor total da entrega</div></div>
 </div>
 
 <div class="botoes">
-  <a href="{% url 'listar_clientes' %}" class="btn btn-primary">Clientes</a>
-  <a href="{% url 'relatorio_geral_xlsx' %}?entrega={{ prazo.entrega|date:'Y-m-d' }}" class="btn btn-success">↓ Relatório da entrega {{ prazo.entrega|date:"d/m" }}</a>
-  <a href="{% url 'relatorio_geral_xlsx' %}" class="btn btn-success">↓ Relatório geral</a>
-  <a href="{% url 'admin:pedidos_produto_add' %}" class="btn btn-secondary">+ Produto</a>
-  <a href="{% url 'admin:auth_user_add' %}" class="btn btn-secondary">+ Usuário</a>
-  <a href="{% url 'admin:pedidos_cliente_add' %}" class="btn btn-secondary">+ Cliente</a>
+  <a href="{% url 'relatorio_geral_xlsx' %}?entrega={{ prazo.entrega|date:'Y-m-d' }}" class="btn btn-success">↓ Planilha desta entrega</a>
+  <a href="{% url 'relatorio_geral_xlsx' %}" class="btn btn-secondary">↓ Planilha de todos os pedidos</a>
+  <a href="{% url 'cliente_novo' %}" class="btn btn-secondary">+ Cliente</a>
+  <a href="{% url 'produto_novo' %}" class="btn btn-secondary">+ Produto</a>
 </div>
 
-<div class="page-header"><h2>Pedidos recentes</h2></div>
+<h2 class="secao">O que separar</h2>
 <div class="card card-tabela tabela">
   <table>
-    <thead>
-      <tr><th>Nº</th><th>Cliente</th><th>Feito em</th><th>Entrega</th><th class="num">Total</th><th class="centro">Situação</th><th class="centro">Ações</th></tr>
-    </thead>
+    <thead><tr><th>Produto</th><th class="num">Quantidade</th><th class="num so-largo">Clientes</th><th class="num">Valor</th></tr></thead>
     <tbody>
-      {% for pedido in pedidos_recentes %}
+      {% for s in separar %}
       <tr>
-        <td><strong>#{{ pedido.pk|stringformat:"04d" }}</strong></td>
+        <td><strong>{{ s.produto__nome }}</strong></td>
+        <td class="num"><strong>{{ s.qtd_total|qtd }}</strong> {{ s.produto__unidade }}</td>
+        <td class="num so-largo">{{ s.clientes }}</td>
+        <td class="num">{{ s.valor|reais }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4" class="vazio">Nenhum pedido para esta entrega ainda.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if separar %}<tfoot><tr><td colspan="2">Total</td><td class="so-largo"></td><td class="num">{{ total_semana|reais }}</td></tr></tfoot>{% endif %}
+  </table>
+</div>
+
+{% if sem_pedido %}
+<h2 class="secao">Ainda não pediram</h2>
+<div class="fichas">
+  {% for c in sem_pedido %}
+  <span class="ficha">
+    {{ c }}
+    {% if c.whatsapp and prazo.aberto %}
+    <a class="btn btn-whatsapp btn-sm" target="_blank" rel="noopener"
+      href="https://wa.me/{{ c.whatsapp }}?text={% filter urlencode %}Olá, {{ c }}! Lembrete da COOPEMA: os pedidos para a entrega de segunda ({{ prazo.entrega|date:'d/m' }}) vão até quarta-feira às 22h.{% endfilter %}">Lembrar</a>
+    {% endif %}
+    <a class="btn btn-secondary btn-sm" href="{% url 'admin_novo_pedido' c.pk %}">Fazer pedido</a>
+  </span>
+  {% endfor %}
+</div>
+{% endif %}
+
+<h2 class="secao">Pedidos desta entrega</h2>
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th class="so-largo">Nº</th><th>Cliente</th><th class="so-largo">Feito em</th><th class="num so-largo">Itens</th><th class="num">Total</th><th></th></tr></thead>
+    <tbody>
+      {% for pedido in pedidos_semana %}
+      <tr>
+        <td class="so-largo"><strong>#{{ pedido.pk|stringformat:"04d" }}</strong></td>
         <td><a href="{% url 'admin_pedidos_cliente' pedido.cliente_id %}">{{ pedido.cliente }}</a></td>
-        <td class="discreto">{{ pedido.data|date:"d/m/Y H:i" }}</td>
-        <td class="discreto">{{ pedido.data_entrega|date:"d/m/Y" }}</td>
+        <td class="discreto so-largo">{{ pedido.data|date:"d/m H:i" }}</td>
+        <td class="num so-largo">{{ pedido.itens.all|length }}</td>
         <td class="num"><strong>{{ pedido.total|reais }}</strong></td>
-        <td class="centro"><span class="badge badge-{{ pedido.status }}">{{ pedido.get_status_display }}</span></td>
-        <td class="centro" style="white-space:nowrap;">
+        <td class="acoes-celula">
           <a href="{% url 'recibo_pdf' pedido.pk %}" class="btn btn-secondary btn-sm" target="_blank">PDF</a>
-          {% if pedido.ativo %}<a href="{% url 'admin_cancelar_pedido' pedido.pk %}" class="btn btn-danger btn-sm">Cancelar</a>{% endif %}
+          <a href="{% url 'admin_novo_pedido' pedido.cliente_id %}" class="btn btn-secondary btn-sm">Alterar</a>
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="7" class="vazio">Nenhum pedido ainda.</td></tr>
+      <tr><td colspan="6" class="vazio">Nenhum pedido ainda.</td></tr>
       {% endfor %}
     </tbody>
   </table>

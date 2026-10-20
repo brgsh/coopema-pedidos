@@ -3,45 +3,67 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#5C3A1E">
   <title>{% block title %}Sistema de Pedidos{% endblock %} — COOPEMA</title>
   <link rel="stylesheet" href="{% static 'pedidos/estilo.css' %}">
+  <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
 
 {% if user.is_authenticated %}
-<header>
-  <a class="header-logo" href="{% url 'inicio' %}"><img src="{% static 'pedidos/logo1.jpeg' %}" alt="COOPEMA"></a>
-  <nav>
-    {% with nome=request.resolver_match.url_name %}
-    {% if user.is_staff %}
-      <a href="{% url 'admin_painel' %}" {% if nome == 'admin_painel' %}class="active"{% endif %}>Painel</a>
-      <a href="{% url 'listar_clientes' %}" {% if nome == 'listar_clientes' or nome == 'gerenciar_produtos_cliente' or nome == 'admin_pedidos_cliente' or nome == 'admin_novo_pedido' %}class="active"{% endif %}>Clientes</a>
-      <a href="{% url 'auditoria' %}" {% if nome == 'auditoria' %}class="active"{% endif %}>Auditoria</a>
-      <a href="{% url 'admin:index' %}">Cadastros</a>
-    {% else %}
-      <a href="{% url 'painel' %}" {% if nome == 'painel' %}class="active"{% endif %}>Pedido</a>
-      <a href="{% url 'historico' %}" {% if nome == 'historico' %}class="active"{% endif %}>Histórico</a>
-    {% endif %}
-    {% endwith %}
-    <form method="post" action="{% url 'logout' %}">
-      {% csrf_token %}
-      <button type="submit" class="nav-logout">Sair</button>
-    </form>
-  </nav>
+<header class="topo">
+  <div class="topo-interno">
+    <a class="topo-logo" href="{% url 'inicio' %}"><img src="{% static 'pedidos/logo1.jpeg' %}" alt="COOPEMA — início"></a>
+    <div class="topo-usuario">
+      <strong>{% if user.cliente %}{{ user.cliente }}{% else %}{{ user.get_full_name|default:user.username }}{% endif %}</strong>
+      {% if user.is_staff %}Administração{% else %}Cliente{% endif %}
+    </div>
+    <button type="button" class="menu-botao" aria-expanded="false" aria-controls="menu">☰ Menu</button>
+    <nav class="menu" id="menu">
+      {% with nome=request.resolver_match.url_name %}
+      {% if user.is_staff %}
+        <a href="{% url 'admin_painel' %}" {% if nome == 'admin_painel' or nome == 'admin_pedidos_cliente' or nome == 'admin_novo_pedido' %}class="ativo"{% endif %}>Painel</a>
+        <a href="{% url 'clientes_lista' %}" {% if aba %}class="ativo"{% endif %}>Cadastros</a>
+        <a href="{% url 'auditoria' %}" {% if nome == 'auditoria' %}class="ativo"{% endif %}>Auditoria</a>
+      {% else %}
+        <a href="{% url 'painel' %}" {% if nome == 'painel' %}class="ativo"{% endif %}>Fazer pedido</a>
+        <a href="{% url 'historico' %}" {% if nome == 'historico' %}class="ativo"{% endif %}>Meus pedidos</a>
+      {% endif %}
+      <a href="{% url 'trocar_senha' %}" {% if nome == 'trocar_senha' %}class="ativo"{% endif %}>Minha senha</a>
+      {% endwith %}
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="sair">Sair</button>
+      </form>
+    </nav>
+  </div>
 </header>
 {% endif %}
 
 <main>
   {% if messages %}
-  <ul class="messages">
+  <ul class="mensagens">
     {% for message in messages %}
-    <li class="msg {% if message.tags == 'error' %}msg-error{% elif message.tags == 'success' %}msg-success{% else %}msg-info{% endif %}">{{ message }}</li>
+    <li class="msg msg-{{ message.tags|default:'info' }}">{{ message }}</li>
     {% endfor %}
   </ul>
   {% endif %}
   {% block content %}{% endblock %}
 </main>
 
-<footer>COOPEMA — O Pequeno Produtor Unido, É Mais Forte!</footer>
+<footer>COOPEMA — Cooperativa dos Pequenos Produtores de Morungava · O Pequeno Produtor Unido, É Mais Forte!</footer>
+
+<script>
+(function () {
+  var botao = document.querySelector('.menu-botao');
+  if (!botao) return;
+  botao.addEventListener('click', function () {
+    var menu = document.getElementById('menu');
+    var aberto = menu.classList.toggle('aberto');
+    botao.setAttribute('aria-expanded', aberto);
+  });
+})();
+</script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

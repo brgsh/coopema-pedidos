@@ -20,18 +20,14 @@ class ContratoInline(admin.TabularInline):
 
 @admin.register(Cliente)
 class ClienteAdmin(SimpleHistoryAdmin):
-    list_display = ('__str__', 'usuario', 'email', 'ativo')
-    search_fields = ('user__username', 'user__first_name', 'user__last_name', 'user__email')
+    list_display = ('nome', 'usuario', 'telefone', 'ativo')
+    search_fields = ('nome', 'user__username', 'telefone', 'documento')
     autocomplete_fields = ('user',)
     inlines = [ContratoInline]
 
     @admin.display(description='Usuário', ordering='user__username')
     def usuario(self, obj):
         return obj.user.username
-
-    @admin.display(description='E-mail')
-    def email(self, obj):
-        return obj.user.email
 
     @admin.display(description='Pode entrar', boolean=True)
     def ativo(self, obj):
@@ -40,7 +36,8 @@ class ClienteAdmin(SimpleHistoryAdmin):
 
 @admin.register(Produto)
 class ProdutoAdmin(SimpleHistoryAdmin):
-    list_display = ('nome',)
+    list_display = ('nome', 'unidade', 'preco_padrao', 'ativo')
+    list_filter = ('ativo',)
     search_fields = ('nome',)
 
 
@@ -48,7 +45,7 @@ class ProdutoAdmin(SimpleHistoryAdmin):
 class ClienteProdutoAdmin(SimpleHistoryAdmin):
     list_display = ('cliente', 'produto', 'quantidade_total', 'preco', 'consumido', 'saldo')
     list_filter = ('produto',)
-    search_fields = ('cliente__user__username', 'cliente__user__first_name', 'produto__nome')
+    search_fields = ('cliente__nome', 'produto__nome')
     autocomplete_fields = ('cliente', 'produto')
 
 
@@ -64,7 +61,7 @@ class ItemPedidoInline(admin.TabularInline):
 class PedidoAdmin(SimpleHistoryAdmin):
     list_display = ('__str__', 'data', 'data_entrega', 'status', 'total')
     list_filter = ('status', 'data_entrega')
-    search_fields = ('cliente__user__username', 'cliente__user__first_name')
+    search_fields = ('cliente__nome',)
     date_hierarchy = 'data_entrega'
     inlines = [ItemPedidoInline]
 

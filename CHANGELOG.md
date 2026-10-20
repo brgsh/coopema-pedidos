@@ -5,6 +5,26 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+## 1.1.0 — 2026-10-20
+
+### Cadastros (menu "Cadastros", sem precisar do /admin/)
+- **Clientes numa tela só:** nome, telefone/WhatsApp, e-mail, CPF/CNPJ, endereço de entrega, observações,
+  usuário e senha, e os produtos com cota e preço. Busca por nome, usuário, telefone ou documento.
+- Senha sugerida pelo sistema, fácil de ditar (ex.: Tomate4821). Depois de criar, uma tela mostra o acesso
+  uma única vez, com mensagem pronta para copiar ou enviar pelo WhatsApp.
+- Gerar nova senha e bloquear/liberar o acesso de um cliente.
+- **Produtos** com unidade (kg, maço, caixa…), preço padrão e opção de desativar.
+  O preço padrão vem preenchido ao vincular o produto a um cliente.
+- **Equipe:** cadastro de administradores, nova senha e bloqueio (ninguém bloqueia a si mesmo).
+- Todo usuário pode trocar a própria senha em "Minha senha".
+
+### Visual
+- Novo visual com a identidade da COOPEMA, pensado para celular (menu recolhível, tabelas que cabem na tela).
+- Tela de pedido com botões + e −, valor de cada produto e total ao vivo, e confirmação antes de enviar.
+- Painel do admin com o resumo da entrega: o que separar por produto, quem ainda não pediu
+  (com lembrete pelo WhatsApp e atalho para fazer o pedido) e os pedidos da semana.
+- Recibo e planilhas mostram a unidade dos produtos; o recibo traz CPF/CNPJ, telefone e endereço do cliente.
+
 ## 1.0.0 — 2026-10-20
 
 Sistema refeito do zero, a partir das versões anteriores (junho e outubro de 2026).

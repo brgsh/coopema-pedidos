@@ -1,0 +1,27 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Minha senha{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <h1>Trocar minha senha</h1>
+    <p>Use pelo menos 8 caracteres, misturando letras e números.</p>
+  </div>
+</div>
+
+<form method="post" class="card" style="max-width:480px;">
+  {% csrf_token %}
+  {% for erro in form.non_field_errors %}<div class="msg msg-error" style="margin-bottom:1rem;">{{ erro }}</div>{% endfor %}
+  {% for campo in form %}
+  <div class="campo{% if campo.errors %} com-erro{% endif %}">
+    <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+    {{ campo }}
+    {% for erro in campo.errors %}<div class="erro">{{ erro }}</div>{% endfor %}
+  </div>
+  {% endfor %}
+  <div class="acoes">
+    <a href="{% url 'inicio' %}" class="btn btn-secondary">Voltar</a>
+    <button type="submit" class="btn btn-primary">Trocar senha</button>
+  </div>
+</form>
+{% endblock %}

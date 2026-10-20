@@ -81,10 +81,10 @@ def _linha_total(ws, linha, rotulo, ate_coluna, coluna_valor, valor):
 
 
 def _aba_pedidos(ws, pedidos, titulo):
-    titulos = ['Nº pedido', 'Cliente', 'Feito em', 'Entrega', 'Produto', 'Quantidade',
+    titulos = ['Nº pedido', 'Cliente', 'Feito em', 'Entrega', 'Produto', 'Quantidade', 'Unidade',
                'Preço unit.', 'Subtotal', 'Situação', 'Motivo do cancelamento']
-    larguras = [10, 24, 17, 12, 28, 11, 13, 14, 11, 40]
-    _cabecalho_documento(ws, titulo, 'J')
+    larguras = [10, 24, 17, 12, 28, 11, 9, 13, 14, 11, 40]
+    _cabecalho_documento(ws, titulo, 'K')
     linha = 5
     _linha_titulos(ws, linha, titulos, larguras)
     ws.freeze_panes = f'A{linha + 1}'
@@ -104,6 +104,7 @@ def _aba_pedidos(ws, pedidos, titulo):
                 (pedido.data_entrega.strftime('%d/%m/%Y'), 'center', None),
                 (item.produto.nome, 'left', None),
                 (float(item.quantidade), 'right', FMT_QTD),
+                (item.produto.unidade, 'left', None),
                 (float(item.preco), 'right', FMT_REAIS),
                 (float(subtotal), 'right', FMT_REAIS),
                 (pedido.get_status_display(), 'center', None),
@@ -117,7 +118,7 @@ def _aba_pedidos(ws, pedidos, titulo):
                 elif n % 2 == 0:
                     c.fill = FUNDO_PAR
 
-    _linha_total(ws, linha + 1, 'TOTAL (pedidos ativos)', 7, 8, float(total))
+    _linha_total(ws, linha + 1, 'TOTAL (pedidos ativos)', 8, 9, float(total))
 
 
 def _aba_resumo(ws, pedidos, titulo):
@@ -127,21 +128,23 @@ def _aba_resumo(ws, pedidos, titulo):
         if not pedido.ativo:
             continue
         for item in pedido.itens.all():
-            somas[item.produto.nome][0] += item.quantidade
-            somas[item.produto.nome][1] += item.subtotal()
+            chave = (item.produto.nome, item.produto.unidade)
+            somas[chave][0] += item.quantidade
+            somas[chave][1] += item.subtotal()
 
     _cabecalho_documento(ws, f'{titulo} — resumo por produto', 'D')
     linha = 5
-    _linha_titulos(ws, linha, ['Produto', 'Quantidade total', 'Valor total', ''], [32, 16, 16, 4])
+    _linha_titulos(ws, linha, ['Produto', 'Quantidade total', 'Unidade', 'Valor total'], [32, 16, 10, 16])
     total = Decimal('0')
-    for nome in sorted(somas):
-        quantidade, valor = somas[nome]
+    for nome, unidade in sorted(somas):
+        quantidade, valor = somas[(nome, unidade)]
         total += valor
         linha += 1
         _celula(ws, linha, 1, nome)
         _celula(ws, linha, 2, float(quantidade), 'right', FMT_QTD)
-        _celula(ws, linha, 3, float(valor), 'right', FMT_REAIS)
-    _linha_total(ws, linha + 1, 'TOTAL', 2, 3, float(total))
+        _celula(ws, linha, 3, unidade)
+        _celula(ws, linha, 4, float(valor), 'right', FMT_REAIS)
+    _linha_total(ws, linha + 1, 'TOTAL', 3, 4, float(total))
 
 
 def gerar_relatorio_xlsx(pedidos_qs, titulo='Relatório de pedidos'):

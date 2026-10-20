@@ -1,0 +1,5 @@
+<nav class="abas" aria-label="Cadastros">
+  <a href="{% url 'clientes_lista' %}" {% if aba == 'clientes' %}class="ativo" aria-current="page"{% endif %}>Clientes</a>
+  <a href="{% url 'produtos_lista' %}" {% if aba == 'produtos' %}class="ativo" aria-current="page"{% endif %}>Produtos</a>
+  <a href="{% url 'equipe_lista' %}" {% if aba == 'equipe' %}class="ativo" aria-current="page"{% endif %}>Equipe</a>
+</nav>

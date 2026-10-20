@@ -1,15 +1,18 @@
 {% extends 'pedidos/base.html' %}
-{% block title %}Histórico de pedidos{% endblock %}
+{% block title %}Meus pedidos{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <h1>Histórico de pedidos</h1>
-  <p>Todos os pedidos da sua conta. O pedido da entrega atual pode ser alterado ou cancelado até quarta-feira às 22h.</p>
+<div class="cabecalho">
+  <div>
+    <h1>Meus pedidos</h1>
+    <p>O pedido da próxima entrega pode ser alterado ou cancelado até quarta-feira às 22h.</p>
+  </div>
+  <a href="{% url 'painel' %}" class="btn btn-primary">Fazer pedido</a>
 </div>
 
 {% for pedido in pedidos %}
   {% include 'pedidos/_pedido_card.html' %}
 {% empty %}
-  <div class="card"><p class="vazio">Nenhum pedido registrado ainda.</p></div>
+  <div class="card"><p class="vazio">Você ainda não fez nenhum pedido.</p></div>
 {% endfor %}
 {% endblock %}

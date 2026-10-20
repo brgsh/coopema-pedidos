@@ -1,0 +1,28 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Equipe{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cadastros</h1></div>
+  <a href="{% url 'equipe_novo' %}" class="btn btn-primary">+ Novo administrador</a>
+</div>
+{% include 'pedidos/cadastros/_abas.html' %}
+
+<p class="discreto" style="margin-bottom:1rem;">Administradores veem todos os pedidos, fazem cadastros e não têm prazo para pedidos.</p>
+
+<div class="lista">
+  {% for m in equipe %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo">
+        <a href="{% url 'equipe_editar' m.pk %}">{{ m.get_full_name|default:m.username }}</a>
+        {% if m == user %}<span class="selo selo-neutro">você</span>{% endif %}
+        {% if not m.is_active %}<span class="selo selo-bloqueado">sem acesso</span>{% endif %}
+      </div>
+      <div class="discreto">{{ m.username }}{% if m.email %} · {{ m.email }}{% endif %}{% if m.last_login %} · último acesso {{ m.last_login|date:"d/m/Y H:i" }}{% endif %}</div>
+    </div>
+    <div class="botoes"><a href="{% url 'equipe_editar' m.pk %}" class="btn btn-secondary btn-sm">Editar</a></div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

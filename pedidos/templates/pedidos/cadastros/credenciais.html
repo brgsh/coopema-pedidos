@@ -1,0 +1,44 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Acesso de {{ nome }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <h1>Acesso de {{ nome }}</h1>
+    <p>Envie estes dados para a pessoa. <strong>A senha só aparece agora</strong>; se perder, gere outra.</p>
+  </div>
+</div>
+
+<div class="card" style="max-width:640px;">
+  <dl class="credenciais">
+    <dt>Usuário</dt><dd>{{ usuario }}</dd>
+    <dt>Senha</dt><dd>{{ senha }}</dd>
+  </dl>
+
+  <label for="mensagem">Mensagem pronta</label>
+  <div class="mensagem-pronta" id="mensagem">{{ texto }}</div>
+
+  <div class="acoes" style="justify-content:flex-start;">
+    {% if whatsapp %}<a href="{{ whatsapp }}" target="_blank" rel="noopener" class="btn btn-whatsapp">Enviar pelo WhatsApp</a>{% endif %}
+    <button type="button" class="btn btn-secondary" id="copiar">Copiar mensagem</button>
+    <a href="{{ voltar }}" class="btn btn-primary">Concluir</a>
+  </div>
+  {% if not whatsapp %}<p class="discreto" style="margin-top:.75rem;">Cadastre um telefone com DDD para enviar direto pelo WhatsApp.</p>{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('copiar').addEventListener('click', function () {
+  var botao = this, texto = document.getElementById('mensagem').innerText;
+  function feito() { botao.textContent = 'Copiado ✓'; }
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(texto).then(feito);
+  } else {
+    var area = document.createElement('textarea');
+    area.value = texto; document.body.appendChild(area); area.select();
+    document.execCommand('copy'); area.remove(); feito();
+  }
+});
+</script>
+{% endblock %}

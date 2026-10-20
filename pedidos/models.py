@@ -16,19 +16,44 @@ register(User, app='pedidos', excluded_fields=['password', 'last_login'])
 
 class Cliente(models.Model):
     user = models.OneToOneField(User, on_delete=models.PROTECT, related_name='cliente')
+    nome = models.CharField('nome ou razão social', max_length=200)
+    documento = models.CharField('CPF/CNPJ', max_length=20, blank=True)
+    telefone = models.CharField('telefone/WhatsApp', max_length=30, blank=True)
+    endereco = models.TextField('endereço de entrega', blank=True)
+    observacoes = models.TextField('observações', blank=True)
     history = HistoricalRecords()
 
     class Meta:
         verbose_name = 'Cliente'
         verbose_name_plural = 'Clientes'
-        ordering = ['user__first_name', 'user__username']
+        ordering = ['nome']
 
     def __str__(self):
-        return self.user.get_full_name() or self.user.username
+        return self.nome or self.user.username
+
+    @property
+    def ativo(self):
+        return self.user.is_active
+
+    def whatsapp(self):
+        """Número no formato do wa.me (só dígitos, com 55), ou '' se não houver."""
+        digitos = ''.join(c for c in self.telefone if c.isdigit())
+        if len(digitos) in (10, 11):
+            digitos = '55' + digitos
+        return digitos if len(digitos) >= 12 else ''
+
+
+UNIDADES = ['kg', 'un', 'maço', 'caixa', 'dúzia', 'bandeja', 'pacote', 'litro']
 
 
 class Produto(models.Model):
     nome = models.CharField(max_length=200, unique=True)
+    unidade = models.CharField(max_length=20, default='kg', help_text='Ex.: kg, un, maço, caixa.')
+    preco_padrao = models.DecimalField(
+        'preço padrão', max_digits=10, decimal_places=2, default=0,
+        help_text='Sugerido ao vincular o produto a um cliente.',
+    )
+    ativo = models.BooleanField(default=True, help_text='Desativado não aparece para novos pedidos.')
     history = HistoricalRecords()
 
     class Meta:

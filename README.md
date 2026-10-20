@@ -9,7 +9,7 @@ Endereço: https://pedidos.bastosborges.adv.br
 | Quem | O que faz |
 |---|---|
 | Cliente | Vê seus produtos com quantidade contratada, consumida e saldo. Faz **um pedido por semana**, que pode alterar ou cancelar (com motivo) até quarta 22h. Baixa o recibo em PDF. |
-| Admin | Painel da semana, cotas e preços por cliente, pedidos de qualquer cliente (inclusive fora do prazo), relatórios em Excel, auditoria. Cadastros de usuários, clientes e produtos em `/admin/`. |
+| Admin | Painel da entrega (o que separar, quem não pediu), cadastros de clientes, produtos e equipe, pedidos de qualquer cliente (inclusive fora do prazo), relatórios em Excel, auditoria. |
 
 Regras:
 - Pedidos de **segunda 00h00 até quarta 22h00** (horário de Brasília). Admin não tem prazo.
@@ -18,9 +18,12 @@ Regras:
 - Fora do prazo o cliente é orientado a escrever para coopemars@gmail.com com assunto PEDIDOS.
 
 ### Cadastrar um cliente novo
-1. `/admin/` → Usuários → Adicionar (usuário e senha; preencha nome).
-2. `/admin/` → Clientes → Adicionar → escolha o usuário.
-3. No sistema: Clientes → *Produtos e cotas* → marque os produtos, quantidade e preço.
+1. Cadastros → Produtos: confira se os produtos existem, com unidade e preço padrão.
+2. Cadastros → Clientes → *+ Novo cliente*: preencha os dados, o usuário (a senha já vem sugerida)
+   e marque os produtos com a quantidade contratada.
+3. Na tela seguinte, envie o acesso pelo WhatsApp ou copie a mensagem.
+
+O `/admin/` do Django continua disponível para casos especiais, mas não é necessário no dia a dia.
 
 ## Registro de alterações
 
@@ -38,7 +41,9 @@ pedidos/
   models.py        Cliente, Produto, ClienteProduto (cota), Pedido, ItemPedido
   prazo.py         regras de calendário (prazo e data de entrega)
   servicos.py      regras de pedido, cancelamento e cotas
-  views.py         telas
+  views.py         telas de pedido, painel e relatórios
+  cadastros.py     telas de cadastro (clientes, produtos, equipe)
+  forms.py         formulários de cadastro
   recibo.py        PDF do recibo
   relatorios.py    planilhas Excel
   auditoria.py     linha do tempo da auditoria

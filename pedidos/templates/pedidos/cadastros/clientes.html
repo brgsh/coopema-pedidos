@@ -1,0 +1,47 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Clientes{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cadastros</h1></div>
+  <a href="{% url 'cliente_novo' %}" class="btn btn-primary">+ Novo cliente</a>
+</div>
+{% include 'pedidos/cadastros/_abas.html' %}
+
+<form method="get" class="filtros">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Buscar por nome, usuário, telefone ou CPF/CNPJ" aria-label="Buscar cliente">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    <option value="ativos" {% if situacao == 'ativos' %}selected{% endif %}>Com acesso</option>
+    <option value="bloqueados" {% if situacao == 'bloqueados' %}selected{% endif %}>Bloqueados</option>
+    <option value="todos" {% if situacao == 'todos' %}selected{% endif %}>Todos</option>
+  </select>
+  <button type="submit" class="btn btn-secondary">Buscar</button>
+</form>
+
+<div class="lista">
+  {% for c in clientes %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo">
+        <a href="{% url 'cliente_editar' c.pk %}">{{ c }}</a>
+        {% if not c.user.is_active %}<span class="selo selo-bloqueado">sem acesso</span>{% endif %}
+      </div>
+      <div class="discreto">
+        {{ c.user.username }}{% if c.telefone %} · {{ c.telefone }}{% endif %} ·
+        {{ c.n_produtos }} produto{{ c.n_produtos|pluralize }}
+        {% if not c.n_produtos %}<span class="saldo-zero">— defina as cotas</span>{% endif %}
+      </div>
+    </div>
+    <div class="botoes">
+      <a href="{% url 'cliente_editar' c.pk %}" class="btn btn-primary btn-sm">Editar</a>
+      <a href="{% url 'admin_pedidos_cliente' c.pk %}" class="btn btn-secondary btn-sm">Pedidos</a>
+      <a href="{% url 'admin_novo_pedido' c.pk %}" class="btn btn-secondary btn-sm">Pedido da semana</a>
+    </div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">
+    {% if busca %}Nenhum cliente encontrado para "{{ busca }}".{% else %}Nenhum cliente aqui. <a href="{% url 'cliente_novo' %}">Cadastrar o primeiro</a>.{% endif %}
+  </p></div>
+  {% endfor %}
+</div>
+{% endblock %}

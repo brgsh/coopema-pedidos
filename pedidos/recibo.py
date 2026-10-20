@@ -70,8 +70,14 @@ def gerar_recibo_pdf(pedido):
     ]
 
     # ── Dados do pedido ──
-    info = [
-        ['Cliente:', Paragraph(escape(str(pedido.cliente)), CELULA)],
+    cliente = pedido.cliente
+    info = [['Cliente:', Paragraph(escape(str(cliente)), CELULA)]]
+    for rotulo, valor in (('CPF/CNPJ:', cliente.documento), ('Telefone:', cliente.telefone),
+                          ('Endereço de entrega:', cliente.endereco)):
+        if valor:
+            info.append([rotulo, Paragraph(escape(valor).replace('\n', '<br/>'), CELULA)])
+    linha_situacao = len(info) + 2
+    info += [
         ['Data do pedido:', timezone.localtime(pedido.data).strftime('%d/%m/%Y às %H:%M')],
         ['Data de entrega:', pedido.data_entrega.strftime('%d/%m/%Y') + ' (segunda-feira)'],
         ['Situação:', pedido.get_status_display().upper()],
@@ -82,8 +88,9 @@ def gerar_recibo_pdf(pedido):
         ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
         ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
         ('FONTSIZE', (0, 0), (-1, -1), 10),
-        ('TEXTCOLOR', (1, 3), (1, 3), VERDE if pedido.ativo else VERMELHO),
-        ('FONTNAME', (1, 3), (1, 3), 'Helvetica-Bold'),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('TEXTCOLOR', (1, linha_situacao), (1, linha_situacao), VERDE if pedido.ativo else VERMELHO),
+        ('FONTNAME', (1, linha_situacao), (1, linha_situacao), 'Helvetica-Bold'),
         ('ROWBACKGROUNDS', (0, 0), (-1, -1), [colors.white, CINZA_CLARO]),
         ('GRID', (0, 0), (-1, -1), 0.5, CINZA_BORDA),
         ('TOPPADDING', (0, 0), (-1, -1), 5),
@@ -97,7 +104,7 @@ def gerar_recibo_pdf(pedido):
     for item in pedido.itens.select_related('produto'):
         linhas.append([
             Paragraph(escape(item.produto.nome), CELULA),
-            numero(item.quantidade),
+            f'{numero(item.quantidade)} {item.produto.unidade}',
             reais(item.preco),
             reais(item.subtotal()),
         ])

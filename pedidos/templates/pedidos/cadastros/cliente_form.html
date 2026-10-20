@@ -1,0 +1,106 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{% if cliente %}{{ cliente }}{% else %}Novo cliente{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'clientes_lista' %}">← Clientes</a>
+    <h1>{% if cliente %}{{ cliente }}{% else %}Novo cliente{% endif %}</h1>
+    {% if cliente %}<p>Cliente desde {{ cliente.user.date_joined|date:"d/m/Y" }}{% if cliente.user.last_login %} · último acesso {{ cliente.user.last_login|date:"d/m/Y H:i" }}{% endif %}</p>{% endif %}
+  </div>
+  {% if cliente %}
+  <div class="botoes" style="margin:0;">
+    <a href="{% url 'admin_pedidos_cliente' cliente.pk %}" class="btn btn-secondary btn-sm">Pedidos</a>
+    <a href="{% url 'relatorio_cliente_xlsx' cliente.pk %}" class="btn btn-secondary btn-sm">↓ Planilha</a>
+  </div>
+  {% endif %}
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  {% for erro in form.non_field_errors %}<div class="msg msg-error">{{ erro }}</div>{% endfor %}
+
+  <h2 class="secao" style="margin-top:0;">Dados</h2>
+  <div class="card">
+    <div class="grade-form">
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.telefone %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.email %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.documento %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.endereco largo=True %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+    </div>
+  </div>
+
+  <h2 class="secao">Acesso ao sistema</h2>
+  <div class="card">
+    <div class="grade-form">
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.usuario %}
+      {% if form.senha %}{% include 'pedidos/cadastros/_campo.html' with campo=form.senha %}{% endif %}
+    </div>
+    {% if cliente %}
+    <p class="discreto" style="margin-bottom:.75rem;">
+      Situação: {% if cliente.user.is_active %}<span class="selo selo-ativo">pode entrar</span>{% else %}<span class="selo selo-bloqueado">bloqueado</span>{% endif %}
+    </p>
+    <div class="botoes" style="margin:0;">
+      <button type="submit" form="form-nova-senha" class="btn btn-secondary btn-sm">Gerar nova senha</button>
+      <button type="submit" form="form-acesso" class="btn {% if cliente.user.is_active %}btn-danger{% else %}btn-success{% endif %} btn-sm">
+        {% if cliente.user.is_active %}Bloquear acesso{% else %}Liberar acesso{% endif %}
+      </button>
+    </div>
+    {% endif %}
+  </div>
+
+  <h2 class="secao">Produtos e cotas</h2>
+  <p class="discreto" style="margin:-.25rem 0 .75rem;">
+    Marque o que o cliente pode pedir, a quantidade contratada e o preço. O preço vem do cadastro do produto e pode ser ajustado.
+    Mudar o preço vale para os próximos pedidos. Um produto com pedidos ativos não pode ser desmarcado.
+  </p>
+  <div class="card card-tabela tabela">
+    <table>
+      <thead><tr><th class="centro">Pode pedir</th><th>Produto</th><th class="num">Qtd. contratada</th><th class="num">Preço (R$)</th><th class="num">Já pedido</th></tr></thead>
+      <tbody>
+        {% for l in linhas %}
+        <tr>
+          <td class="centro"><input type="checkbox" name="ativo_{{ l.produto.pk }}" id="ativo_{{ l.produto.pk }}" value="1" {% if l.marcado %}checked{% endif %} data-linha="{{ l.produto.pk }}"></td>
+          <td>
+            <label for="ativo_{{ l.produto.pk }}" style="margin:0; font-weight:normal;">{{ l.produto.nome }} <span class="discreto">({{ l.produto.unidade }})</span></label>
+            {% if not l.produto.ativo %}<span class="selo selo-bloqueado">produto desativado</span>{% endif %}
+          </td>
+          <td class="num"><input type="text" inputmode="decimal" style="width:110px; text-align:right;" name="quantidade_{{ l.produto.pk }}" id="qtd_{{ l.produto.pk }}" value="{{ l.quantidade|qtd_campo }}" placeholder="—" aria-label="Quantidade contratada de {{ l.produto.nome }}" {% if not l.marcado %}disabled{% endif %}></td>
+          <td class="num"><input type="text" inputmode="decimal" style="width:100px; text-align:right;" name="preco_{{ l.produto.pk }}" id="preco_{{ l.produto.pk }}" value="{{ l.preco|qtd_campo }}" placeholder="0" aria-label="Preço de {{ l.produto.nome }}" {% if not l.marcado %}disabled{% endif %}></td>
+          <td class="num discreto">{% if l.cp %}{{ l.consumido|qtd }}{% else %}—{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="vazio">Nenhum produto cadastrado. <a href="{% url 'produto_novo' %}">Cadastrar produtos</a> primeiro.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="acoes">
+    <a href="{% url 'clientes_lista' %}" class="btn btn-secondary">Voltar</a>
+    <button type="submit" class="btn btn-primary btn-grande">{% if cliente %}Salvar{% else %}Cadastrar cliente{% endif %}</button>
+  </div>
+</form>
+
+{% if cliente %}
+<form method="post" id="form-nova-senha" action="{% url 'cliente_nova_senha' cliente.pk %}"
+  onsubmit="return confirm('Gerar uma nova senha para {{ cliente|escapejs }}? A senha atual deixa de funcionar.');">{% csrf_token %}</form>
+<form method="post" id="form-acesso" action="{% url 'cliente_acesso' cliente.pk %}"
+  onsubmit="return confirm('{% if cliente.user.is_active %}Bloquear o acesso de {{ cliente|escapejs }}?{% else %}Liberar o acesso de {{ cliente|escapejs }}?{% endif %}');">{% csrf_token %}</form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('input[data-linha]').forEach(function (caixa) {
+  caixa.addEventListener('change', function () {
+    var id = caixa.dataset.linha;
+    ['qtd_', 'preco_'].forEach(function (prefixo) { document.getElementById(prefixo + id).disabled = !caixa.checked; });
+    if (caixa.checked) document.getElementById('qtd_' + id).focus();
+  });
+});
+</script>
+{% endblock %}

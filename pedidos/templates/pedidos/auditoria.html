@@ -2,9 +2,11 @@
 {% block title %}Auditoria{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <h1>Auditoria</h1>
-  <p>Tudo o que foi criado, alterado ou removido no sistema, por quem e quando. Os registros não podem ser editados.</p>
+<div class="cabecalho">
+  <div>
+    <h1>Auditoria</h1>
+    <p>Tudo o que foi criado, alterado ou removido no sistema, por quem e quando. Estes registros não podem ser editados.</p>
+  </div>
 </div>
 
 <div class="card card-tabela tabela">
@@ -15,7 +17,7 @@
       <tr>
         <td class="discreto" style="white-space:nowrap;">{{ e.quando|date:"d/m/Y H:i:s" }}</td>
         <td>{% if e.quem %}{{ e.quem.username }}{% else %}<span class="discreto">sistema</span>{% endif %}</td>
-        <td>{{ e.acao }}</td>
+        <td><span class="selo {% if e.acao == 'Removeu' %}selo-cancelado{% elif e.acao == 'Criou' %}selo-ativo{% else %}selo-neutro{% endif %}">{{ e.acao }}</span></td>
         <td>{{ e.alvo }}</td>
         <td class="discreto">{{ e.detalhes }}</td>
       </tr>

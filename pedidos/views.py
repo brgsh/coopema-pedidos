@@ -7,15 +7,16 @@ from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Sum
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import prazo, servicos
 from .auditoria import descrever, eventos_recentes
-from .models import Cliente, ClienteProduto, Pedido, Produto
+from .models import Cliente, ClienteProduto, ItemPedido, Pedido
 from .recibo import gerar_recibo_pdf
 from .relatorios import gerar_relatorio_xlsx
 
@@ -35,7 +36,7 @@ def _mensagens_de_erro(request, erro):
         messages.error(request, texto)
 
 
-# ─── Autenticação ────────────────────────────────────────────────────────────
+# ─── Autenticação e conta ────────────────────────────────────────────────────
 
 class LoginView(auth_views.LoginView):
     template_name = 'pedidos/login.html'
@@ -48,6 +49,15 @@ def logout_view(request):
     return redirect('login')
 
 
+class TrocarSenhaView(auth_views.PasswordChangeView):
+    template_name = 'pedidos/trocar_senha.html'
+    success_url = reverse_lazy('inicio')
+
+    def form_valid(self, form):
+        messages.success(self.request, 'Senha alterada.')
+        return super().form_valid(form)
+
+
 @login_required
 def inicio(request):
     if request.user.is_staff:
@@ -58,18 +68,18 @@ def inicio(request):
 # ─── Formulário de pedido (cliente e admin) ──────────────────────────────────
 
 def _linhas_do_formulario(cliente, pedido):
-    """Uma linha por produto contratado, com saldo e a quantidade já pedida (se houver)."""
+    """Uma linha por produto contratado (e ativo), com saldo e a quantidade já pedida."""
     pedidas = {i.produto_id: i.quantidade for i in pedido.itens.all()} if pedido else {}
     linhas = []
-    for cp in ClienteProduto.objects.filter(cliente=cliente).select_related('produto'):
+    contratos = ClienteProduto.objects.filter(cliente=cliente, produto__ativo=True).select_related('produto')
+    for cp in contratos:
         ja_pedida = pedidas.get(cp.produto_id)
         consumido = cp.consumido()
-        disponivel = cp.quantidade_total - consumido + (ja_pedida or 0)
         linhas.append({
             'cp': cp,
             'consumido': consumido,
             'saldo': cp.quantidade_total - consumido,
-            'disponivel': disponivel,
+            'disponivel': cp.quantidade_total - consumido + (ja_pedida or 0),
             'ja_pedida': ja_pedida,
         })
     return linhas
@@ -123,7 +133,7 @@ def admin_novo_pedido(request, cliente_id):
     return _formulario_pedido(request, cliente, como_admin=True)
 
 
-# ─── Histórico e cancelamento (cliente) ──────────────────────────────────────
+# ─── Histórico e cancelamento ────────────────────────────────────────────────
 
 @login_required
 def historico(request):
@@ -134,18 +144,18 @@ def historico(request):
     return render(request, 'pedidos/historico.html', {'pedidos': pedidos})
 
 
-def _tela_cancelamento(request, pedido, voltar, depois):
+def _tela_cancelamento(request, pedido, destino):
     if request.method == 'POST':
         try:
             servicos.cancelar_pedido(pedido, request.POST.get('motivo'), request.user)
         except ValidationError as erro:
             _mensagens_de_erro(request, erro)
             return render(request, 'pedidos/cancelar.html', {
-                'pedido': pedido, 'voltar': voltar, 'motivo': request.POST.get('motivo', ''),
+                'pedido': pedido, 'voltar': destino, 'motivo': request.POST.get('motivo', ''),
             })
         messages.success(request, f'Pedido #{pedido.pk:04d} cancelado. O saldo foi devolvido.')
-        return redirect(depois)
-    return render(request, 'pedidos/cancelar.html', {'pedido': pedido, 'voltar': voltar})
+        return redirect(destino)
+    return render(request, 'pedidos/cancelar.html', {'pedido': pedido, 'voltar': destino})
 
 
 @login_required
@@ -159,15 +169,13 @@ def cancelar_pedido(request, pedido_id):
             f'Entre em contato pelo e-mail {settings.EMAIL_CONTATO_PEDIDOS} com o assunto PEDIDOS.',
         )
         return redirect('historico')
-    destino = reverse('historico')
-    return _tela_cancelamento(request, pedido, voltar=destino, depois=destino)
+    return _tela_cancelamento(request, pedido, reverse('historico'))
 
 
 @staff_required
 def admin_cancelar_pedido(request, pedido_id):
     pedido = get_object_or_404(Pedido, pk=pedido_id, status=Pedido.ATIVO)
-    destino = reverse('admin_pedidos_cliente', args=[pedido.cliente_id])
-    return _tela_cancelamento(request, pedido, voltar=destino, depois=destino)
+    return _tela_cancelamento(request, pedido, reverse('admin_pedidos_cliente', args=[pedido.cliente_id]))
 
 
 @login_required
@@ -181,65 +189,41 @@ def recibo_pdf(request, pedido_id):
     return resposta
 
 
-# ─── Administração ───────────────────────────────────────────────────────────
+# ─── Painel do admin ─────────────────────────────────────────────────────────
+
+SUBTOTAL = ExpressionWrapper(F('quantidade') * F('preco'), output_field=DecimalField(max_digits=14, decimal_places=2))
+
 
 @staff_required
 def admin_painel(request):
     info = prazo.info_prazo()
     da_semana = Pedido.objects.filter(data_entrega=info['entrega'], status=Pedido.ATIVO)
+
+    separar = (
+        ItemPedido.objects.filter(pedido__in=da_semana)
+        .values('produto__nome', 'produto__unidade')
+        .annotate(qtd_total=Sum('quantidade'), valor=Sum(SUBTOTAL), clientes=Count('pedido__cliente', distinct=True))
+        .order_by('produto__nome')
+    )
+    pedidos_semana = da_semana.select_related('cliente').prefetch_related('itens').order_by('cliente__nome')
+    sem_pedido = (
+        Cliente.objects.filter(user__is_active=True, contratos__isnull=False)
+        .exclude(pedidos__in=da_semana).distinct()
+    )
+
     return render(request, 'pedidos/admin_painel.html', {
         'prazo': info,
-        'total_clientes': Cliente.objects.count(),
-        'total_produtos': Produto.objects.count(),
-        'pedidos_semana': da_semana.count(),
-        'clientes_sem_pedido': Cliente.objects.exclude(pedidos__in=da_semana).count(),
-        'pedidos_recentes': Pedido.objects.select_related('cliente__user').prefetch_related('itens')[:15],
+        'separar': separar,
+        'total_semana': sum((s['valor'] for s in separar), 0),
+        'pedidos_semana': pedidos_semana,
+        'sem_pedido': sem_pedido,
     })
-
-
-@staff_required
-def listar_clientes(request):
-    clientes = Cliente.objects.select_related('user').prefetch_related('contratos')
-    return render(request, 'pedidos/clientes.html', {'clientes': clientes})
-
-
-@staff_required
-def gerenciar_produtos_cliente(request, cliente_id):
-    cliente = get_object_or_404(Cliente, pk=cliente_id)
-    produtos = list(Produto.objects.all())
-
-    if request.method == 'POST':
-        linhas = [{
-            'produto': p,
-            'ativo': bool(request.POST.get(f'ativo_{p.pk}')),
-            'quantidade': request.POST.get(f'quantidade_{p.pk}', ''),
-            'preco': request.POST.get(f'preco_{p.pk}', ''),
-        } for p in produtos]
-        try:
-            alterados = servicos.atualizar_contratos(cliente, linhas)
-        except ValidationError as erro:
-            _mensagens_de_erro(request, erro)
-            return redirect('gerenciar_produtos_cliente', cliente_id=cliente.pk)
-        messages.success(request, f'Produtos de {cliente} salvos ({alterados} alteração(ões)).')
-        return redirect('listar_clientes')
-
-    contratos = {cp.produto_id: cp for cp in ClienteProduto.objects.filter(cliente=cliente)}
-    linhas = []
-    for p in produtos:
-        cp = contratos.get(p.pk)
-        linhas.append({
-            'produto': p,
-            'cp': cp,
-            'consumido': cp.consumido() if cp else None,
-            'saldo': cp.saldo() if cp else None,
-        })
-    return render(request, 'pedidos/gerenciar_produtos_cliente.html', {'cliente': cliente, 'linhas': linhas})
 
 
 @staff_required
 def admin_pedidos_cliente(request, cliente_id):
     cliente = get_object_or_404(Cliente, pk=cliente_id)
-    pedidos = Pedido.objects.filter(cliente=cliente).prefetch_related('itens__produto')
+    pedidos = Pedido.objects.filter(cliente=cliente).prefetch_related('itens__produto').select_related('cancelado_por')
     return render(request, 'pedidos/admin_pedidos_cliente.html', {'cliente': cliente, 'pedidos': pedidos})
 
 

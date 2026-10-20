@@ -1,5 +1,6 @@
 """Operações que mudam pedidos. As views só chamam estas funções."""
 
+import secrets
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
@@ -10,6 +11,16 @@ from . import prazo
 from .models import Cliente, ClienteProduto, ItemPedido, Pedido
 
 MOTIVO_MIN, MOTIVO_MAX = 15, 250
+
+PALAVRAS_SENHA = [
+    'Alface', 'Tomate', 'Cenoura', 'Milho', 'Feijao', 'Abobora', 'Couve', 'Batata',
+    'Pepino', 'Laranja', 'Banana', 'Morango', 'Rucula', 'Repolho', 'Mandioca', 'Beterraba',
+]
+
+
+def gerar_senha():
+    """Senha fácil de ditar por telefone: palavra + 4 dígitos (ex.: Tomate4821)."""
+    return secrets.choice(PALAVRAS_SENHA) + f'{secrets.randbelow(9000) + 1000}'
 
 
 def ler_quantidade(texto):
@@ -54,7 +65,7 @@ def salvar_pedido(cliente, quantidades, *, ignorar_prazo=False):
         pedido = pedido_da_semana(cliente, entrega)
         contratos = {
             cp.produto_id: cp
-            for cp in ClienteProduto.objects.filter(cliente=cliente).select_related('produto')
+            for cp in ClienteProduto.objects.filter(cliente=cliente, produto__ativo=True).select_related('produto')
         }
 
         erros = []
@@ -145,7 +156,7 @@ def atualizar_contratos(cliente, linhas):
             continue
         try:
             quantidade = ler_quantidade(linha['quantidade'])
-            preco = ler_quantidade(linha['preco'])
+            preco = ler_quantidade(linha['preco']) if linha['preco'].strip() else produto.preco_padrao
         except ValidationError:
             erros.append(f'"{produto.nome}": valores inválidos.')
             continue

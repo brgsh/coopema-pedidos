@@ -1,0 +1,40 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Produtos{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cadastros</h1></div>
+  <a href="{% url 'produto_novo' %}" class="btn btn-primary">+ Novo produto</a>
+</div>
+{% include 'pedidos/cadastros/_abas.html' %}
+
+<form method="get" class="filtros">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Buscar produto" aria-label="Buscar produto">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    <option value="ativos" {% if situacao == 'ativos' %}selected{% endif %}>Ativos</option>
+    <option value="inativos" {% if situacao == 'inativos' %}selected{% endif %}>Desativados</option>
+    <option value="todos" {% if situacao == 'todos' %}selected{% endif %}>Todos</option>
+  </select>
+  <button type="submit" class="btn btn-secondary">Buscar</button>
+</form>
+
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Produto</th><th>Unidade</th><th class="num">Preço padrão</th><th class="num">Clientes</th><th></th></tr></thead>
+    <tbody>
+      {% for p in produtos %}
+      <tr>
+        <td><a href="{% url 'produto_editar' p.pk %}"><strong>{{ p.nome }}</strong></a> {% if not p.ativo %}<span class="selo selo-bloqueado">desativado</span>{% endif %}</td>
+        <td>{{ p.unidade }}</td>
+        <td class="num">{{ p.preco_padrao|reais }}</td>
+        <td class="num">{{ p.n_clientes }}</td>
+        <td class="acoes-celula"><a href="{% url 'produto_editar' p.pk %}" class="btn btn-secondary btn-sm">Editar</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="vazio">{% if busca %}Nenhum produto encontrado para "{{ busca }}".{% else %}Nenhum produto aqui. <a href="{% url 'produto_novo' %}">Cadastrar</a>.{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

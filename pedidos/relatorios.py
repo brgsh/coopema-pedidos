@@ -11,7 +11,7 @@ from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-LOGO = Path(__file__).parent / 'static' / 'pedidos' / 'logo2.jpeg'
+LOGO = Path(__file__).parent / 'static' / 'pedidos' / 'logo-completa.jpg'
 
 MARROM = 'FF5C3A1E'
 VERDE = 'FF2E7D32'
@@ -32,7 +32,7 @@ def _borda(estilo='thin'):
 def _cabecalho_documento(ws, titulo, ultima_coluna):
     if LOGO.exists():
         img = XLImage(str(LOGO))
-        img.width = img.height = 80
+        img.width, img.height = 95, 80  # mesma proporção da imagem (711×600)
         ws.add_image(img, 'A1')
         ws.row_dimensions[1].height = 60
     textos = [

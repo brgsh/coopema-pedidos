@@ -8,18 +8,17 @@
   <style>
     body { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem 1rem; }
     .login-box { background: #fff; border: 1px solid var(--border); border-top: 3px solid var(--marrom); border-radius: var(--radius); padding: 2.5rem 2rem; width: 100%; max-width: 380px; box-shadow: 0 2px 8px rgba(0,0,0,0.07); }
-    .login-logo { display: block; margin: 0 auto 1.5rem; max-height: 100px; width: auto; }
+    .login-logo { display: block; margin: 0 auto 1.25rem; width: 100%; max-width: 230px; height: auto; }
     .login-nome { text-align: center; font-size: 1rem; color: var(--marrom); font-weight: bold; margin-bottom: 0.25rem; }
-    .login-slogan { text-align: center; font-family: var(--sans); font-size: 11px; color: var(--muted); margin-bottom: 1.75rem; }
+    .login-slogan { text-align: center; font-family: var(--sans); font-size: 14px; letter-spacing: .03em; color: var(--muted); margin-bottom: 1.75rem; }
     .login-box input { margin-bottom: 1.1rem; }
     .login-box .btn { width: 100%; margin-top: 0.5rem; }
   </style>
 </head>
 <body>
   <div class="login-box">
-    <img src="{% static 'pedidos/logo2.jpeg' %}" alt="COOPEMA" class="login-logo">
-    <p class="login-nome">COOPEMA</p>
-    <p class="login-slogan">O Pequeno Produtor Unido, É Mais Forte!</p>
+    <img src="{% static 'pedidos/logo-completa.jpg' %}" alt="COOPEMA" class="login-logo">
+    <p class="login-slogan">Sistema de Pedidos</p>
 
     {% if form.errors %}
       <div class="msg msg-error" style="margin-bottom:1.25rem;">Usuário ou senha inválidos.</div>

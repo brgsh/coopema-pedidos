@@ -5,6 +5,9 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Corrigido
+- Logos recortadas (sem a margem branca) e em tamanho certo no computador, no celular, no recibo e na planilha.
+
 ## 1.1.0 — 2026-10-20
 
 ### Cadastros (menu "Cadastros", sem precisar do /admin/)

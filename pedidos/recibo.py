@@ -14,7 +14,7 @@ from reportlab.platypus import HRFlowable, Image, Paragraph, SimpleDocTemplate, 
 
 from .formatos import numero, reais
 
-LOGO = Path(__file__).parent / 'static' / 'pedidos' / 'logo2.jpeg'
+LOGO = Path(__file__).parent / 'static' / 'pedidos' / 'logo-completa.jpg'
 
 MARROM = colors.HexColor('#5C3A1E')
 VERDE = colors.HexColor('#2E7D32')
@@ -36,7 +36,10 @@ RODAPE = ParagraphStyle('rodape', fontName='Helvetica', fontSize=8, textColor=co
 
 
 def _cabecalho():
-    logo = Image(str(LOGO), width=3.5 * cm, height=3.5 * cm) if LOGO.exists() else Spacer(1, 3.5 * cm)
+    if LOGO.exists():
+        logo = Image(str(LOGO), width=3.6 * cm, height=3.6 * cm, kind='proportional')
+    else:
+        logo = Spacer(1, 3.6 * cm)
     texto = [
         Paragraph('COOPEMA', TITULO),
         Paragraph('Cooperativa dos Pequenos Produtores de Morungava', SUB),

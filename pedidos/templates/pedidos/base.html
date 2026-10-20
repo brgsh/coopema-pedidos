@@ -13,7 +13,7 @@
 {% if user.is_authenticated %}
 <header class="topo">
   <div class="topo-interno">
-    <a class="topo-logo" href="{% url 'inicio' %}"><img src="{% static 'pedidos/logo1.jpeg' %}" alt="COOPEMA — início"></a>
+    <a class="topo-logo" href="{% url 'inicio' %}"><img src="{% static 'pedidos/logo-topo.jpg' %}" alt="COOPEMA — início"></a>
     <div class="topo-usuario">
       <strong>{% if user.cliente %}{{ user.cliente }}{% else %}{{ user.get_full_name|default:user.username }}{% endif %}</strong>
       {% if user.is_staff %}Administração{% else %}Cliente{% endif %}

@@ -72,8 +72,10 @@ Não há portas abertas nem certificado para renovar; o Cloudflare cuida do HTTP
 
 ### Instalação (uma vez, como root)
 ```bash
-git clone git@github.com:brgsh/coopema-pedidos.git /opt/coopema-pedidos
-/opt/coopema-pedidos/deploy/instalar.sh git@github.com:brgsh/coopema-pedidos.git
+sudo -i
+gh auth setup-git    # o git passa a usar o login do gh para o repositório privado
+git clone https://github.com/brgsh/coopema-pedidos.git /opt/coopema-pedidos
+/opt/coopema-pedidos/deploy/instalar.sh https://github.com/brgsh/coopema-pedidos.git
 ```
 Depois, o túnel:
 ```bash

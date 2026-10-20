@@ -3,7 +3,8 @@
 # Uso: instalar.sh <url do repositório git>
 set -euo pipefail
 
-REPO=${1:?Informe a URL do repositório, ex.: git@github.com:brgsh/coopema-pedidos.git}
+REPO=${1:?Informe a URL do repositório, ex.: https://github.com/brgsh/coopema-pedidos.git}
+[ "$(id -u)" -eq 0 ] || { echo "Rode como root (sudo -i)."; exit 1; }
 APP=/opt/coopema-pedidos
 DADOS=/var/lib/coopema-pedidos
 PY=$(command -v python3)

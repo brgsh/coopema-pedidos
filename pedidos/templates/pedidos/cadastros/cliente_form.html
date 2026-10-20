@@ -53,11 +53,29 @@
     {% endif %}
   </div>
 
-  <h2 class="secao">Produtos e cotas</h2>
+  <h2 class="secao">
+    Cotas{% if contrato %} — {{ contrato }}{% endif %}
+    {% if contratos|length > 1 %}
+    <select aria-label="Contrato" style="width:auto; font-size:14px;"
+      onchange="location.search = '?contrato=' + this.value">
+      {% for c in contratos %}<option value="{{ c.pk }}" {% if c == contrato %}selected{% endif %}>{{ c }} ({{ c.inicio|date:"d/m/y" }} a {{ c.fim|date:"d/m/y" }})</option>{% endfor %}
+    </select>
+    {% endif %}
+  </h2>
+  {% if contrato %}
+  <input type="hidden" name="contrato" value="{{ contrato.pk }}">
   <p class="discreto" style="margin:-.25rem 0 .75rem;">
-    Marque o que o cliente pode pedir, a quantidade contratada e o preço. O preço vem do cadastro do produto e pode ser ajustado.
-    Mudar o preço vale para os próximos pedidos. Um produto com pedidos ativos não pode ser desmarcado.
+    Vigência de {{ contrato.inicio|date:"d/m/Y" }} a {{ contrato.fim|date:"d/m/Y" }}.
+    Marque o que o cliente pode pedir, a quantidade contratada e o preço. Mudar o preço vale para os próximos pedidos.
+    Um produto que já tem pedidos neste contrato não pode ser retirado.
   </p>
+  {% else %}
+  <div class="aviso aviso-atencao">
+    <strong>Nenhum contrato cadastrado.</strong>
+    As cotas pertencem a um contrato com vigência. <a href="{% url 'contrato_novo' %}">Crie o primeiro contrato</a> e depois volte aqui.
+  </div>
+  {% endif %}
+  {% if contrato %}
   <div class="card card-tabela tabela">
     <table>
       <thead><tr><th class="centro">Pode pedir</th><th>Produto</th><th class="num">Qtd. contratada</th><th class="num">Preço (R$)</th><th class="num">Já pedido</th></tr></thead>
@@ -79,6 +97,7 @@
       </tbody>
     </table>
   </div>
+  {% endif %}
 
   <div class="acoes">
     <a href="{% url 'clientes_lista' %}" class="btn btn-secondary">Voltar</a>

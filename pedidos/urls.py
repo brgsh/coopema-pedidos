@@ -23,6 +23,8 @@ urlpatterns = [
     path('admin-cancelar/<int:pedido_id>/', views.admin_cancelar_pedido, name='admin_cancelar_pedido'),
     path('admin-auditoria/', views.auditoria, name='auditoria'),
     path('relatorio/geral/', views.relatorio_geral_xlsx, name='relatorio_geral_xlsx'),
+    path('guias/', views.guias_entrega, name='guias_entrega'),
+    path('guias/pedido/<int:pedido_id>/', views.guia_pedido, name='guia_pedido'),
 
     # Admin — cadastros
     path('cadastros/', RedirectView.as_view(pattern_name='clientes_lista'), name='cadastros'),
@@ -40,4 +42,11 @@ urlpatterns = [
     path('cadastros/equipe/<int:user_id>/nova-senha/', cadastros.equipe_nova_senha, name='equipe_nova_senha'),
     path('cadastros/equipe/<int:user_id>/acesso/', cadastros.equipe_acesso, name='equipe_acesso'),
     path('cadastros/acesso-criado/', cadastros.credenciais, name='credenciais'),
+    path('cadastros/contratos/', cadastros.contratos_lista, name='contratos_lista'),
+    path('cadastros/contratos/novo/', cadastros.contrato_form, name='contrato_novo'),
+    path('cadastros/contratos/<int:contrato_id>/', cadastros.contrato_detalhe, name='contrato_detalhe'),
+    path('cadastros/contratos/<int:contrato_id>/editar/', cadastros.contrato_form, name='contrato_editar'),
+    path('cadastros/contratos/<int:contrato_id>/precos/', cadastros.contrato_precos, name='contrato_precos'),
+    path('cadastros/contratos/<int:contrato_id>/planilha/', cadastros.contrato_planilha, name='contrato_planilha'),
+    path('cadastros/contratos/<int:contrato_id>/importar/', cadastros.contrato_importar, name='contrato_importar'),
 ]

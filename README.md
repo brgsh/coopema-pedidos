@@ -17,6 +17,17 @@ Regras:
 - Saldo = contratado − soma dos pedidos ativos. Cancelar devolve o saldo.
 - Fora do prazo o cliente é orientado a escrever para coopemars@gmail.com com assunto PEDIDOS.
 
+### Contratos e cotas
+As cotas (quanto cada escola pode pedir de cada produto, e o preço) pertencem a um **contrato** com vigência.
+O saldo conta só os pedidos com entrega dentro da vigência.
+- Cadastros → Contratos → abra o contrato → **Baixar planilha de cotas**, preencha no Excel e **Enviar planilha**.
+- Na mesma tela, **Produtos e preços** muda o preço de um produto para todas as escolas.
+- Para o ano seguinte: **+ Novo contrato** com as novas datas e "Copiar as cotas de" o contrato anterior.
+
+### Guias de entrega
+No Painel, **Guias de entrega** gera um PDF com uma página por escola da próxima entrega (ou 2 vias por escola),
+para imprimir e colher a assinatura de quem recebe.
+
 ### Cadastrar um cliente novo
 1. Cadastros → Produtos: confira se os produtos existem, com unidade e preço padrão.
 2. Cadastros → Clientes → *+ Novo cliente*: preencha os dados, o usuário (a senha já vem sugerida)

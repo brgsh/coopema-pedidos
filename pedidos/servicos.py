@@ -8,7 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import prazo
-from .models import Cliente, ClienteProduto, ItemPedido, Pedido
+from .models import Cliente, ClienteProduto, Contrato, ItemPedido, Pedido
 
 MOTIVO_MIN, MOTIVO_MAX = 15, 250
 
@@ -42,6 +42,16 @@ def pedido_da_semana(cliente, entrega=None):
     return Pedido.objects.filter(cliente=cliente, data_entrega=entrega, status=Pedido.ATIVO).first()
 
 
+def cotas_da_entrega(cliente, entrega):
+    """(contrato, cotas) do cliente para uma data de entrega. Sem contrato vigente: (None, vazio)."""
+    contrato = Contrato.do_cliente(cliente, entrega)
+    if contrato is None:
+        return None, ClienteProduto.objects.none()
+    cotas = (ClienteProduto.objects.filter(contrato=contrato, cliente=cliente, produto__ativo=True)
+             .select_related('produto', 'contrato'))
+    return contrato, cotas
+
+
 def cliente_pode_mexer(pedido):
     """O cliente só altera/cancela o pedido da entrega atual, e só dentro do prazo."""
     return pedido.ativo and prazo.pedidos_abertos() and pedido.data_entrega == prazo.entrega_atual()
@@ -63,10 +73,12 @@ def salvar_pedido(cliente, quantidades, *, ignorar_prazo=False):
 
         entrega = prazo.entrega_atual()
         pedido = pedido_da_semana(cliente, entrega)
-        contratos = {
-            cp.produto_id: cp
-            for cp in ClienteProduto.objects.filter(cliente=cliente, produto__ativo=True).select_related('produto')
-        }
+        contrato, cotas = cotas_da_entrega(cliente, entrega)
+        if contrato is None:
+            raise ValidationError(
+                f'Não há contrato vigente para a entrega de {entrega:%d/%m/%Y}. Fale com a COOPEMA.'
+            )
+        contratos = {cp.produto_id: cp for cp in cotas}
 
         erros = []
         itens = []
@@ -129,26 +141,41 @@ def cancelar_pedido(pedido, motivo, usuario):
     return pedido
 
 
-def atualizar_contratos(cliente, linhas):
-    """
-    Grava os produtos que o cliente pode pedir.
+def verificar_sobreposicao(contrato, cliente):
+    """Um cliente não pode ter cotas em dois contratos com vigências que se cruzam."""
+    conflito = (
+        Contrato.objects.filter(cotas__cliente=cliente, inicio__lte=contrato.fim, fim__gte=contrato.inicio)
+        .exclude(pk=contrato.pk).distinct().first()
+    )
+    if conflito:
+        raise ValidationError(
+            f'{cliente} já tem cotas no contrato "{conflito}" ({conflito.inicio:%d/%m/%Y} a '
+            f'{conflito.fim:%d/%m/%Y}), que se sobrepõe a este.'
+        )
 
-    `linhas` é uma lista de dicts {produto, ativo, quantidade, preco} (texto cru do formulário).
-    Valida tudo antes de gravar: ou salva tudo, ou nada.
+
+def atualizar_cotas(contrato, cliente, linhas):
+    """
+    Grava as cotas de um cliente num contrato.
+
+    `linhas` é uma lista de dicts {produto, ativo, quantidade, preco} (texto cru do formulário
+    ou da planilha). Valida tudo antes de gravar: ou salva tudo, ou nada.
+    Retorna (criadas, alteradas, removidas).
     """
     erros = []
-    gravar, remover = [], []
-    contratos = {cp.produto_id: cp for cp in ClienteProduto.objects.filter(cliente=cliente)}
+    criar, alterar, remover = [], [], []
+    existentes = {cp.produto_id: cp for cp in ClienteProduto.objects.filter(contrato=contrato, cliente=cliente)
+                  .select_related('contrato')}
 
     for linha in linhas:
         produto = linha['produto']
-        cp = contratos.get(produto.pk)
+        cp = existentes.get(produto.pk)
         if not linha['ativo']:
             if cp is None:
                 continue
             if cp.consumido() > 0:
                 erros.append(
-                    f'"{produto.nome}" já tem pedidos ativos e não pode ser desmarcado. '
+                    f'"{produto.nome}" já tem pedidos neste contrato e não pode ser retirado. '
                     'Cancele os pedidos ou ajuste a quantidade contratada.'
                 )
             else:
@@ -156,7 +183,8 @@ def atualizar_contratos(cliente, linhas):
             continue
         try:
             quantidade = ler_quantidade(linha['quantidade'])
-            preco = ler_quantidade(linha['preco']) if linha['preco'].strip() else produto.preco_padrao
+            preco_texto = str(linha['preco']).strip()
+            preco = ler_quantidade(preco_texto) if preco_texto else (cp.preco if cp else produto.preco_padrao)
         except ValidationError:
             erros.append(f'"{produto.nome}": valores inválidos.')
             continue
@@ -165,22 +193,62 @@ def atualizar_contratos(cliente, linhas):
             continue
         if cp is not None and quantidade < cp.consumido():
             erros.append(
-                f'"{produto.nome}": a quantidade contratada ({quantidade:g}) é menor que o já consumido '
+                f'"{produto.nome}": a quantidade contratada ({quantidade:g}) é menor que o já pedido '
                 f'({cp.consumido():g}).'
             )
             continue
         if cp is None:
-            gravar.append(ClienteProduto(cliente=cliente, produto=produto, quantidade_total=quantidade, preco=preco))
+            criar.append(ClienteProduto(contrato=contrato, cliente=cliente, produto=produto,
+                                        quantidade_total=quantidade, preco=preco))
         elif cp.quantidade_total != quantidade or cp.preco != preco:
             cp.quantidade_total, cp.preco = quantidade, preco
-            gravar.append(cp)
+            alterar.append(cp)
 
+    if criar and not existentes:
+        try:
+            verificar_sobreposicao(contrato, cliente)
+        except ValidationError as erro:
+            erros.extend(erro.messages)
     if erros:
         raise ValidationError(erros)
 
     with transaction.atomic():
         for cp in remover:
             cp.delete()
-        for cp in gravar:
+        for cp in criar + alterar:
             cp.save()
-    return len(gravar) + len(remover)
+    return len(criar), len(alterar), len(remover)
+
+
+def aplicar_precos(contrato, precos):
+    """Define o preço de cada produto ({produto_id: Decimal}) para todos os clientes do contrato."""
+    alteradas = 0
+    with transaction.atomic():
+        for cp in ClienteProduto.objects.filter(contrato=contrato, produto_id__in=precos.keys()):
+            if cp.preco != precos[cp.produto_id]:
+                cp.preco = precos[cp.produto_id]
+                cp.save()  # um a um, para ficar na auditoria
+                alteradas += 1
+    return alteradas
+
+
+def copiar_cotas(origem, destino):
+    """Copia todas as cotas de um contrato para outro (renovação). Retorna quantas foram criadas."""
+    with transaction.atomic():
+        clientes = Cliente.objects.filter(cotas__contrato=origem).distinct()
+        erros = []
+        for cliente in clientes:
+            try:
+                verificar_sobreposicao(destino, cliente)
+            except ValidationError as erro:
+                erros.extend(erro.messages)
+        if erros:
+            raise ValidationError(erros)
+        criadas = 0
+        for cp in origem.cotas.all():
+            _, novo = ClienteProduto.objects.get_or_create(
+                contrato=destino, cliente_id=cp.cliente_id, produto_id=cp.produto_id,
+                defaults={'quantidade_total': cp.quantidade_total, 'preco': cp.preco},
+            )
+            criadas += novo
+    return criadas

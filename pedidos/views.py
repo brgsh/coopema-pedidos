@@ -17,7 +17,8 @@ from django.views.decorators.http import require_POST
 
 from . import prazo, servicos
 from .auditoria import descrever, eventos_recentes
-from .models import Cliente, ClienteProduto, ItemPedido, Pedido
+from .models import Cliente, ItemPedido, Pedido
+from .guias import gerar_guias_pdf
 from .recibo import gerar_recibo_pdf
 from .relatorios import gerar_relatorio_xlsx
 
@@ -77,12 +78,11 @@ def inicio(request):
 
 # ─── Formulário de pedido (cliente e admin) ──────────────────────────────────
 
-def _linhas_do_formulario(cliente, pedido):
-    """Uma linha por produto contratado (e ativo), com saldo e a quantidade já pedida."""
+def _linhas_do_formulario(cotas, pedido):
+    """Uma linha por cota (produto ativo), com saldo e a quantidade já pedida."""
     pedidas = {i.produto_id: i.quantidade for i in pedido.itens.all()} if pedido else {}
     linhas = []
-    contratos = ClienteProduto.objects.filter(cliente=cliente, produto__ativo=True).select_related('produto')
-    for cp in contratos:
+    for cp in cotas:
         ja_pedida = pedidas.get(cp.produto_id)
         consumido = cp.consumido()
         linhas.append({
@@ -99,6 +99,7 @@ def _formulario_pedido(request, cliente, *, como_admin):
     pedido = servicos.pedido_da_semana(cliente)
     info = prazo.info_prazo()
     pode_enviar = como_admin or info['aberto']
+    contrato, cotas = servicos.cotas_da_entrega(cliente, info['entrega'])
 
     if request.method == 'POST':
         if not pode_enviar:
@@ -107,7 +108,7 @@ def _formulario_pedido(request, cliente, *, como_admin):
         try:
             quantidades = {
                 cp.produto_id: servicos.ler_quantidade(request.POST.get(f'quantidade_{cp.produto_id}'))
-                for cp in ClienteProduto.objects.filter(cliente=cliente)
+                for cp in cotas
             }
             pedido, criado = servicos.salvar_pedido(cliente, quantidades, ignorar_prazo=como_admin)
         except ValidationError as erro:
@@ -122,7 +123,8 @@ def _formulario_pedido(request, cliente, *, como_admin):
     return render(request, 'pedidos/pedido.html', {
         'cliente': cliente,
         'pedido': pedido,
-        'linhas': _linhas_do_formulario(cliente, pedido),
+        'contrato': contrato,
+        'linhas': _linhas_do_formulario(cotas, pedido),
         'prazo': info,
         'pode_enviar': pode_enviar,
         'como_admin': como_admin,
@@ -217,7 +219,10 @@ def admin_painel(request):
     )
     pedidos_semana = da_semana.select_related('cliente').prefetch_related('itens').order_by('cliente__nome')
     sem_pedido = (
-        Cliente.objects.filter(user__is_active=True, contratos__isnull=False)
+        Cliente.objects.filter(
+            user__is_active=True,
+            cotas__contrato__inicio__lte=info['entrega'], cotas__contrato__fim__gte=info['entrega'],
+        )
         .exclude(pedidos__in=da_semana).distinct()
     )
 
@@ -274,3 +279,30 @@ def relatorio_cliente_xlsx(request, cliente_id):
     carimbo = timezone.localtime().strftime('%Y%m%d_%H%M')
     conteudo = gerar_relatorio_xlsx(Pedido.objects.filter(cliente=cliente), f'Pedidos — {cliente}')
     return _xlsx(conteudo, f'relatorio_{cliente.user.username}_{carimbo}.xlsx')
+
+
+# ─── Guias de entrega ────────────────────────────────────────────────────────
+
+def _pdf(conteudo, nome):
+    resposta = HttpResponse(conteudo, content_type='application/pdf')
+    resposta['Content-Disposition'] = f'inline; filename="{nome}"'
+    return resposta
+
+
+@staff_required
+def guias_entrega(request):
+    try:
+        entrega = date.fromisoformat(request.GET['entrega']) if request.GET.get('entrega') else prazo.entrega_atual()
+    except ValueError:
+        raise Http404
+    vias = 2 if request.GET.get('vias') == '2' else 1
+    pedidos = (Pedido.objects.filter(data_entrega=entrega, status=Pedido.ATIVO)
+               .select_related('cliente').order_by('cliente__nome'))
+    return _pdf(gerar_guias_pdf(pedidos, vias), f'guias_entrega_{entrega:%Y%m%d}.pdf')
+
+
+@staff_required
+def guia_pedido(request, pedido_id):
+    pedido = get_object_or_404(Pedido.objects.select_related('cliente'), pk=pedido_id)
+    vias = 2 if request.GET.get('vias') == '2' else 1
+    return _pdf(gerar_guias_pdf([pedido], vias), f'guia_pedido_{pedido.pk:04d}.pdf')

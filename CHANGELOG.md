@@ -6,6 +6,17 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 ## [Não publicado]
 
 ### Novo
+- **Contratos com vigência** (Cadastros → Contratos): nome, início e fim. As cotas pertencem a um contrato e o
+  saldo conta só os pedidos com entrega dentro da vigência. Sem contrato vigente, a escola não consegue pedir.
+  Uma escola não pode ter cotas em dois contratos com datas sobrepostas. Renovação copiando as cotas de outro
+  contrato. As cotas que já existiam foram para o "Contrato 2026" (01/01 a 31/12/2026).
+- **Cotas em lote por planilha Excel:** baixar a grade escolas × produtos já preenchida, editar e enviar de volta.
+  Tudo ou nada: com qualquer erro, nada é alterado e o sistema lista o que corrigir. Abas de consulta
+  "Já pedido" e "Saldo".
+- **Preços em lote:** na tela do contrato, um preço por produto para todas as escolas. Mostra também o uso (%) de
+  cada produto no contrato.
+- **Guias de entrega em PDF:** uma página por escola com quantidade pedida, coluna "quantidade entregue",
+  observações e assinatura de quem recebeu. Todas da entrega de uma vez (1 ou 2 vias) ou por pedido.
 - Senha provisória: cliente criado pelo admin, importado ou que recebeu "nova senha" é levado direto
   para criar a própria senha no primeiro acesso, e não usa o sistema antes disso.
 - Comando `importar_dados` para cadastrar produtos e clientes a partir de planilhas (pasta `dados/`).

@@ -4,7 +4,7 @@ from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 
-from .models import UNIDADES, Cliente, Produto
+from .models import UNIDADES, Cliente, Contrato, Produto
 
 USUARIO_VALIDO = re.compile(r'^[a-z0-9._-]{3,150}$')
 
@@ -137,3 +137,34 @@ class ProdutoForm(forms.ModelForm):
         if preco < 0:
             raise forms.ValidationError('O preço não pode ser negativo.')
         return preco
+
+
+class ContratoForm(forms.ModelForm):
+    copiar_de = forms.ModelChoiceField(
+        label='Copiar as cotas de', required=False, queryset=None, empty_label='— começar sem cotas —',
+        help_text='Para renovar: traz as escolas, produtos, quantidades e preços de outro contrato.',
+    )
+
+    class Meta:
+        model = Contrato
+        fields = ['nome', 'inicio', 'fim', 'observacoes']
+        widgets = {
+            'inicio': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'fim': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'observacoes': forms.Textarea(attrs={'rows': 2}),
+        }
+        help_texts = {'nome': 'Ex.: Chamada Pública 01/2026 — Escolas estaduais'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            del self.fields['copiar_de']
+        else:
+            self.fields['copiar_de'].queryset = Contrato.objects.all()
+
+    def clean(self):
+        dados = super().clean()
+        inicio, fim = dados.get('inicio'), dados.get('fim')
+        if inicio and fim and fim < inicio:
+            self.add_error('fim', 'O fim da vigência deve ser depois do início.')
+        return dados

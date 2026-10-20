@@ -9,7 +9,7 @@
     <h1>
       {% if pedido %}Pedido #{{ pedido.pk|stringformat:"04d" }}{% else %}Novo pedido{% endif %}{% if como_admin %} — {{ cliente }}{% endif %}
     </h1>
-    <p>Entrega na <strong>segunda-feira, {{ prazo.entrega|date:"d/m/Y" }}</strong></p>
+    <p>Entrega na <strong>segunda-feira, {{ prazo.entrega|date:"d/m/Y" }}</strong>{% if contrato %} · {{ contrato }}{% endif %}</p>
   </div>
   {% if prazo.aberto %}
     <span class="selo selo-aberto">Aberto até quarta, 22h</span>
@@ -114,7 +114,11 @@
   {% endif %}
 </form>
 {% else %}
-<div class="card"><p class="vazio">Nenhum produto disponível{% if not como_admin %}. Fale com a COOPEMA{% endif %}.</p></div>
+<div class="card"><p class="vazio">
+  {% if not contrato %}Não há contrato vigente para a entrega de {{ prazo.entrega|date:"d/m/Y" }}.
+  {% else %}Nenhum produto disponível neste contrato.{% endif %}
+  {% if como_admin %}<a href="{% url 'cliente_editar' cliente.pk %}">Ver cotas do cliente</a>.{% else %}Fale com a COOPEMA.{% endif %}
+</p></div>
 {% endif %}
 {% endblock %}
 

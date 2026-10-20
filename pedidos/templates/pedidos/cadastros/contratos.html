@@ -1,0 +1,40 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Contratos{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cadastros</h1></div>
+  <a href="{% url 'contrato_novo' %}" class="btn btn-primary">+ Novo contrato</a>
+</div>
+{% include 'pedidos/cadastros/_abas.html' %}
+
+<p class="discreto" style="margin-bottom:1rem;">
+  Cada contrato tem uma vigência. As cotas das escolas pertencem a um contrato, e o saldo conta só os pedidos
+  com entrega dentro dela. Para renovar, crie um contrato novo copiando as cotas do anterior.
+</p>
+
+<div class="lista">
+  {% for c in contratos %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo">
+        <a href="{% url 'contrato_detalhe' c.pk %}">{{ c }}</a>
+        {% with s=c.situacao %}
+        <span class="selo {% if s == 'vigente' %}selo-ativo{% elif s == 'futuro' %}selo-neutro{% else %}selo-cancelado{% endif %}">{{ s }}</span>
+        {% endwith %}
+      </div>
+      <div class="discreto">
+        {{ c.inicio|date:"d/m/Y" }} a {{ c.fim|date:"d/m/Y" }} ·
+        {{ c.n_clientes }} cliente{{ c.n_clientes|pluralize }} · {{ c.n_cotas }} cota{{ c.n_cotas|pluralize }}
+      </div>
+    </div>
+    <div class="botoes">
+      <a href="{% url 'contrato_detalhe' c.pk %}" class="btn btn-primary btn-sm">Abrir</a>
+      <a href="{% url 'contrato_planilha' c.pk %}" class="btn btn-secondary btn-sm">↓ Planilha de cotas</a>
+    </div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhum contrato ainda. <a href="{% url 'contrato_novo' %}">Criar o primeiro</a>.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -10,6 +10,7 @@
       <a href="{% url 'recibo_pdf' pedido.pk %}" class="btn btn-secondary btn-sm" target="_blank">↓ Recibo</a>
       {% if admin %}
         {% if pedido.ativo %}
+          <a href="{% url 'guia_pedido' pedido.pk %}" class="btn btn-secondary btn-sm" target="_blank">🖨 Guia</a>
           <a href="{% url 'admin_cancelar_pedido' pedido.pk %}" class="btn btn-danger btn-sm">Cancelar</a>
         {% endif %}
       {% elif pedido.pode_mexer %}

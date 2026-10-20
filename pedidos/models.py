@@ -3,7 +3,8 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
+from django.utils import timezone
 from simple_history import register
 from simple_history.models import HistoricalRecords
 
@@ -69,32 +70,75 @@ class Produto(models.Model):
         return self.nome
 
 
-class ClienteProduto(models.Model):
-    """Contrato: quanto de cada produto o cliente pode pedir, e a que preço."""
+class Contrato(models.Model):
+    """Período de fornecimento (ex.: Chamada Pública 2026). As cotas pertencem a um contrato."""
 
-    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name='contratos')
-    produto = models.ForeignKey(Produto, on_delete=models.PROTECT, related_name='contratos')
+    nome = models.CharField(max_length=200)
+    inicio = models.DateField('início da vigência')
+    fim = models.DateField('fim da vigência')
+    observacoes = models.TextField('observações', blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Contrato'
+        verbose_name_plural = 'Contratos'
+        ordering = ['-inicio', 'nome']
+        constraints = [
+            models.CheckConstraint(condition=Q(fim__gte=F('inicio')), name='contrato_fim_depois_do_inicio'),
+        ]
+
+    def __str__(self):
+        return self.nome
+
+    def situacao(self, hoje=None):
+        hoje = hoje or timezone.localdate()
+        if hoje < self.inicio:
+            return 'futuro'
+        if hoje > self.fim:
+            return 'encerrado'
+        return 'vigente'
+
+    def sobrepoe(self, outro):
+        return self.inicio <= outro.fim and outro.inicio <= self.fim
+
+    @classmethod
+    def do_cliente(cls, cliente, dia):
+        """O contrato em que o cliente tem cotas na data `dia` (há no máximo um)."""
+        return cls.objects.filter(cotas__cliente=cliente, inicio__lte=dia, fim__gte=dia).distinct().first()
+
+
+class ClienteProduto(models.Model):
+    """Cota: quanto de cada produto o cliente pode pedir num contrato, e a que preço."""
+
+    contrato = models.ForeignKey(Contrato, on_delete=models.PROTECT, related_name='cotas')
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name='cotas')
+    produto = models.ForeignKey(Produto, on_delete=models.PROTECT, related_name='cotas')
     quantidade_total = models.DecimalField('quantidade contratada', max_digits=10, decimal_places=2)
     preco = models.DecimalField('preço unitário', max_digits=10, decimal_places=2, default=0)
     history = HistoricalRecords()
 
     class Meta:
-        verbose_name = 'Produto do cliente'
-        verbose_name_plural = 'Produtos dos clientes'
-        ordering = ['cliente', 'produto__nome']
+        verbose_name = 'Cota'
+        verbose_name_plural = 'Cotas'
+        ordering = ['contrato', 'cliente', 'produto__nome']
         constraints = [
-            models.UniqueConstraint(fields=['cliente', 'produto'], name='contrato_unico'),
+            models.UniqueConstraint(fields=['contrato', 'cliente', 'produto'], name='cota_unica'),
         ]
 
     def __str__(self):
-        return f'{self.cliente} — {self.produto}'
+        return f'{self.cliente} — {self.produto} ({self.contrato})'
 
-    def consumido(self, ignorar_pedido=None):
-        itens = ItemPedido.objects.filter(
+    def itens(self):
+        """Itens de pedidos ativos deste cliente/produto com entrega dentro da vigência."""
+        return ItemPedido.objects.filter(
             pedido__cliente_id=self.cliente_id,
             pedido__status=Pedido.ATIVO,
+            pedido__data_entrega__range=(self.contrato.inicio, self.contrato.fim),
             produto_id=self.produto_id,
         )
+
+    def consumido(self, ignorar_pedido=None):
+        itens = self.itens()
         if ignorar_pedido is not None:
             itens = itens.exclude(pedido=ignorar_pedido)
         return itens.aggregate(total=Sum('quantidade'))['total'] or Decimal('0')

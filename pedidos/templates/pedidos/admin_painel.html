@@ -21,6 +21,8 @@
 </div>
 
 <div class="botoes">
+  <a href="{% url 'guias_entrega' %}?entrega={{ prazo.entrega|date:'Y-m-d' }}" class="btn btn-primary" target="_blank">🖨 Guias de entrega</a>
+  <a href="{% url 'guias_entrega' %}?entrega={{ prazo.entrega|date:'Y-m-d' }}&vias=2" class="btn btn-secondary" target="_blank">🖨 Guias em 2 vias</a>
   <a href="{% url 'relatorio_geral_xlsx' %}?entrega={{ prazo.entrega|date:'Y-m-d' }}" class="btn btn-success">↓ Planilha desta entrega</a>
   <a href="{% url 'relatorio_geral_xlsx' %}" class="btn btn-secondary">↓ Planilha de todos os pedidos</a>
   <a href="{% url 'cliente_novo' %}" class="btn btn-secondary">+ Cliente</a>
@@ -76,7 +78,7 @@
         <td class="num so-largo">{{ pedido.itens.all|length }}</td>
         <td class="num"><strong>{{ pedido.total|reais }}</strong></td>
         <td class="acoes-celula">
-          <a href="{% url 'recibo_pdf' pedido.pk %}" class="btn btn-secondary btn-sm" target="_blank">PDF</a>
+          <a href="{% url 'guia_pedido' pedido.pk %}" class="btn btn-secondary btn-sm" target="_blank">Guia</a>
           <a href="{% url 'admin_novo_pedido' pedido.cliente_id %}" class="btn btn-secondary btn-sm">Alterar</a>
         </td>
       </tr>

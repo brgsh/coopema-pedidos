@@ -3,6 +3,7 @@ from datetime import date
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth import logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -45,7 +46,7 @@ class LoginView(auth_views.LoginView):
 
 @require_POST
 def logout_view(request):
-    auth_views.logout(request)
+    logout(request)
     return redirect('login')
 
 

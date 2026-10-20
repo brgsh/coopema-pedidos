@@ -186,9 +186,11 @@ class TelasTests(Base):
         pedido.refresh_from_db()
         self.assertTrue(pedido.ativo)
 
-    def test_logout_so_por_post(self):
+    def test_logout(self):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(reverse('logout')).status_code, 405)
+        self.assertRedirects(self.client.post(reverse('logout')), reverse('login'))
+        self.assertRedirects(self.client.get(reverse('painel')), reverse('login') + '?next=' + reverse('painel'))
 
     def test_telas_abrem(self):
         with em(SEGUNDA):

@@ -6,6 +6,9 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 ## [Não publicado]
 
 ### Corrigido
+- Sair do sistema dava erro 500.
+- Depois de uma atualização, o navegador podia continuar com o visual antigo guardado em cache
+  (agora o nome dos arquivos de estilo e imagem muda a cada versão).
 - Logos recortadas (sem a margem branca) e em tamanho certo no computador, no celular, no recibo e na planilha.
 
 ## 1.1.0 — 2026-10-20

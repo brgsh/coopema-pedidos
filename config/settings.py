@@ -115,7 +115,13 @@ STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STORAGES = {
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
-    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
+    # Em produção o nome de cada arquivo leva um código do conteúdo
+    # (estilo.3f2a9c.css): quando o arquivo muda, o navegador e o Cloudflare
+    # baixam o novo em vez de usar o antigo guardado em cache.
+    'staticfiles': {'BACKEND': (
+        'whitenoise.storage.CompressedStaticFilesStorage' if DEBUG
+        else 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+    )},
 }
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

@@ -1,0 +1,37 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Trator{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Trator</h1>
+    <p>Pedidos dos cooperados, agenda, horímetro e conferência da cobrança (horas × valor do serviço + deslocamento).</p></div>
+  {% if 'trator.gerir' in permissoes %}<a href="{% url 'servico_trator_novo' %}" class="btn btn-primary">+ Registrar pedido</a>{% endif %}
+</div>
+{% include 'trator/_abas.html' %}
+
+{% if parados or revisao %}
+<div class="aviso aviso-atencao">
+  {% for e in parados %}<strong><a href="{% url 'equipamento' e.pk %}">{{ e }}</a> em manutenção</strong>{% endfor %}
+  {% for e in revisao %}<a href="{% url 'equipamento' e.pk %}">{{ e }}</a>: revisão vencida (horímetro {{ e.horimetro|floatformat:1 }}, revisão em {{ e.proxima_revisao|floatformat:1 }}). {% endfor %}
+</div>
+{% endif %}
+
+{% if 'trator.gerir' in permissoes %}
+<h2 class="secao" style="margin-top:0;">Pedidos para agendar ({{ solicitados|length }})</h2>
+<div class="lista">{% for s in solicitados %}{% include 'trator/_linha.html' %}{% empty %}<div class="card"><p class="vazio">Nenhum pedido esperando.</p></div>{% endfor %}</div>
+{% endif %}
+
+<h2 class="secao">{% if so_meus %}Meus serviços agendados{% else %}Agendados{% endif %} ({{ agendados|length }})</h2>
+{% if so_meus %}<p class="discreto" style="margin:-.25rem 0 .75rem;"><a href="?todos=1">Ver a agenda de todos</a></p>{% endif %}
+<div class="lista">{% for s in agendados %}{% include 'trator/_linha.html' %}{% empty %}<div class="card"><p class="vazio">Nada agendado.</p></div>{% endfor %}</div>
+
+{% if 'trator.gerir' in permissoes %}
+<h2 class="secao">Executados, para conferir ({{ a_conferir|length }})</h2>
+<div class="lista">{% for s in a_conferir %}{% include 'trator/_linha.html' %}{% empty %}<div class="card"><p class="vazio">Nada para conferir.</p></div>{% endfor %}</div>
+
+{% if a_pagar %}
+<h2 class="secao">A pagar à COOPEMA ({{ a_pagar|length }})</h2>
+<div class="lista">{% for s in a_pagar %}{% include 'trator/_linha.html' %}{% endfor %}</div>
+{% endif %}
+{% endif %}
+{% endblock %}

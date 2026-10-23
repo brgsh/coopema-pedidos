@@ -615,6 +615,7 @@ def portal(request):
         'pendencias': cooperado.pendencias(),
         'avisos_pendentes': atendimento.avisos_pendentes(cooperado),
         'respostas_novas': cooperado.solicitacoes.filter(novidade_cooperado=True),
+        'trator_confirmar': cooperado.servicos_trator.filter(status='executado').select_related('tipo'),
     })
 
 

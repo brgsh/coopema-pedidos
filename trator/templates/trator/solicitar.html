@@ -1,0 +1,10 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Registrar pedido de trator{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div>
+  <a class="voltar" href="{% url 'trator' %}">← Trator</a>
+  <h1>Registrar pedido de trator</h1>
+  <p>Para um pedido feito por telefone ou pessoalmente. O cooperado acompanha e confirma pelo portal.</p></div></div>
+{% include 'trator/_form_solicitar.html' %}
+{% endblock %}

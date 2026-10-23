@@ -99,6 +99,26 @@ Programas: **PNAE Estadual** (colégios estaduais, pedido semanal pelo sistema),
 - O número entre parênteses no menu mostra o que há de novo (mensagens dos cooperados, para a equipe; respostas e
   avisos a confirmar, para o cooperado).
 
+### Trator (menu Trator)
+Cobrança: **horas do horímetro × valor por hora do serviço + taxa de deslocamento**. Dia parado não é cobrado;
+combustível é custo da COOPEMA (fica registrado para o controle de custos, não entra na cobrança).
+
+0. **Serviços e preços** (administrador): cadastre os serviços (lavração, gradagem, roçada…) com o valor por hora e
+   a taxa de deslocamento. **Equipamentos e custos**: cadastre o trator (horímetro atual, revisão a cada X horas) e os
+   implementos.
+1. O cooperado pede pelo portal (Trator → Pedir serviço): serviço, propriedade/talhão, área, período e observações.
+   A equipe também registra pedidos feitos por telefone.
+2. A equipe aprova e agenda: data, trator, implemento e operador. O valor por hora e a taxa daquele dia ficam
+   gravados no serviço. Equipamento em manutenção não pode ser agendado; dois serviços no mesmo trator e dia geram aviso.
+3. O **operador** registra a execução: horímetro inicial e final, área, dias, combustível, foto e observações.
+4. O cooperado confirma no portal ou aponta divergência. Corrigir a execução pede nova confirmação.
+5. A equipe confere: pode ajustar horas ou taxa (com motivo) e escolhe **descontar no extrato**, **pagar à parte**
+   (marcar como pago depois) ou **não cobrar** (com motivo). Conferir sem confirmação ou com divergência exige motivo.
+6. O comprovante fica disponível no portal do cooperado para imprimir.
+
+Perfil **Operador de máquinas** (em Cadastros → Equipe): entra direto na agenda do trator, vê os serviços dele e
+registra a execução. Não vê pedidos dos colégios, cadastros, cooperados nem valores de outras áreas.
+
 ### Importar os cooperados
 Cooperados → **Importar planilha**: Excel (.xlsx) ou CSV com os títulos na primeira linha. Só **NOME** é
 obrigatória; as demais (CPF, MATRICULA, CODIGO_MS2, TELEFONE, EMAIL, NASCIMENTO, ADMISSAO, ENDERECO, UNIDADE, CAF,
@@ -120,6 +140,7 @@ config/            configurações do Django
 cooperados/        cadastro de cooperados, unidades produtivas, documentos e o Portal do Cooperado
   importacao.py    planilha de cooperados
 atendimento/       solicitações à direção (protocolo, mensagens) e avisos com confirmação de ciência
+trator/            serviços de trator: pedido, agenda, horímetro, conferência/cobrança, equipamentos e custos
 fornecimentos/     pedidos aos cooperados, tabelas de preço, notas fiscais, extrato e limites PNAE/PAA
   servicos.py      regras: preço de tabela, limites, ciclo do pedido, extrato
 pedidos/

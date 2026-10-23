@@ -1,0 +1,61 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ equipamento }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'equipamentos' %}">← Equipamentos</a>
+    <h1>{{ equipamento }}</h1>
+    <p>{{ equipamento.get_tipo_display }}{% if equipamento.identificacao %} · {{ equipamento.identificacao }}{% endif %}{% if equipamento.tipo == 'trator' %} · horímetro <strong>{{ equipamento.horimetro|qtd }}</strong>{% if equipamento.proxima_revisao %} · próxima revisão em {{ equipamento.proxima_revisao|qtd }}{% endif %}{% endif %}</p>
+  </div>
+  {% if 'trator.gerir' in permissoes %}<a href="{% url 'equipamento_editar' equipamento.pk %}" class="btn btn-secondary btn-sm">Editar</a>{% endif %}
+</div>
+
+{% if equipamento.revisao_vencida %}<div class="aviso aviso-atencao"><strong>Revisão vencida</strong>Registre a revisão abaixo quando for feita.</div>{% endif %}
+
+{% if custos %}
+<h2 class="secao" style="margin-top:0;">Custos em {{ ano }}</h2>
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ custos.horas|qtd }} h</div><div class="rotulo-ind">em {{ custos.servicos }} serviço{{ custos.servicos|pluralize }}</div></div>
+  <div class="indicador"><div class="valor">{{ custos.combustivel|reais }}</div><div class="rotulo-ind">combustível ({{ custos.litros|qtd }} L)</div></div>
+  <div class="indicador"><div class="valor">{{ custos.manutencao|reais }}</div><div class="rotulo-ind">manutenção</div></div>
+  <div class="indicador"><div class="valor" style="color:var(--verde);">{{ custos.cobrado|reais }}</div><div class="rotulo-ind">cobrado dos cooperados{% if custos.a_conferir %} ({{ custos.a_conferir }} a conferir){% endif %}</div></div>
+</div>
+{% if custos.custo_hora %}<p class="discreto" style="margin:-.5rem 0 1rem;">Custo por hora (combustível + manutenção): {{ custos.custo_hora|reais }}. Não inclui o operador.</p>{% endif %}
+<form method="get" class="filtros"><input type="number" name="ano" value="{{ ano }}" min="2020" max="2100" aria-label="Ano"><button type="submit" class="btn btn-secondary btn-sm">Ver ano</button></form>
+{% endif %}
+
+<h2 class="secao">Manutenção e revisões</h2>
+{% if 'trator.gerir' in permissoes %}
+<form method="post" class="card" style="margin-bottom:1rem;">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.tipo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.inicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.fim %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.horimetro %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.custo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.descricao largo=True %}
+  </div>
+  <p class="discreto" style="margin-bottom:.75rem;">Sem data de fim, o equipamento fica parado e não pode ser agendado até ser liberado.</p>
+  <button type="submit" class="btn btn-primary">Registrar</button>
+</form>
+{% endif %}
+{% if manutencoes %}
+<div class="card card-tabela tabela" style="margin-bottom:1.25rem;">
+  <table>
+    <thead><tr><th>Período</th><th>Tipo</th><th class="num so-largo">Horímetro</th><th class="num">Custo</th><th>O que foi feito</th><th></th></tr></thead>
+    <tbody>{% for m in manutencoes %}
+      <tr><td>{{ m.inicio|date:"d/m/Y" }}{% if m.fim and m.fim != m.inicio %} a {{ m.fim|date:"d/m/Y" }}{% elif not m.fim %} — <strong class="saldo-zero">parado</strong>{% endif %}</td>
+        <td>{{ m.get_tipo_display }}</td><td class="num so-largo">{% if m.horimetro is not None %}{{ m.horimetro|qtd }}{% endif %}</td>
+        <td class="num">{% if m.custo is not None %}{{ m.custo|reais }}{% endif %}</td><td>{{ m.descricao|linebreaksbr }}</td>
+        <td class="acoes-celula">{% if not m.fim and 'trator.gerir' in permissoes %}<form method="post">{% csrf_token %}<input type="hidden" name="liberar" value="{{ m.pk }}"><button type="submit" class="btn btn-success btn-sm">Liberar</button></form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% else %}<p class="discreto" style="margin-bottom:1.25rem;">Nenhuma manutenção registrada.</p>{% endif %}
+
+<h2 class="secao">Últimos serviços</h2>
+<div class="lista">{% for s in ultimos %}{% include 'trator/_linha.html' %}{% empty %}<div class="card"><p class="vazio">Nenhum serviço ainda.</p></div>{% endfor %}</div>
+{% endblock %}

@@ -2,7 +2,6 @@ from datetime import date
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
@@ -21,12 +20,13 @@ from .forms import AFForm
 from .models import Cliente, Contrato, ItemPedido, Pedido
 from .guias import gerar_guias_pdf
 from .middleware import cadastro_com_senha
-from .perfis import requer
+from .perfis import pode, requer
 from .recibo import gerar_recibo_pdf
 from .relatorios import gerar_relatorio_xlsx
 
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-staff_required = staff_member_required(login_url='login')
+# Telas dos pedidos dos colégios e dos cadastros: equipe, menos o operador de máquinas.
+staff_required = requer('pedidos')
 
 
 def _cliente_do_usuario(request):
@@ -75,7 +75,7 @@ class TrocarSenhaView(auth_views.PasswordChangeView):
 @login_required
 def inicio(request):
     if request.user.is_staff:
-        return redirect('admin_painel')
+        return redirect('admin_painel' if pode(request.user, 'pedidos') else 'trator')
     if hasattr(request.user, 'cooperado'):
         return redirect('portal')
     return redirect('painel')
@@ -151,7 +151,7 @@ def _formulario_pedido(request, cliente, *, como_admin):
 @login_required
 def painel(request):
     if request.user.is_staff and not hasattr(request.user, 'cliente'):
-        return redirect('admin_painel')
+        return redirect('inicio')
     if hasattr(request.user, 'cooperado'):
         return redirect('portal')
     return _formulario_pedido(request, _cliente_do_usuario(request), como_admin=False)
@@ -210,7 +210,7 @@ def admin_cancelar_pedido(request, pedido_id):
 
 @login_required
 def recibo_pdf(request, pedido_id):
-    if request.user.is_staff:
+    if pode(request.user, 'pedidos'):
         pedido = get_object_or_404(Pedido, pk=pedido_id)
     else:
         pedido = get_object_or_404(Pedido, pk=pedido_id, cliente=_cliente_do_usuario(request))
@@ -330,7 +330,7 @@ def guia_pedido(request, pedido_id):
 # Não ficam em pasta pública: só a COOPEMA e o próprio colégio conseguem abrir.
 
 def _pode_ver(user, cliente):
-    return user.is_staff or getattr(user, 'cliente', None) == cliente
+    return pode(user, 'pedidos') or getattr(user, 'cliente', None) == cliente
 
 
 def _arquivo(campo, nome):

@@ -5,6 +5,22 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: trator e serviços da cooperativa (Fase 2)
+- **Pedido de serviço** pelo portal (menu Trator): escolha do serviço, propriedade/talhão, área, período e
+  observações; a equipe também registra pedidos por telefone. Protocolo próprio (T0001/2026).
+- **Agenda**: aprovar, agendar (data, trator, implemento, operador), reagendar, recusar ou cancelar com motivo.
+  Equipamento em manutenção não pode ser agendado; conflito de trator ou operador no mesmo dia gera aviso.
+- **Execução** registrada pelo operador: horímetro inicial/final, área, dias na propriedade, combustível, foto.
+  O horímetro do trator é atualizado.
+- **Cobrança**: horas do horímetro × valor por hora do serviço + taxa de deslocamento; sem cobrança por dia parado;
+  combustível é custo da COOPEMA. Preço e taxa ficam gravados no agendamento.
+- **Confirmação do cooperado** (ou divergência) e **conferência** pela equipe: ajuste de horas/taxa com motivo,
+  desconto no extrato, pagamento à parte (marcar pago) ou sem cobrança. Comprovante para imprimir no portal.
+- **Equipamentos e custos**: tratores e implementos, manutenção/revisão/conserto (sem fim = parado), alerta de
+  revisão por horímetro, resumo anual de horas, combustível, manutenção, custo por hora e valor cobrado.
+- **Perfil Operador de máquinas**: só acessa o trator (agenda e registro da execução). As telas de pedidos dos
+  colégios e cadastros passaram a exigir a permissão `pedidos` (administrador, direção e administrativo).
+
 ### Novo: solicitações à direção e avisos (Fase 2)
 - **Solicitações** (portal do cooperado → Solicitações; equipe → Atendimento): pedido de assistência, equipamento,
   trator, documentação, produção, financeiro, reclamação ou sugestão, com protocolo anual, prioridade, anexos e

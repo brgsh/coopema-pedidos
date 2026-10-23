@@ -1,0 +1,16 @@
+{% load pedidos_extras %}
+<div class="linha-lista">
+  <div class="info">
+    <div class="titulo"><a href="{% url 'servico_trator' s.pk %}">{{ s.protocolo }} — {{ s.tipo }} · {{ s.cooperado }}</a>
+      {% include 'trator/_status.html' %}
+      {% if s.prioridade == 'urgente' %}<span class="selo selo-cancelado">urgente</span>{% endif %}
+      {% if s.cobranca == 'a_parte' %}<span class="selo selo-atencao">a pagar</span>{% endif %}</div>
+    <div class="discreto">
+      {% if s.data_agendada %}{{ s.data_agendada|date:"D d/m/Y" }}{% if s.trator %} · {{ s.trator }}{% endif %}{% if s.implemento %} + {{ s.implemento }}{% endif %}{% if s.operador %} · {{ s.operador.get_full_name|default:s.operador.username }}{% endif %}
+      {% else %}pedido em {{ s.solicitado_em|date:"d/m/Y" }}{% if s.periodo_inicio %} · quer a partir de {{ s.periodo_inicio|date:"d/m" }}{% endif %}{% if s.periodo_fim %} até {{ s.periodo_fim|date:"d/m" }}{% endif %}{% endif %}
+      {% if s.local %} · {{ s.local }}{% endif %}{% if s.area_estimada %} · {{ s.area_estimada|qtd }} ha{% endif %}
+      {% if s.horas is not None %} · {{ s.horas|qtd }} h{% endif %}
+    </div>
+  </div>
+  <div class="botoes"><a href="{% url 'servico_trator' s.pk %}" class="btn btn-secondary btn-sm">Abrir</a></div>
+</div>

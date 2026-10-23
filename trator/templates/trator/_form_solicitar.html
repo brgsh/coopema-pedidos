@@ -1,0 +1,15 @@
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% if form.cooperado %}{% include 'pedidos/cadastros/_campo.html' with campo=form.cooperado %}{% endif %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.tipo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.prioridade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.propriedade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.talhao %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.area_estimada %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.periodo_inicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.periodo_fim %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+  </div>
+  <button type="submit" class="btn btn-primary">Enviar pedido</button>
+</form>

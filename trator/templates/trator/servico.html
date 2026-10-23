@@ -1,0 +1,169 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ servico }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% if como_equipe %}{% url 'trator' %}{% else %}{% url 'meus_servicos' %}{% endif %}">← Trator</a>
+    <h1>{{ servico.tipo }}</h1>
+    <p>Protocolo <strong>{{ servico.protocolo }}</strong> · pedido em {{ servico.solicitado_em|date:"d/m/Y" }}{% if como_equipe %} · <a href="{% url 'cooperado_editar' servico.cooperado.pk %}">{{ servico.cooperado }}</a>{% if servico.cooperado.whatsapp %} · <a href="https://wa.me/{{ servico.cooperado.whatsapp }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>{% endif %}{% endif %}</p>
+  </div>
+  {% include 'trator/_status.html' with s=servico %}
+</div>
+
+{% if not como_equipe and servico.status == 'executado' %}
+<div class="aviso aviso-atencao"><strong>Confira e confirme o serviço</strong>Se as horas ou o serviço não estiverem certos, aponte a divergência: nada é cobrado antes da COOPEMA verificar.</div>
+{% endif %}
+{% if servico.status == 'divergencia' %}
+<div class="aviso aviso-perigo"><strong>Divergência apontada pelo cooperado</strong>{{ servico.divergencia|linebreaksbr }}</div>
+{% endif %}
+{% if servico.motivo and servico.status == 'recusado' or servico.motivo and servico.status == 'cancelado' %}
+<div class="aviso aviso-info"><strong>{{ servico.get_status_display }}</strong>{{ servico.motivo }}</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:1.25rem;">
+  <dl class="credenciais">
+    <dt>Onde</dt><dd>{{ servico.local|default:"não informado" }}{% if servico.area_estimada %} · {{ servico.area_estimada|qtd }} ha estimados{% endif %}</dd>
+    {% if servico.periodo_inicio or servico.periodo_fim %}<dt>Período desejado</dt><dd>{% if servico.periodo_inicio %}a partir de {{ servico.periodo_inicio|date:"d/m/Y" }}{% endif %}{% if servico.periodo_fim %} até {{ servico.periodo_fim|date:"d/m/Y" }}{% endif %}</dd>{% endif %}
+    {% if servico.prioridade == 'urgente' %}<dt>Prioridade</dt><dd><strong>urgente</strong></dd>{% endif %}
+    {% if servico.observacoes %}<dt>Observações</dt><dd>{{ servico.observacoes|linebreaksbr }}</dd>{% endif %}
+    {% if servico.data_agendada %}<dt>Agendado</dt><dd><strong>{{ servico.data_agendada|date:"l, d/m/Y" }}</strong>{% if servico.trator %} · {{ servico.trator }}{% endif %}{% if servico.implemento %} + {{ servico.implemento }}{% endif %}{% if servico.operador %} · operador {{ servico.operador.get_full_name|default:servico.operador.username }}{% endif %}</dd>{% endif %}
+  </dl>
+</div>
+
+{% if servico.horimetro_inicial is not None %}
+<h2 class="secao">Execução</h2>
+<div class="card" style="margin-bottom:1.25rem;">
+  <dl class="credenciais">
+    <dt>Data</dt><dd>{{ servico.executado_em|date:"d/m/Y" }}{% if servico.dias > 1 %} · {{ servico.dias }} dias na propriedade{% endif %}</dd>
+    <dt>Horímetro</dt><dd>{{ servico.horimetro_inicial|qtd }} → {{ servico.horimetro_final|qtd }} = <strong>{{ servico.horas|qtd }} h</strong></dd>
+    {% if servico.area_atendida %}<dt>Área atendida</dt><dd>{{ servico.area_atendida|qtd }} ha</dd>{% endif %}
+    {% if como_equipe and servico.combustivel_litros or como_equipe and servico.combustivel_valor %}<dt>Combustível (COOPEMA)</dt><dd>{% if servico.combustivel_litros %}{{ servico.combustivel_litros|qtd }} L{% endif %}{% if servico.combustivel_valor %} · {{ servico.combustivel_valor|reais }}{% endif %}</dd>{% endif %}
+    {% if servico.observacoes_execucao %}<dt>Observações do operador</dt><dd>{{ servico.observacoes_execucao|linebreaksbr }}</dd>{% endif %}
+    {% if servico.foto %}<dt>Foto</dt><dd><a href="{% url 'servico_trator_foto' servico.pk %}" target="_blank">📷 Abrir</a></dd>{% endif %}
+    {% if servico.respondido_em and servico.status != 'divergencia' %}<dt>Cooperado</dt><dd>confirmou em {{ servico.respondido_em|date:"d/m/Y H:i" }}</dd>{% endif %}
+  </dl>
+</div>
+{% endif %}
+
+<h2 class="secao">Valor</h2>
+<div class="card" style="margin-bottom:1.25rem;">
+  {% if servico.horas is not None %}
+  <dl class="credenciais">
+    <dt>Horas</dt><dd>{{ servico.horas_a_cobrar|qtd }} h × {{ servico.valor_hora|reais }}/h = {{ servico.valor_horas|reais }}</dd>
+    <dt>Deslocamento</dt><dd>{{ servico.taxa|reais }}</dd>
+    <dt>Total</dt><dd><strong>{{ servico.valor_total|reais }}</strong>{% if servico.status != 'conferido' %} <span class="discreto">(ainda será conferido)</span>{% endif %}</dd>
+    {% if servico.status == 'conferido' %}<dt>Cobrança</dt><dd>{{ servico.get_cobranca_display }}{% if como_equipe and servico.lancamento %} · <a href="{% url 'extrato_cooperado' servico.cooperado.pk %}">ver no extrato</a>{% elif not como_equipe and servico.cobranca == 'extrato' %} · <a href="{% url 'meu_extrato' %}">ver no extrato</a>{% endif %}</dd>{% endif %}
+  </dl>
+  {% if servico.mostra_comprovante %}<div class="botoes" style="margin-top:.75rem;"><a href="{% url 'servico_trator_comprovante' servico.pk %}" class="btn btn-secondary btn-sm" target="_blank">🖨 Comprovante</a></div>{% endif %}
+  {% else %}
+  {% with e=servico.estimativa %}<p>{{ e.valor_hora|reais }} por hora do horímetro + {{ e.taxa|reais }} de deslocamento.{% if servico.area_estimada %} O total depende das horas trabalhadas.{% endif %}</p>{% endwith %}
+  <p class="discreto">Dia parado não é cobrado. Combustível por conta da COOPEMA.</p>
+  {% endif %}
+</div>
+
+{% if como_equipe %}
+
+  {% if 'trator.gerir' in permissoes and servico.status == 'solicitado' or 'trator.gerir' in permissoes and servico.status == 'agendado' %}
+  <form method="post" class="card" style="margin-bottom:1.25rem;">
+    {% csrf_token %}<input type="hidden" name="acao" value="agendar">
+    <h3 style="margin-bottom:.5rem;">{% if servico.status == 'agendado' %}Reagendar{% else %}Aprovar e agendar{% endif %}</h3>
+    <div class="grade-form">
+      {% include 'pedidos/cadastros/_campo.html' with campo=agendar_form.data %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=agendar_form.trator %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=agendar_form.implemento %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=agendar_form.operador %}
+    </div>
+    <p class="discreto" style="margin-bottom:.75rem;">O valor por hora e a taxa de deslocamento de hoje ficam gravados neste serviço.</p>
+    <button type="submit" class="btn btn-primary">{% if servico.status == 'agendado' %}Reagendar{% else %}Agendar{% endif %}</button>
+  </form>
+  <details class="card" style="margin-bottom:1.25rem;">
+    <summary>Recusar ou cancelar</summary>
+    <form method="post" style="margin-top:.75rem;">
+      {% csrf_token %}
+      <div class="campo"><label for="motivo">Motivo <span class="discreto">(o cooperado vê)</span></label>
+        <input id="motivo" name="motivo" maxlength="500" required></div>
+      <div class="botoes">
+        <button type="submit" name="acao" value="recusar" class="btn btn-danger btn-sm">Recusar o pedido</button>
+        <button type="submit" name="acao" value="cancelar" class="btn btn-secondary btn-sm">Cancelar a pedido do cooperado</button>
+      </div>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if 'trator.operar' in permissoes and servico.status == 'agendado' or 'trator.operar' in permissoes and servico.a_conferir %}
+  <form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:1.25rem;">
+    {% csrf_token %}<input type="hidden" name="acao" value="execucao">
+    <h3 style="margin-bottom:.5rem;">{% if servico.status == 'agendado' %}Registrar execução{% else %}Corrigir execução{% endif %}</h3>
+    {% if servico.status != 'agendado' %}<p class="discreto" style="margin-bottom:.5rem;">Corrigir pede uma nova confirmação do cooperado.</p>{% endif %}
+    <div class="grade-form">
+      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.executado_em %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.dias %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.horimetro_inicial %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.horimetro_final %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.area_atendida %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.combustivel_litros %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.combustivel_valor %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.foto %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.observacoes largo=True %}
+    </div>
+    <button type="submit" class="btn btn-primary">Gravar execução</button>
+  </form>
+  {% endif %}
+
+  {% if 'trator.gerir' in permissoes and servico.a_conferir %}
+  <form method="post" class="card" style="margin-bottom:1.25rem;">
+    {% csrf_token %}<input type="hidden" name="acao" value="conferir">
+    <h3 style="margin-bottom:.5rem;">Conferir e cobrar</h3>
+    {% if servico.status == 'executado' %}<p class="discreto" style="margin-bottom:.5rem;">O cooperado ainda não confirmou. Se conferir assim mesmo, explique na observação.</p>{% endif %}
+    <div class="grade-form">
+      {% include 'pedidos/cadastros/_campo.html' with campo=conferir_form.horas_cobradas %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=conferir_form.taxa_deslocamento %}
+    </div>
+    {% include 'pedidos/cadastros/_campo.html' with campo=conferir_form.cobranca %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=conferir_form.motivo %}
+    <button type="submit" class="btn btn-primary">Conferir</button>
+  </form>
+  {% endif %}
+
+  {% if 'trator.gerir' in permissoes and servico.cobranca == 'a_parte' %}
+  <form method="post" class="card" style="margin-bottom:1.25rem;">
+    {% csrf_token %}<input type="hidden" name="acao" value="pago">
+    <p style="margin-bottom:.5rem;">O cooperado vai pagar {{ servico.valor_total|reais }} à parte.</p>
+    <button type="submit" class="btn btn-success btn-sm">Marcar como pago</button>
+  </form>
+  {% endif %}
+
+  <h2 class="secao">Histórico</h2>
+  <div class="card card-tabela tabela"><table><tbody>
+    {% for h in historico %}<tr><td>{{ h.history_date|date:"d/m/Y H:i" }}</td><td>{% if h.history_user %}{{ h.history_user.get_full_name|default:h.history_user.username }}{% else %}sistema{% endif %}</td><td>{{ h.history_change_reason|default:h.get_status_display }}</td></tr>{% endfor %}
+  </tbody></table></div>
+
+{% else %}
+
+  {% if servico.status == 'executado' %}
+  <div class="card" style="margin-bottom:1.25rem;">
+    <form method="post" style="margin-bottom:1rem;">{% csrf_token %}
+      <button type="submit" name="acao" value="confirmar" class="btn btn-primary">✓ Confirmo o serviço</button></form>
+    <details><summary>Algo está diferente</summary>
+      <form method="post" style="margin-top:.75rem;">{% csrf_token %}
+        <div class="campo"><label for="texto">O que está diferente?</label>
+          <textarea id="texto" name="texto" rows="3" maxlength="2000" required></textarea></div>
+        <button type="submit" name="acao" value="divergencia" class="btn btn-secondary">Enviar divergência</button>
+      </form></details>
+  </div>
+  {% endif %}
+
+  {% if servico.cancelavel_pelo_cooperado %}
+  <details class="card">
+    <summary>Cancelar o pedido</summary>
+    <form method="post" style="margin-top:.75rem;">{% csrf_token %}
+      <div class="campo"><label for="motivo">Motivo</label><input id="motivo" name="motivo" maxlength="500" required></div>
+      <button type="submit" name="acao" value="cancelar" class="btn btn-danger btn-sm">Cancelar pedido</button>
+    </form>
+  </details>
+  {% endif %}
+
+{% endif %}
+{% endblock %}

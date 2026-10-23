@@ -1,0 +1,36 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Trator{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Serviços de trator</h1>
+  <p>Escolha o serviço e a COOPEMA agenda. O valor é <strong>horas do horímetro × valor por hora do serviço</strong>{% if taxa %} + taxa de deslocamento de {{ taxa|reais }}{% endif %}. Dia parado não é cobrado e o combustível é por conta da COOPEMA.</p></div></div>
+
+{% for s in servicos %}{% if s.status == 'executado' %}
+<div class="aviso aviso-atencao"><strong>Confirme o serviço {{ s.protocolo }}</strong>
+  {{ s.tipo }} em {{ s.executado_em|date:"d/m/Y" }}: {{ s.horas|qtd }} h. <a href="{% url 'meu_servico' s.pk %}">Conferir e confirmar</a></div>
+{% endif %}{% endfor %}
+
+{% if abrir %}
+<h2 class="secao" style="margin-top:0;">Pedir serviço</h2>
+{% include 'trator/_form_solicitar.html' %}
+{% else %}
+<div class="botoes" style="margin-bottom:1.25rem;"><a href="?novo=1" class="btn btn-primary">+ Pedir serviço</a></div>
+{% endif %}
+
+<h2 class="secao">Meus pedidos</h2>
+<div class="lista">
+  {% for s in servicos %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'meu_servico' s.pk %}">{{ s.tipo }}</a> {% include 'trator/_status.html' %}</div>
+      <div class="discreto">Protocolo {{ s.protocolo }}{% if s.local %} · {{ s.local }}{% endif %}
+        {% if s.data_agendada and s.status == 'agendado' %} · agendado para <strong>{{ s.data_agendada|date:"D d/m/Y" }}</strong>{% endif %}
+        {% if s.executado_em %} · feito em {{ s.executado_em|date:"d/m/Y" }}{% endif %}
+        {% if s.status == 'conferido' and s.cobranca != 'isento' %} · {{ s.valor_total|reais }} ({{ s.get_cobranca_display|lower }}){% endif %}</div>
+    </div>
+    <div class="botoes"><a href="{% url 'meu_servico' s.pk %}" class="btn btn-secondary btn-sm">Abrir</a></div>
+  </div>
+  {% empty %}<div class="card"><p class="vazio">Nenhum pedido ainda.</p></div>{% endfor %}
+</div>
+{% endblock %}

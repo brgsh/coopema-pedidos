@@ -1,0 +1,19 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Serviços de trator{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Trator</h1></div></div>
+{% include 'trator/_abas.html' %}
+
+<form method="get" class="filtros">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    <option value="">Todas as situações</option>
+    <optgroup label="Situação">{% for valor, rotulo in status %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</optgroup>
+    <optgroup label="Cobrança">{% for valor, rotulo in cobrancas %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</optgroup>
+  </select>
+  <input type="search" name="q" value="{{ busca }}" placeholder="Cooperado, serviço ou protocolo" aria-label="Buscar">
+  <button type="submit" class="btn btn-secondary btn-sm">Buscar</button>
+</form>
+
+<div class="lista">{% for s in servicos %}{% include 'trator/_linha.html' %}{% empty %}<div class="card"><p class="vazio">Nenhum serviço.</p></div>{% endfor %}</div>
+{% endblock %}

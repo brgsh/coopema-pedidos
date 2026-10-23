@@ -14,6 +14,7 @@ from django.core.exceptions import PermissionDenied
 ADMINISTRADOR = 'administrador'
 DIRECAO = 'direcao'
 ADMINISTRATIVO = 'administrativo'
+OPERADOR = 'operador'
 COOPERADO = 'cooperado'
 CLIENTE = 'cliente'
 
@@ -21,12 +22,15 @@ PERFIS_EQUIPE = [
     (ADMINISTRADOR, 'Administrador'),
     (DIRECAO, 'Direção'),
     (ADMINISTRATIVO, 'Administrativo'),
+    (OPERADOR, 'Operador de máquinas'),
 ]
 NOMES = dict(PERFIS_EQUIPE, **{COOPERADO: 'Cooperado', CLIENTE: 'Cliente'})
 
 # Ação → perfis que podem. Ações novas entram aqui, nunca espalhadas pelas views.
 PERMISSOES = {
     'equipe': {ADMINISTRADOR},
+    # Pedidos dos colégios, clientes, produtos, contratos: toda a equipe, menos o operador de máquinas.
+    'pedidos': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     'auditoria': {ADMINISTRADOR, DIRECAO},
     'cooperados.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     'cooperados.editar': {ADMINISTRADOR, ADMINISTRATIVO},
@@ -36,6 +40,11 @@ PERMISSOES = {
     # Solicitações dos cooperados à direção e avisos/convocações.
     'atendimento.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     'atendimento.editar': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    # Trator: agenda e serviços (ver), lançar horímetro e execução (operar), aprovar, agendar, conferir valores
+    # e cuidar dos equipamentos (gerir). Preço dos serviços e taxa de deslocamento ficam em 'configuracao'.
+    'trator.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO, OPERADOR},
+    'trator.operar': {ADMINISTRADOR, ADMINISTRATIVO, OPERADOR},
+    'trator.gerir': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     # Tabelas de preços, grupos de cooperados, programas e limites PNAE/PAA.
     'configuracao': {ADMINISTRADOR},
 }

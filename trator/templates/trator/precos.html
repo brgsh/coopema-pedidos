@@ -1,0 +1,41 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Serviços e preços do trator{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Trator</h1>
+  <p>Cobrança: horas do horímetro × valor por hora do serviço + taxa de deslocamento. Mudanças valem para os próximos agendamentos; o que já foi agendado mantém o preço.</p></div></div>
+{% include 'trator/_abas.html' %}
+
+<form method="post" class="card" style="margin-bottom:1.25rem;">
+  {% csrf_token %}<input type="hidden" name="form" value="taxa">
+  <div class="grade-form">{% include 'pedidos/cadastros/_campo.html' with campo=taxa_form.taxa_deslocamento %}</div>
+  <button type="submit" class="btn btn-primary btn-sm">Salvar taxa</button>
+</form>
+
+<h2 class="secao">Serviços</h2>
+{% if tipos %}
+<div class="card card-tabela tabela" style="margin-bottom:1.25rem;">
+  <table>
+    <thead><tr><th>Serviço</th><th class="num">Por hora</th><th></th></tr></thead>
+    <tbody>{% for t in tipos %}
+      <tr><td><strong>{{ t }}</strong>{% if not t.ativo %} <span class="selo selo-cancelado">inativo</span>{% endif %}{% if t.descricao %}<br><span class="discreto">{{ t.descricao }}</span>{% endif %}</td>
+        <td class="num">{{ t.valor_hora|reais }}</td>
+        <td class="acoes-celula"><a href="{% url 'trator_preco_editar' t.pk %}" class="btn btn-secondary btn-sm">Editar</a></td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+
+<form method="post" class="card">
+  {% csrf_token %}<input type="hidden" name="form" value="tipo">
+  <h3 style="margin-bottom:.5rem;">{% if tipo %}Editar {{ tipo }}{% else %}Novo serviço{% endif %}</h3>
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.valor_hora %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.descricao largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.ativo %}
+  </div>
+  <div class="botoes"><button type="submit" class="btn btn-primary">Salvar</button>{% if tipo %}<a href="{% url 'trator_precos' %}" class="btn btn-secondary">Cancelar</a>{% endif %}</div>
+</form>
+{% endblock %}

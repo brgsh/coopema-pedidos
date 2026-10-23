@@ -1,0 +1,24 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Equipamentos{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Trator</h1><p>Tratores e implementos, manutenção, revisões e custos.</p></div>
+  {% if 'trator.gerir' in permissoes %}<a href="{% url 'equipamento_novo' %}" class="btn btn-primary">+ Equipamento</a>{% endif %}
+</div>
+{% include 'trator/_abas.html' %}
+
+<div class="lista">
+  {% for e in equipamentos %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'equipamento' e.pk %}">{{ e }}</a> <span class="selo selo-neutro">{{ e.get_tipo_display|lower }}</span>
+        {% if not e.ativo %}<span class="selo selo-cancelado">inativo</span>{% elif e.parado %}<span class="selo selo-cancelado">em manutenção</span>{% elif e.revisao_vencida %}<span class="selo selo-atencao">revisão vencida</span>{% endif %}</div>
+      <div class="discreto">{% if e.identificacao %}{{ e.identificacao }} · {% endif %}{% if e.tipo == 'trator' %}horímetro {{ e.horimetro|qtd }}{% if e.proxima_revisao %} · próxima revisão em {{ e.proxima_revisao|qtd }}{% endif %}{% endif %}</div>
+    </div>
+    <div class="botoes"><a href="{% url 'equipamento' e.pk %}" class="btn btn-secondary btn-sm">Abrir</a></div>
+  </div>
+  {% empty %}<div class="card"><p class="vazio">Nenhum equipamento cadastrado. Comece pelo trator.</p></div>{% endfor %}
+</div>
+{% endblock %}

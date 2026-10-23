@@ -1,0 +1,31 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Comprovante {{ servico.protocolo }}{% endblock %}
+
+{% block content %}
+<div class="botoes" style="margin-bottom:1rem;"><button type="button" class="btn btn-primary" onclick="window.print()">🖨 Imprimir</button></div>
+<div class="card">
+  <h1 style="margin-bottom:.25rem;">Comprovante de serviço de trator</h1>
+  <p class="discreto" style="margin-bottom:1rem;">COOPEMA — Cooperativa dos Pequenos Produtores de Morungava · Protocolo {{ servico.protocolo }}</p>
+  <dl class="credenciais">
+    <dt>Cooperado</dt><dd>{{ servico.cooperado }}{% if servico.cooperado.cpf %} · CPF {{ servico.cooperado.cpf_formatado }}{% endif %}</dd>
+    <dt>Local</dt><dd>{{ servico.local|default:"—" }}</dd>
+    <dt>Serviço</dt><dd>{{ servico.tipo }}{% if servico.implemento %} ({{ servico.implemento }}){% endif %}</dd>
+    <dt>Data</dt><dd>{{ servico.executado_em|date:"d/m/Y" }}{% if servico.dias > 1 %} · {{ servico.dias }} dias{% endif %}</dd>
+    <dt>Trator</dt><dd>{{ servico.trator }}{% if servico.operador %} · operador {{ servico.operador.get_full_name|default:servico.operador.username }}{% endif %}</dd>
+    <dt>Horímetro</dt><dd>{{ servico.horimetro_inicial|qtd }} → {{ servico.horimetro_final|qtd }} ({{ servico.horas|qtd }} h)</dd>
+    {% if servico.area_atendida %}<dt>Área atendida</dt><dd>{{ servico.area_atendida|qtd }} ha</dd>{% endif %}
+  </dl>
+  <div class="card-tabela tabela" style="margin-top:1rem;">
+    <table>
+      <tbody>
+        <tr><td>{{ servico.horas_a_cobrar|qtd }} h × {{ servico.valor_hora|reais }}</td><td class="num">{{ servico.valor_horas|reais }}</td></tr>
+        <tr><td>Deslocamento</td><td class="num">{{ servico.taxa|reais }}</td></tr>
+        <tr><td><strong>Total</strong></td><td class="num"><strong>{{ servico.valor_total|reais }}</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="margin-top:1rem;">Cobrança: <strong>{{ servico.get_cobranca_display }}</strong>. Combustível por conta da COOPEMA.</p>
+  <p class="discreto">Conferido em {{ servico.conferido_em|date:"d/m/Y" }}{% if servico.conferido_por %} por {{ servico.conferido_por.get_full_name|default:servico.conferido_por.username }}{% endif %}.</p>
+</div>
+{% endblock %}

@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     'cooperados',
     'fornecimentos',
     'atendimento',
+    'trator',
 ]
 
 MIDDLEWARE = [

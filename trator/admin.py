@@ -3,7 +3,8 @@
 from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
 
-from .models import Configuracao, Equipamento, Manutencao, Servico, TipoServico
+from .models import (Configuracao, Equipamento, Manutencao, OrdemServico, PerguntaChecklist, Registro, Servico,
+                     TipoServico)
 
 
 @admin.register(Servico)
@@ -29,3 +30,28 @@ class ManutencaoAdmin(SimpleHistoryAdmin):
 
 admin.site.register(TipoServico, SimpleHistoryAdmin)
 admin.site.register(Configuracao, SimpleHistoryAdmin)
+
+
+class RegistroInline(admin.TabularInline):
+    model = Registro
+    extra = 0
+    fields = ('etapa', 'em', 'usuario', 'horimetro', 'latitude', 'longitude', 'alerta')
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(OrdemServico)
+class OrdemServicoAdmin(SimpleHistoryAdmin):
+    list_display = ('__str__', 'data', 'status')
+    list_filter = ('status',)
+    inlines = [RegistroInline]
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PerguntaChecklist)
+class PerguntaAdmin(SimpleHistoryAdmin):
+    list_display = ('texto', 'tipo', 'na_saida', 'no_inicio', 'no_fim', 'bloqueia', 'ativa')

@@ -1,6 +1,7 @@
 """Regras do serviço de trator. As telas só chamam estas funções; cada passo fica no histórico com o motivo."""
 
-from decimal import Decimal
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -9,9 +10,9 @@ from django.utils import timezone
 
 from cooperados.models import Propriedade
 from fornecimentos.models import Lancamento
-from pedidos.perfis import pode
+from pedidos.perfis import OPERADOR, perfil, pode
 
-from .models import Configuracao, Equipamento, Servico
+from .models import Configuracao, Equipamento, OrdemServico, PerguntaChecklist, Registro, Servico
 
 ZERO = Decimal('0')
 
@@ -85,7 +86,9 @@ def agendar(servico, usuario, *, data, trator, implemento=None, operador=None):
     # O preço vale a partir do agendamento: é o que o cooperado foi avisado.
     servico.valor_hora = servico.tipo.valor_hora
     servico.taxa_deslocamento = Configuracao.atual().taxa_deslocamento
-    _gravar(servico, f'{"reagendado" if reagendar else "agendado"} para {data:%d/%m/%Y}')
+    with transaction.atomic():
+        _gravar(servico, f'{"reagendado" if reagendar else "agendado"} para {data:%d/%m/%Y}')
+        OrdemServico.objects.update_or_create(servico=servico, dia=1, defaults={'data': data})
     return avisos
 
 
@@ -108,45 +111,147 @@ def cancelar(servico, usuario, motivo):
     return _gravar(servico, f'cancelado: {motivo}')
 
 
-def registrar_execucao(servico, usuario, *, executado_em, horimetro_inicial, horimetro_final, area_atendida=None,
-                       dias=1, combustivel_litros=None, combustivel_valor=None, observacoes='', foto=None):
-    """Lançamento do operador. Pode ser corrigido enquanto não foi conferido. Devolve avisos."""
-    _exigir(servico, Servico.AGENDADO, *Servico.A_CONFERIR)
-    if horimetro_final <= horimetro_inicial:
-        raise ValidationError('O horímetro final tem que ser maior que o inicial.')
-    if executado_em > timezone.localdate():
-        raise ValidationError('A data do serviço não pode ser no futuro.')
+# ─── Ordem de serviço do dia: saída, início e fim ────────────────────────────
+
+def ordem_atual(servico):
+    """A OS em aberto do serviço (cria a do 1º dia em serviços agendados antes das OS diárias)."""
+    if servico.status not in (Servico.AGENDADO, Servico.ANDAMENTO):
+        return None
+    ordem = servico.ordens.order_by('-dia').first()
+    if ordem is None:
+        ordem = OrdemServico.objects.create(servico=servico, dia=1, data=servico.data_agendada or timezone.localdate())
+    return ordem if ordem.status != OrdemServico.FINALIZADA else None
+
+
+def _decimal(texto):
+    try:
+        return Decimal(str(texto).strip().replace(',', '.'))
+    except InvalidOperation:
+        raise ValidationError(f'"{texto}" não é um número.')
+
+
+def conferir_checklist(perguntas, respostas):
+    """
+    Confere as respostas (dict id da pergunta → texto) e devolve (cópia para gravar, houve alerta).
+    Resposta que bloqueia impede de seguir: nada é gravado e o operador é orientado a avisar a COOPEMA.
+    """
+    copia, alerta, bloqueios, faltam = [], False, [], []
+    for p in perguntas:
+        resposta = (respostas.get(str(p.pk)) or '').strip()
+        if not resposta:
+            if p.obrigatoria:
+                faltam.append(p.texto)
+            continue
+        if p.tipo == PerguntaChecklist.SIM_NAO and resposta not in ('sim', 'nao'):
+            raise ValidationError(f'Responda sim ou não: {p.texto}')
+        if p.tipo == PerguntaChecklist.NUMERO:
+            resposta = str(_decimal(resposta))
+        fora = p.tipo == PerguntaChecklist.SIM_NAO and p.esperada and resposta != p.esperada
+        if fora and p.bloqueia:
+            bloqueios.append(p.texto)
+        alerta = alerta or fora
+        copia.append({'pergunta': p.texto, 'tipo': p.tipo, 'resposta': resposta, 'alerta': bool(fora)})
+    if faltam:
+        raise ValidationError(['Responda o checklist: ' + '; '.join(faltam)])
+    if bloqueios:
+        raise ValidationError([f'Não siga com o serviço: {texto}. Avise a COOPEMA.' for texto in bloqueios])
+    return copia, alerta
+
+
+def registrar_etapa(ordem, usuario, *, horimetro, latitude, longitude, foto_trator, precisao=None,
+                    foto_horimetro=None, respostas=None, observacoes='', combustivel_litros=None,
+                    combustivel_valor=None, continua=False, area_atendida=None):
+    """
+    Grava a próxima etapa da OS (saída, início ou fim). Devolve (registro, avisos).
+    No fim: `continua` abre a OS do dia seguinte (trator fica na propriedade); senão o serviço vai para o
+    cooperado confirmar.
+    """
+    servico = ordem.servico
+    _exigir(servico, Servico.AGENDADO, Servico.ANDAMENTO)
+    if perfil(usuario) == OPERADOR and servico.operador_id != usuario.pk:
+        raise ValidationError('Este serviço está com outro operador.')
+    if ordem.status == OrdemServico.FINALIZADA or servico.ordens.filter(dia__gt=ordem.dia).exists():
+        raise ValidationError('Esta ordem de serviço já foi finalizada.')
+    etapa = ordem.proxima_etapa()
+    if latitude is None or longitude is None:
+        raise ValidationError('Sem a localização do GPS. Ative a localização do celular e tente de novo.')
+    if not foto_trator:
+        raise ValidationError('Tire a foto do trator.')
+    if etapa in (Registro.INICIO, Registro.FIM) and not foto_horimetro:
+        raise ValidationError('Tire a foto do horímetro.')
+    checklist, alerta = conferir_checklist(PerguntaChecklist.para(etapa, servico.tipo), respostas or {})
+
     avisos = []
-    trator = servico.trator
     with transaction.atomic():
-        trator = Equipamento.objects.select_for_update().get(pk=trator.pk)
-        correcao = servico.status != Servico.AGENDADO
-        if not correcao and horimetro_inicial < trator.horimetro:
-            avisos.append(f'O horímetro inicial ({horimetro_inicial:g}) é menor que o último registrado no '
-                          f'{trator} ({trator.horimetro:g}). Confira.')
-        if horimetro_final - horimetro_inicial > 24 * (dias or 1):
-            avisos.append('Mais de 24 horas por dia na propriedade. Confira o horímetro.')
-        servico.executado_em = executado_em
-        servico.horimetro_inicial, servico.horimetro_final = horimetro_inicial, horimetro_final
-        servico.area_atendida, servico.dias = area_atendida, dias or 1
-        servico.combustivel_litros, servico.combustivel_valor = combustivel_litros, combustivel_valor
-        servico.observacoes_execucao = (observacoes or '').strip()
-        if foto:
-            servico.foto = foto
-        servico.registrado_por = usuario
-        servico.horas_cobradas = None  # recalcula a partir do horímetro
-        if servico.valor_hora is None:
-            servico.valor_hora = servico.tipo.valor_hora
-        if servico.taxa_deslocamento is None:
-            servico.taxa_deslocamento = Configuracao.atual().taxa_deslocamento
-        # Corrigir o lançamento pede nova confirmação do cooperado.
-        servico.status, servico.respondido_em, servico.divergencia = Servico.EXECUTADO, None, ''
-        _gravar(servico, f'{"execução corrigida" if correcao else "executado"}: {servico.horas():g} h')
-        if horimetro_final > trator.horimetro:
-            trator.horimetro = horimetro_final
-            trator._change_reason = f'serviço {servico.protocolo()}'
+        trator = Equipamento.objects.select_for_update().get(pk=servico.trator_id)
+        anterior = (Registro.objects.filter(ordem__servico=servico).order_by('-ordem__dia', '-em').first())
+        if etapa == Registro.FIM:
+            inicio = ordem.registro(Registro.INICIO)
+            if horimetro <= inicio.horimetro:
+                raise ValidationError(f'O horímetro do fim tem que ser maior que o do início ({inicio.horimetro:g}).')
+            if horimetro - inicio.horimetro > 16:
+                avisos.append(f'{horimetro - inicio.horimetro:g} horas num dia. Confira o horímetro.')
+        elif anterior is not None and horimetro < anterior.horimetro:
+            raise ValidationError(f'O horímetro não pode ser menor que o último registrado neste serviço '
+                                  f'({anterior.horimetro:g}).')
+        elif anterior is None and horimetro < trator.horimetro:
+            avisos.append(f'Horímetro menor que o último registrado no {trator} ({trator.horimetro:g}). Confira.')
+
+        registro = Registro.objects.create(
+            ordem=ordem, etapa=etapa, usuario=usuario, horimetro=horimetro, latitude=latitude, longitude=longitude,
+            precisao=precisao, foto_trator=foto_trator, foto_horimetro=foto_horimetro or '', checklist=checklist,
+            alerta=alerta, observacoes=(observacoes or '').strip(),
+            combustivel_litros=combustivel_litros if etapa == Registro.FIM else None,
+            combustivel_valor=combustivel_valor if etapa == Registro.FIM else None)
+        if alerta:
+            avisos.append('Checklist com resposta fora do esperado: a COOPEMA foi avisada.')
+
+        if ordem.status == OrdemServico.ABERTA:
+            ordem.data = timezone.localdate()  # vale o dia em que de fato aconteceu
+        ordem.status = {Registro.SAIDA: OrdemServico.DESLOCAMENTO, Registro.INICIO: OrdemServico.EXECUCAO,
+                        Registro.FIM: OrdemServico.FINALIZADA}[etapa]
+        ordem._change_reason = registro.get_etapa_display().lower()
+        ordem.save()
+        if horimetro > trator.horimetro:
+            trator.horimetro = horimetro
+            trator._change_reason = f'OS {ordem.numero()}'
             trator.save()
-    return avisos
+
+        if etapa != Registro.FIM:
+            if servico.status == Servico.AGENDADO:
+                servico.status = Servico.ANDAMENTO
+                _gravar(servico, f'em andamento: {registro.get_etapa_display().lower()}')
+        elif continua:
+            OrdemServico.objects.create(servico=servico, dia=ordem.dia + 1, data=ordem.data + timedelta(days=1),
+                                        precisa_saida=False)
+            _gravar(servico, f'dia {ordem.dia} finalizado ({ordem.horas():g} h); continua no dia seguinte')
+        else:
+            _concluir(servico, usuario, area_atendida)
+    return registro, avisos
+
+
+def _concluir(servico, usuario, area_atendida):
+    ordens = list(servico.ordens.prefetch_related('registros').order_by('dia'))
+    registros = [r for o in ordens for r in o.registros.all()]
+    servico.horas_trabalhadas = sum((o.horas() for o in ordens), ZERO)
+    servico.horimetro_inicial = ordens[0].registro(Registro.INICIO).horimetro
+    servico.horimetro_final = ordens[-1].registro(Registro.FIM).horimetro
+    servico.executado_em, servico.dias = ordens[0].data, len(ordens)
+    servico.area_atendida = area_atendida
+    litros = [r.combustivel_litros for r in registros if r.combustivel_litros is not None]
+    valores = [r.combustivel_valor for r in registros if r.combustivel_valor is not None]
+    servico.combustivel_litros = sum(litros, ZERO) if litros else None
+    servico.combustivel_valor = sum(valores, ZERO) if valores else None
+    servico.observacoes_execucao = '\n'.join(f'{r.ordem.data:%d/%m} {r.get_etapa_display()}: {r.observacoes}'
+                                              for r in registros if r.observacoes)
+    servico.registrado_por = usuario
+    servico.horas_cobradas = None
+    if servico.valor_hora is None:
+        servico.valor_hora = servico.tipo.valor_hora
+    if servico.taxa_deslocamento is None:
+        servico.taxa_deslocamento = Configuracao.atual().taxa_deslocamento
+    servico.status, servico.respondido_em, servico.divergencia = Servico.EXECUTADO, None, ''
+    _gravar(servico, f'executado: {servico.horas_trabalhadas:g} h em {servico.dias} dia(s)')
 
 
 def responder_cooperado(servico, acao, texto=''):
@@ -233,5 +338,5 @@ def pendencias_da_equipe(user):
     """Número no menu: o operador vê os serviços dele por fazer; quem gere, o que pede ação."""
     if pode(user, 'trator.gerir'):
         return Servico.objects.filter(status__in=(Servico.SOLICITADO, Servico.CONFIRMADO, Servico.DIVERGENCIA)).count()
-    return Servico.objects.filter(status=Servico.AGENDADO, operador=user,
+    return Servico.objects.filter(status__in=(Servico.AGENDADO, Servico.ANDAMENTO), operador=user,
                                   data_agendada__lte=timezone.localdate()).count()

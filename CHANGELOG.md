@@ -5,6 +5,19 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: ordem de serviço diária do trator, com fotos, GPS e checklist
+- O registro da execução passou a ser feito pelo operador, no celular, em etapas: **saída** (antes de se deslocar),
+  **início** no local e **fim do dia** — cada uma com foto do trator, horímetro, localização GPS e checklist;
+  início e fim também com foto do horímetro. O formulário manual de execução saiu.
+- **Uma OS por dia**: no fim do dia o operador indica se o serviço continua no dia seguinte com o trator na
+  propriedade; o sistema abre a OS do dia seguinte (que começa direto no início). Cada OS pode ser impressa,
+  com fotos, localização, respostas do checklist e espaço para assinaturas.
+- Horas cobradas = soma das horas de cada dia (do início ao fim); o deslocamento não conta. Combustível somado dos
+  dias. Nova situação do serviço: **em andamento**.
+- **Checklist configurável** (Trator → Checklist): perguntas sim/não, número ou texto, por momento (saída, início,
+  fim) e por serviço; resposta esperada gera alerta ou impede de continuar. Respostas guardadas como foram dadas.
+- O operador só registra os serviços em que é o operador. Fotos reduzidas no celular antes do envio.
+
 ### Novo: trator e serviços da cooperativa (Fase 2)
 - **Pedido de serviço** pelo portal (menu Trator): escolha do serviço, propriedade/talhão, área, período e
   observações; a equipe também registra pedidos por telefone. Protocolo próprio (T0001/2026).

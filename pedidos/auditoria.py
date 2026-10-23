@@ -8,7 +8,8 @@ from django.contrib.auth.models import User
 from cooperados.models import (Cooperado, DocumentoCooperado, GrupoCooperado, Propriedade, Representante, Talhao,
                                 UnidadeProdutiva, VinculoUnidade)
 from atendimento.models import Aviso, Ciencia, Mensagem, Solicitacao
-from trator.models import Configuracao, Equipamento, Manutencao, Servico, TipoServico
+from trator.models import (Configuracao, Equipamento, Manutencao, OrdemServico, PerguntaChecklist, Registro, Servico,
+                           TipoServico)
 from fornecimentos.models import (Comprador, Compromisso, Empenho, Fornecimento, ItemProgramado, Lancamento, NotaFiscal,
                                   PrecoProduto, Programa, RegraLimite, TabelaPreco)
 
@@ -18,7 +19,8 @@ MODELOS = [Pedido, ItemPedido, ClienteProduto, Contrato, Chamada, Cliente, Produ
            Cooperado, UnidadeProdutiva, VinculoUnidade, Propriedade, Talhao, Representante, DocumentoCooperado, GrupoCooperado,
            Fornecimento, NotaFiscal, Lancamento, TabelaPreco, PrecoProduto, Programa, RegraLimite,
            Compromisso, Comprador, Empenho, ItemProgramado, Solicitacao, Mensagem, Aviso, Ciencia,
-           Servico, Equipamento, Manutencao, TipoServico, Configuracao]
+           Servico, Equipamento, Manutencao, TipoServico, Configuracao,
+           OrdemServico, Registro, PerguntaChecklist]
 ACOES = {'+': 'Criou', '~': 'Alterou', '-': 'Removeu'}
 LIMITE = 2000
 # Campos que mudam sozinhos ou que não convém mostrar.

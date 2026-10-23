@@ -32,12 +32,32 @@
   </dl>
 </div>
 
+{% if ordens %}
+<h2 class="secao">Ordens de serviço</h2>
+<div class="lista" style="margin-bottom:1.25rem;">
+  {% for o in ordens %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo">{% if como_equipe %}<a href="{% url 'ordem_servico' o.pk %}">{% endif %}OS {{ o.numero }} · dia {{ o.dia }}{% if como_equipe %}</a>{% endif %}
+        <span class="selo {% if o.status == 'finalizada' %}selo-ativo{% else %}selo-atencao{% endif %}">{{ o.get_status_display|lower }}</span>
+        {% if como_equipe and o.alertas %}<span class="selo selo-atencao">checklist com alerta</span>{% endif %}</div>
+      <div class="discreto">{{ o.data|date:"D d/m/Y" }}{% if o.horas is not None %} · {{ o.horas|qtd }} h{% endif %}{% for r in o.registros.all %} · {{ r.get_etapa_display|lower }} {{ r.em|date:"H:i" }}{% endfor %}</div>
+    </div>
+    <div class="botoes">
+      {% if o.status == 'finalizada' %}<a href="{% url 'ordem_imprimir' o.pk %}" class="btn btn-secondary btn-sm" target="_blank">🖨 OS</a>{% endif %}
+      {% if como_equipe and o.status != 'finalizada' and 'trator.operar' in permissoes %}<a href="{% url 'ordem_servico' o.pk %}" class="btn btn-primary btn-sm">{% if o.status == 'aberta' %}Iniciar{% else %}Continuar{% endif %}</a>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% if servico.horimetro_inicial is not None %}
 <h2 class="secao">Execução</h2>
 <div class="card" style="margin-bottom:1.25rem;">
   <dl class="credenciais">
     <dt>Data</dt><dd>{{ servico.executado_em|date:"d/m/Y" }}{% if servico.dias > 1 %} · {{ servico.dias }} dias na propriedade{% endif %}</dd>
-    <dt>Horímetro</dt><dd>{{ servico.horimetro_inicial|qtd }} → {{ servico.horimetro_final|qtd }} = <strong>{{ servico.horas|qtd }} h</strong></dd>
+    <dt>Horímetro</dt><dd>{{ servico.horimetro_inicial|qtd }} → {{ servico.horimetro_final|qtd }} · <strong>{{ servico.horas|qtd }} h trabalhadas</strong>{% if servico.dias > 1 %} <span class="discreto">(soma dos dias, do início ao fim de cada dia)</span>{% endif %}</dd>
     {% if servico.area_atendida %}<dt>Área atendida</dt><dd>{{ servico.area_atendida|qtd }} ha</dd>{% endif %}
     {% if como_equipe and servico.combustivel_litros or como_equipe and servico.combustivel_valor %}<dt>Combustível (COOPEMA)</dt><dd>{% if servico.combustivel_litros %}{{ servico.combustivel_litros|qtd }} L{% endif %}{% if servico.combustivel_valor %} · {{ servico.combustivel_valor|reais }}{% endif %}</dd>{% endif %}
     {% if servico.observacoes_execucao %}<dt>Observações do operador</dt><dd>{{ servico.observacoes_execucao|linebreaksbr }}</dd>{% endif %}
@@ -90,26 +110,6 @@
       </div>
     </form>
   </details>
-  {% endif %}
-
-  {% if 'trator.operar' in permissoes and servico.status == 'agendado' or 'trator.operar' in permissoes and servico.a_conferir %}
-  <form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:1.25rem;">
-    {% csrf_token %}<input type="hidden" name="acao" value="execucao">
-    <h3 style="margin-bottom:.5rem;">{% if servico.status == 'agendado' %}Registrar execução{% else %}Corrigir execução{% endif %}</h3>
-    {% if servico.status != 'agendado' %}<p class="discreto" style="margin-bottom:.5rem;">Corrigir pede uma nova confirmação do cooperado.</p>{% endif %}
-    <div class="grade-form">
-      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.executado_em %}
-      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.dias %}
-      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.horimetro_inicial %}
-      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.horimetro_final %}
-      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.area_atendida %}
-      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.combustivel_litros %}
-      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.combustivel_valor %}
-      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.foto %}
-      {% include 'pedidos/cadastros/_campo.html' with campo=execucao_form.observacoes largo=True %}
-    </div>
-    <button type="submit" class="btn btn-primary">Gravar execução</button>
-  </form>
   {% endif %}
 
   {% if 'trator.gerir' in permissoes and servico.a_conferir %}

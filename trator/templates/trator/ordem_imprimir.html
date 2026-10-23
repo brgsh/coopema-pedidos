@@ -1,0 +1,30 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}OS {{ ordem.numero }}{% endblock %}
+
+{% block content %}
+<div class="botoes" style="margin-bottom:1rem;"><button type="button" class="btn btn-primary" onclick="window.print()">🖨 Imprimir</button></div>
+<div class="card">
+  <h1 style="margin-bottom:.25rem;">Ordem de serviço {{ ordem.numero }}</h1>
+  <p class="discreto" style="margin-bottom:1rem;">COOPEMA — Cooperativa dos Pequenos Produtores de Morungava · serviço de trator · dia {{ ordem.dia }}</p>
+  <dl class="credenciais">
+    <dt>Data</dt><dd>{{ ordem.data|date:"l, d/m/Y" }}</dd>
+    <dt>Cooperado</dt><dd>{{ servico.cooperado }}{% if servico.cooperado.cpf %} · CPF {{ servico.cooperado.cpf_formatado }}{% endif %}</dd>
+    <dt>Local</dt><dd>{{ servico.local|default:"—" }}</dd>
+    <dt>Serviço</dt><dd>{{ servico.tipo }}{% if servico.implemento %} ({{ servico.implemento }}){% endif %}</dd>
+    <dt>Trator</dt><dd>{{ servico.trator }}{% if servico.operador %} · operador {{ servico.operador.get_full_name|default:servico.operador.username }}{% endif %}</dd>
+    {% if ordem.horas is not None %}<dt>Horas do dia</dt><dd><strong>{{ ordem.horas|qtd }} h</strong></dd>{% endif %}
+  </dl>
+</div>
+<h2 class="secao">Registros</h2>
+{% for r in registros %}{% include 'trator/_registro.html' %}{% endfor %}
+<div class="card" style="margin-top:1.5rem;">
+  <div style="display:flex;gap:2rem;flex-wrap:wrap;">
+    <div style="flex:1;min-width:200px;padding-top:2.5rem;border-bottom:1px solid #999;"></div>
+    <div style="flex:1;min-width:200px;padding-top:2.5rem;border-bottom:1px solid #999;"></div>
+  </div>
+  <div style="display:flex;gap:2rem;flex-wrap:wrap;" class="discreto">
+    <div style="flex:1;min-width:200px;">Operador</div><div style="flex:1;min-width:200px;">Cooperado</div>
+  </div>
+</div>
+{% endblock %}

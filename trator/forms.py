@@ -3,10 +3,10 @@ from django.contrib.auth.models import User
 
 from cooperados.models import Cooperado, Propriedade, Talhao
 from pedidos.forms import DATA
-from pedidos.models import _validar_arquivo
 from pedidos.perfis import OPERADOR
 
-from .models import Configuracao, Equipamento, Manutencao, Servico, TipoServico
+from .models import (Configuracao, Equipamento, Manutencao, PerguntaChecklist, Registro, Servico, TipoServico,
+                     validar_foto)
 
 DECIMAL = forms.TextInput(attrs={'inputmode': 'decimal'})
 
@@ -62,19 +62,75 @@ class AgendarForm(forms.Form):
                                                  == OPERADOR else ''))
 
 
-class ExecucaoForm(forms.Form):
-    executado_em = forms.DateField(label='Data do serviço', widget=DATA)
-    horimetro_inicial = _decimal('Horímetro inicial')
-    horimetro_final = _decimal('Horímetro final')
-    area_atendida = _decimal('Área atendida (ha)', obrigatorio=False, casas=2)
-    dias = forms.IntegerField(label='Dias na propriedade', min_value=1, max_value=60, initial=1)
-    combustivel_litros = _decimal('Combustível (litros)', obrigatorio=False)
-    combustivel_valor = _decimal('Combustível (R$)', obrigatorio=False, casas=2,
-                                 help_text='Custo da COOPEMA; não é cobrado do cooperado.')
+FOTO = forms.ClearableFileInput(attrs={'accept': 'image/*', 'capture': 'environment', 'data-foto': '1'})
+
+
+class EtapaForm(forms.Form):
+    """Registro de uma etapa da OS. As perguntas do checklist entram como campos p_<id>."""
+
+    horimetro = _decimal('Horímetro')
+    foto_trator = forms.FileField(label='Foto do trator', validators=[validar_foto], widget=FOTO)
+    foto_horimetro = forms.FileField(label='Foto do horímetro', validators=[validar_foto], widget=FOTO)
+    latitude = forms.DecimalField(max_digits=9, decimal_places=6, min_value=-90, max_value=90,
+                                  widget=forms.HiddenInput, error_messages={
+                                      'required': 'Sem a localização do GPS. Ative a localização e tente de novo.'})
+    longitude = forms.DecimalField(max_digits=9, decimal_places=6, min_value=-180, max_value=180,
+                                   widget=forms.HiddenInput)
+    precisao = forms.IntegerField(required=False, min_value=0, widget=forms.HiddenInput)
     observacoes = forms.CharField(label='Observações', required=False, max_length=2000,
                                   widget=forms.Textarea(attrs={'rows': 2}))
-    foto = forms.FileField(label='Foto', required=False, validators=[_validar_arquivo],
-                           widget=forms.ClearableFileInput(attrs={'accept': '.jpg,.jpeg,.png,.pdf'}))
+    # Só no fim do dia
+    combustivel_litros = _decimal('Combustível abastecido hoje (litros)', obrigatorio=False)
+    combustivel_valor = _decimal('Valor do combustível (R$)', obrigatorio=False, casas=2,
+                                 help_text='Custo da COOPEMA; não é cobrado do cooperado.')
+    area_atendida = _decimal('Área atendida no serviço todo (ha)', obrigatorio=False, casas=2)
+    continua = forms.ChoiceField(label='E agora?', widget=forms.RadioSelect, choices=[
+        ('nao', 'Serviço concluído'),
+        ('sim', 'Continua no dia seguinte (o trator fica na propriedade)'),
+    ])
+
+    def __init__(self, *args, etapa, perguntas, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.etapa, self.perguntas = etapa, list(perguntas)
+        if etapa == Registro.SAIDA:
+            self.fields['foto_horimetro'].required = False
+        if etapa != Registro.FIM:
+            for campo in ('combustivel_litros', 'combustivel_valor', 'area_atendida', 'continua'):
+                del self.fields[campo]
+        for p in self.perguntas:
+            nome = f'p_{p.pk}'
+            if p.tipo == PerguntaChecklist.SIM_NAO:
+                campo = forms.ChoiceField(widget=forms.RadioSelect, choices=[('sim', 'Sim'), ('nao', 'Não')])
+            elif p.tipo == PerguntaChecklist.NUMERO:
+                campo = forms.CharField(max_length=20, widget=forms.TextInput(attrs={'inputmode': 'decimal'}))
+            else:
+                campo = forms.CharField(max_length=250)
+            campo.label, campo.required = p.texto, p.obrigatoria
+            self.fields[nome] = campo
+
+    def campos_checklist(self):
+        return [self[f'p_{p.pk}'] for p in self.perguntas]
+
+    def respostas(self):
+        return {str(p.pk): self.cleaned_data.get(f'p_{p.pk}') or '' for p in self.perguntas}
+
+
+class PerguntaForm(forms.ModelForm):
+    class Meta:
+        model = PerguntaChecklist
+        fields = ['texto', 'tipo', 'na_saida', 'no_inicio', 'no_fim', 'obrigatoria', 'esperada', 'bloqueia',
+                  'servicos', 'ordem', 'ativa']
+        widgets = {'servicos': forms.CheckboxSelectMultiple}
+
+    def clean(self):
+        dados = super().clean()
+        if not (dados.get('na_saida') or dados.get('no_inicio') or dados.get('no_fim')):
+            raise forms.ValidationError('Marque pelo menos um momento (antes de sair, ao começar ou ao terminar).')
+        if dados.get('bloqueia') and not dados.get('esperada'):
+            self.add_error('esperada', 'Para impedir de continuar, diga qual é a resposta esperada.')
+        if dados.get('esperada') and dados.get('tipo') != PerguntaChecklist.SIM_NAO:
+            self.add_error('esperada', 'Resposta esperada só vale para perguntas de sim ou não.')
+        return dados
 
 
 class ConferirForm(forms.Form):

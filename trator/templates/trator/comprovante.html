@@ -13,7 +13,8 @@
     <dt>Serviço</dt><dd>{{ servico.tipo }}{% if servico.implemento %} ({{ servico.implemento }}){% endif %}</dd>
     <dt>Data</dt><dd>{{ servico.executado_em|date:"d/m/Y" }}{% if servico.dias > 1 %} · {{ servico.dias }} dias{% endif %}</dd>
     <dt>Trator</dt><dd>{{ servico.trator }}{% if servico.operador %} · operador {{ servico.operador.get_full_name|default:servico.operador.username }}{% endif %}</dd>
-    <dt>Horímetro</dt><dd>{{ servico.horimetro_inicial|qtd }} → {{ servico.horimetro_final|qtd }} ({{ servico.horas|qtd }} h)</dd>
+    <dt>Horímetro</dt><dd>{{ servico.horimetro_inicial|qtd }} → {{ servico.horimetro_final|qtd }} ({{ servico.horas|qtd }} h trabalhadas)</dd>
+    {% for o in servico.ordens.all %}{% if forloop.first %}<dt>Ordens de serviço</dt><dd>{% endif %}OS {{ o.numero }} ({{ o.data|date:"d/m" }}{% if o.horas is not None %}, {{ o.horas|qtd }} h{% endif %}){% if not forloop.last %} · {% else %}</dd>{% endif %}{% endfor %}
     {% if servico.area_atendida %}<dt>Área atendida</dt><dd>{{ servico.area_atendida|qtd }} ha</dd>{% endif %}
   </dl>
   <div class="card-tabela tabela" style="margin-top:1rem;">

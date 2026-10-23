@@ -1,0 +1,16 @@
+{% load pedidos_extras %}
+<div class="card" style="margin-bottom:.75rem;{% if r.alerta %}border-color:var(--amarelo);{% endif %}">
+  <div class="discreto" style="margin-bottom:.35rem;"><strong>{{ r.get_etapa_display }}</strong> · {{ r.em|date:"d/m/Y H:i" }} · {{ r.usuario.get_full_name|default:r.usuario.username }}
+    {% if r.alerta %} · <span class="selo selo-atencao">checklist com alerta</span>{% endif %}</div>
+  <dl class="credenciais">
+    <dt>Horímetro</dt><dd>{{ r.horimetro|qtd }}</dd>
+    <dt>Localização</dt><dd><a href="{{ r.mapa }}" target="_blank" rel="noopener noreferrer">📍 ver no mapa</a>{% if r.precisao %} <span class="discreto">(±{{ r.precisao }} m)</span>{% endif %}</dd>
+    {% if r.combustivel_litros or r.combustivel_valor %}<dt>Combustível</dt><dd>{% if r.combustivel_litros %}{{ r.combustivel_litros|qtd }} L{% endif %}{% if r.combustivel_valor %} · {{ r.combustivel_valor|reais }}{% endif %}</dd>{% endif %}
+    {% for c in r.checklist %}<dt>{{ c.pergunta }}</dt><dd>{% if c.tipo == 'sim_nao' %}{% if c.resposta == 'sim' %}Sim{% else %}Não{% endif %}{% else %}{{ c.resposta }}{% endif %}{% if c.alerta %} <strong class="saldo-zero">⚠</strong>{% endif %}</dd>{% endfor %}
+    {% if r.observacoes %}<dt>Observações</dt><dd>{{ r.observacoes|linebreaksbr }}</dd>{% endif %}
+  </dl>
+  <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem;">
+    <a href="{% url 'registro_foto' r.pk 'trator' %}" target="_blank"><img src="{% url 'registro_foto' r.pk 'trator' %}" alt="Foto do trator" style="width:140px;height:105px;object-fit:cover;border-radius:6px;"></a>
+    {% if r.foto_horimetro %}<a href="{% url 'registro_foto' r.pk 'horimetro' %}" target="_blank"><img src="{% url 'registro_foto' r.pk 'horimetro' %}" alt="Foto do horímetro" style="width:140px;height:105px;object-fit:cover;border-radius:6px;"></a>{% endif %}
+  </div>
+</div>

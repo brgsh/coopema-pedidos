@@ -21,7 +21,7 @@
 <div class="lista">{% for s in solicitados %}{% include 'trator/_linha.html' %}{% empty %}<div class="card"><p class="vazio">Nenhum pedido esperando.</p></div>{% endfor %}</div>
 {% endif %}
 
-<h2 class="secao">{% if so_meus %}Meus serviços agendados{% else %}Agendados{% endif %} ({{ agendados|length }})</h2>
+<h2 class="secao">{% if so_meus %}Meus serviços{% else %}Agendados e em andamento{% endif %} ({{ agendados|length }})</h2>
 {% if so_meus %}<p class="discreto" style="margin:-.25rem 0 .75rem;"><a href="?todos=1">Ver a agenda de todos</a></p>{% endif %}
 <div class="lista">{% for s in agendados %}{% include 'trator/_linha.html' %}{% empty %}<div class="card"><p class="vazio">Nada agendado.</p></div>{% endfor %}</div>
 

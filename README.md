@@ -110,14 +110,26 @@ combustível é custo da COOPEMA (fica registrado para o controle de custos, nã
    A equipe também registra pedidos feitos por telefone.
 2. A equipe aprova e agenda: data, trator, implemento e operador. O valor por hora e a taxa daquele dia ficam
    gravados no serviço. Equipamento em manutenção não pode ser agendado; dois serviços no mesmo trator e dia geram aviso.
-3. O **operador** registra a execução: horímetro inicial e final, área, dias, combustível, foto e observações.
-4. O cooperado confirma no portal ou aponta divergência. Corrigir a execução pede nova confirmação.
+3. O **operador** abre a **ordem de serviço (OS) do dia** pelo celular (botão Iniciar/Continuar na agenda) e
+   registra, cada vez com foto do trator, horímetro, localização GPS e o checklist daquele momento:
+   - **Saída**, antes de se deslocar (a foto do horímetro é opcional aqui);
+   - **Início**, no local, antes de começar (com foto do horímetro);
+   - **Fim do dia** (com foto do horímetro e o combustível abastecido). Ao terminar, o operador escolhe
+     "serviço concluído" ou "continua no dia seguinte (o trator fica na propriedade)"; neste caso o sistema abre a
+     OS do dia seguinte, que começa direto no início. Cada dia tem a sua OS para imprimir (T0001/2026-1, -2…).
+   - Horas cobradas = soma, de cada dia, do horímetro do início ao do fim (o deslocamento não entra).
+   - **Checklist** (Trator → Checklist): a COOPEMA cadastra as perguntas (sim/não, número ou texto), em que momento
+     aparecem e para quais serviços. Resposta diferente da esperada gera alerta; se marcada "impede de continuar",
+     o operador não consegue seguir e é orientado a avisar a COOPEMA. As respostas ficam gravadas como foram dadas.
+   - As fotos são reduzidas no celular antes do envio (internet fraca no campo). O GPS precisa estar liberado
+     no navegador.
+4. O cooperado confirma no portal ou aponta divergência; ele vê as OS de cada dia, com fotos e localização.
 5. A equipe confere: pode ajustar horas ou taxa (com motivo) e escolhe **descontar no extrato**, **pagar à parte**
    (marcar como pago depois) ou **não cobrar** (com motivo). Conferir sem confirmação ou com divergência exige motivo.
 6. O comprovante fica disponível no portal do cooperado para imprimir.
 
 Perfil **Operador de máquinas** (em Cadastros → Equipe): entra direto na agenda do trator, vê os serviços dele e
-registra a execução. Não vê pedidos dos colégios, cadastros, cooperados nem valores de outras áreas.
+registra as OS (só dos serviços em que ele é o operador). Não vê pedidos dos colégios, cadastros, cooperados nem valores de outras áreas.
 
 ### Importar os cooperados
 Cooperados → **Importar planilha**: Excel (.xlsx) ou CSV com os títulos na primeira linha. Só **NOME** é

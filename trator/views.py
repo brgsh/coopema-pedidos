@@ -19,14 +19,14 @@ from pedidos.perfis import pode, requer
 from pedidos.views import _arquivo
 
 from . import servicos
-from .forms import (AgendarForm, ConferirForm, ConfiguracaoForm, EquipamentoForm, ExecucaoForm, ManutencaoForm,
-                    SolicitarForm, TipoServicoForm)
-from .models import Configuracao, Equipamento, Servico, TipoServico
+from .forms import (AgendarForm, ConferirForm, ConfiguracaoForm, EquipamentoForm, EtapaForm, ManutencaoForm,
+                    PerguntaForm, SolicitarForm, TipoServicoForm)
+from .models import Configuracao, Equipamento, OrdemServico, PerguntaChecklist, Registro, Servico, TipoServico
 
 AREA = {'area': 'trator'}
 # Ação do formulário da tela do serviço → permissão exigida.
 ACOES = {'agendar': 'trator.gerir', 'recusar': 'trator.gerir', 'cancelar': 'trator.gerir',
-         'execucao': 'trator.operar', 'conferir': 'trator.gerir', 'pago': 'trator.gerir'}
+         'conferir': 'trator.gerir', 'pago': 'trator.gerir'}
 
 
 def _avisos(request, avisos):
@@ -55,7 +55,7 @@ def _solicitar(request, form, cooperado):
 def agenda(request):
     base = Servico.objects.select_related('cooperado', 'tipo', 'trator', 'implemento', 'operador', 'propriedade',
                                           'talhao')
-    agendados = base.filter(status=Servico.AGENDADO).order_by('data_agendada', 'trator__nome')
+    agendados = base.filter(status__in=(Servico.AGENDADO, Servico.ANDAMENTO)).order_by('data_agendada', 'trator__nome')
     so_meus = not pode(request.user, 'trator.gerir') and request.GET.get('todos') != '1'
     if so_meus:
         agendados = agendados.filter(operador=request.user)
@@ -109,19 +109,6 @@ def servico_novo_equipe(request):
     return render(request, 'trator/solicitar.html', {**AREA, 'aba': 'agenda', 'form': form})
 
 
-def _form_execucao(servico, dados=None, arquivos=None):
-    if servico.horimetro_inicial is not None:
-        inicial = {'executado_em': servico.executado_em, 'horimetro_inicial': servico.horimetro_inicial,
-                   'horimetro_final': servico.horimetro_final, 'area_atendida': servico.area_atendida,
-                   'dias': servico.dias, 'combustivel_litros': servico.combustivel_litros,
-                   'combustivel_valor': servico.combustivel_valor, 'observacoes': servico.observacoes_execucao}
-    else:
-        hoje = timezone.localdate()
-        inicial = {'executado_em': min(servico.data_agendada or hoje, hoje), 'dias': 1,
-                   'horimetro_inicial': servico.trator.horimetro if servico.trator else None}
-    return ExecucaoForm(dados, arquivos, initial=inicial, prefix='execucao')
-
-
 def _executar_acao(request, servico, acao, forms):
     if acao == 'agendar':
         d = _validar(forms['agendar'])
@@ -134,14 +121,6 @@ def _executar_acao(request, servico, acao, forms):
     if acao == 'cancelar':
         servicos.cancelar(servico, request.user, request.POST.get('motivo'))
         return 'cancelado'
-    if acao == 'execucao':
-        d = _validar(forms['execucao'])
-        _avisos(request, servicos.registrar_execucao(
-            servico, request.user, executado_em=d['executado_em'], horimetro_inicial=d['horimetro_inicial'],
-            horimetro_final=d['horimetro_final'], area_atendida=d['area_atendida'], dias=d['dias'],
-            combustivel_litros=d['combustivel_litros'], combustivel_valor=d['combustivel_valor'],
-            observacoes=d['observacoes'], foto=d['foto']))
-        return f'execução registrada ({servico.horas():g} h); o cooperado confirma pelo portal'
     if acao == 'conferir':
         d = _validar(forms['conferir'])
         servicos.conferir(servico, request.user, horas_cobradas=d['horas_cobradas'],
@@ -165,7 +144,6 @@ def servico_detalhe(request, servico_id):
         'agendar': AgendarForm(request.POST if acao == 'agendar' else None, prefix='agenda', initial={
             'data': servico.data_agendada or servico.periodo_inicio, 'trator': servico.trator,
             'implemento': servico.implemento, 'operador': servico.operador}),
-        'execucao': _form_execucao(servico, *((request.POST, request.FILES) if acao == 'execucao' else ())),
         'conferir': ConferirForm(request.POST if acao == 'conferir' else None, prefix='conferir', initial={
             'horas_cobradas': servico.horas(), 'taxa_deslocamento': servico.taxa_deslocamento}),
     }
@@ -181,8 +159,109 @@ def servico_detalhe(request, servico_id):
 
     return render(request, 'trator/servico.html', {
         **AREA, 'aba': 'agenda', 'servico': servico, 'como_equipe': True,
-        'agendar_form': forms['agendar'], 'execucao_form': forms['execucao'], 'conferir_form': forms['conferir'],
+        'agendar_form': forms['agendar'], 'conferir_form': forms['conferir'], 'ordens': _ordens(servico),
         'historico': servico.history.select_related('history_user').order_by('-history_date'),
+    })
+
+
+def _ordens(servico):
+    return servico.ordens.prefetch_related('registros').order_by('dia')
+
+
+@requer('trator.operar')
+def ordem_do_dia(request, servico_id):
+    """Botão "Iniciar/Continuar" da agenda: abre a OS em aberto do serviço."""
+    servico = get_object_or_404(Servico, pk=servico_id)
+    ordem = servicos.ordem_atual(servico)
+    if ordem is None:
+        messages.error(request, 'Este serviço não tem ordem de serviço em aberto.')
+        return redirect('servico_trator', servico.pk)
+    return redirect('ordem_servico', ordem.pk)
+
+
+@requer('trator.ver')
+def ordem_servico(request, ordem_id):
+    ordem = get_object_or_404(OrdemServico.objects.select_related(
+        'servico__cooperado', 'servico__tipo', 'servico__trator', 'servico__implemento', 'servico__operador',
+        'servico__propriedade', 'servico__talhao'), pk=ordem_id)
+    servico = ordem.servico
+    etapa = ordem.proxima_etapa() if servico.status in (Servico.AGENDADO, Servico.ANDAMENTO) else None
+    if etapa and servico.ordens.filter(dia__gt=ordem.dia).exists():
+        etapa = None
+    pode_registrar = etapa and pode(request.user, 'trator.operar') and (
+        pode(request.user, 'trator.gerir') or servico.operador_id == request.user.pk)
+    form = None
+    if pode_registrar:
+        perguntas = PerguntaChecklist.para(etapa, servico.tipo)
+        ultimo = Registro.objects.filter(ordem__servico=servico).order_by('-ordem__dia', '-em').first()
+        form = EtapaForm(request.POST or None, request.FILES or None, etapa=etapa, perguntas=perguntas,
+                         initial={'continua': 'nao'})
+        if request.method == 'POST':
+            try:
+                d = _validar(form)
+                registro, avisos = servicos.registrar_etapa(
+                    ordem, request.user, horimetro=d['horimetro'], latitude=d['latitude'], longitude=d['longitude'],
+                    precisao=d['precisao'], foto_trator=d['foto_trator'], foto_horimetro=d['foto_horimetro'],
+                    respostas=form.respostas(), observacoes=d['observacoes'],
+                    combustivel_litros=d.get('combustivel_litros'), combustivel_valor=d.get('combustivel_valor'),
+                    continua=d.get('continua') == 'sim', area_atendida=d.get('area_atendida'))
+            except ValidationError as erro:
+                _mensagens(request, erro)
+            else:
+                _avisos(request, avisos)
+                messages.success(request, f'{registro.get_etapa_display()} registrada.')
+                proxima = servico.ordens.filter(dia=ordem.dia + 1).first()
+                if proxima:
+                    messages.success(request, f'Aberta a OS {proxima.numero()} para o próximo dia.')
+                elif registro.etapa == Registro.FIM:
+                    messages.success(request, 'Serviço concluído. O cooperado vai confirmar pelo portal.')
+                return redirect('ordem_servico', ordem.pk)
+        elif ultimo and form.fields.get('horimetro'):
+            form.initial['horimetro'] = ultimo.horimetro
+        if not ultimo and servico.trator:
+            form.initial['horimetro'] = servico.trator.horimetro
+    elif request.method == 'POST':
+        raise PermissionDenied
+    return render(request, 'trator/ordem.html', {
+        **AREA, 'aba': 'agenda', 'ordem': ordem, 'servico': servico, 'etapa': etapa,
+        'nome_etapa': dict(Registro.ETAPAS).get(etapa), 'form': form,
+        'registros': ordem.registros.select_related('usuario'),
+    })
+
+
+@login_required
+def ordem_imprimir(request, ordem_id):
+    ordem = get_object_or_404(OrdemServico.objects.select_related(
+        'servico__cooperado', 'servico__tipo', 'servico__trator', 'servico__implemento', 'servico__operador',
+        'servico__propriedade', 'servico__talhao'), pk=ordem_id)
+    if not _pode_ver(request.user, ordem.servico):
+        raise Http404
+    return render(request, 'trator/ordem_imprimir.html', {
+        'ordem': ordem, 'servico': ordem.servico, 'registros': ordem.registros.select_related('usuario')})
+
+
+@login_required
+def registro_foto(request, registro_id, qual):
+    registro = get_object_or_404(Registro.objects.select_related('ordem__servico__cooperado'), pk=registro_id)
+    if qual not in ('trator', 'horimetro') or not _pode_ver(request.user, registro.ordem.servico):
+        raise Http404
+    campo = registro.foto_trator if qual == 'trator' else registro.foto_horimetro
+    return _arquivo(campo, f'OS_{registro.ordem.numero().replace("/", "-")}_{registro.etapa}_{qual}')
+
+
+@requer('trator.gerir')
+def checklist(request, pergunta_id=None):
+    pergunta = get_object_or_404(PerguntaChecklist, pk=pergunta_id) if pergunta_id else None
+    form = PerguntaForm(request.POST or None, instance=pergunta)
+    if request.method == 'POST':
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Pergunta salva. Vale a partir do próximo registro.')
+            return redirect('trator_checklist')
+        _erros(request, form)
+    return render(request, 'trator/checklist.html', {
+        **AREA, 'aba': 'checklist', 'form': form, 'pergunta': pergunta,
+        'perguntas': PerguntaChecklist.objects.prefetch_related('servicos'),
     })
 
 
@@ -332,4 +411,5 @@ def meu_servico(request, servico_id):
         except ValidationError as erro:
             _mensagens(request, erro)
         return redirect('meu_servico', servico.pk)
-    return render(request, 'trator/servico.html', {'servico': servico, 'como_equipe': False})
+    return render(request, 'trator/servico.html', {'servico': servico, 'como_equipe': False,
+                                                   'ordens': _ordens(servico)})

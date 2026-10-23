@@ -12,5 +12,8 @@
       {% if s.horas is not None %} · {{ s.horas|qtd }} h{% endif %}
     </div>
   </div>
-  <div class="botoes"><a href="{% url 'servico_trator' s.pk %}" class="btn btn-secondary btn-sm">Abrir</a></div>
+  <div class="botoes">
+    {% if 'trator.operar' in permissoes and s.status == 'agendado' or 'trator.operar' in permissoes and s.status == 'andamento' %}{% if 'trator.gerir' in permissoes or s.operador_id == user.pk %}<a href="{% url 'ordem_do_dia' s.pk %}" class="btn btn-primary btn-sm">{% if s.status == 'agendado' %}Iniciar{% else %}Continuar{% endif %}</a>{% endif %}{% endif %}
+    <a href="{% url 'servico_trator' s.pk %}" class="btn btn-secondary btn-sm">Abrir</a>
+  </div>
 </div>

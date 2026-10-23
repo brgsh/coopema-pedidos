@@ -1,0 +1,45 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Checklist do trator{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Trator</h1>
+  <p>Perguntas que o operador responde antes de sair, ao começar e ao terminar cada dia de serviço. As respostas ficam gravadas como foram dadas, mesmo que a pergunta mude depois.</p></div></div>
+{% include 'trator/_abas.html' %}
+
+{% if perguntas %}
+<div class="card card-tabela tabela" style="margin-bottom:1.25rem;">
+  <table>
+    <thead><tr><th>#</th><th>Pergunta</th><th>Quando</th><th class="so-largo">Regra</th><th></th></tr></thead>
+    <tbody>{% for p in perguntas %}
+      <tr><td>{{ p.ordem }}</td>
+        <td><strong>{{ p.texto }}</strong>{% if not p.ativa %} <span class="selo selo-cancelado">inativa</span>{% endif %}<br>
+          <span class="discreto">{{ p.get_tipo_display }}{% if not p.obrigatoria %} · opcional{% endif %}{% for t in p.servicos.all %}{% if forloop.first %} · só {% endif %}{{ t }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></td>
+        <td>{% if p.na_saida %}saída {% endif %}{% if p.no_inicio %}início {% endif %}{% if p.no_fim %}fim{% endif %}</td>
+        <td class="so-largo">{% if p.esperada %}espera "{{ p.get_esperada_display|lower }}"{% if p.bloqueia %}, <strong>impede de seguir</strong>{% else %}, alerta{% endif %}{% endif %}</td>
+        <td class="acoes-celula"><a href="{% url 'trator_pergunta' p.pk %}" class="btn btn-secondary btn-sm">Editar</a></td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% else %}<div class="card" style="margin-bottom:1.25rem;"><p class="vazio">Nenhuma pergunta ainda. Sem perguntas, o operador registra só fotos, horímetro e localização.</p></div>{% endif %}
+
+<form method="post" class="card">
+  {% csrf_token %}
+  <h3 style="margin-bottom:.5rem;">{% if pergunta %}Editar pergunta{% else %}Nova pergunta{% endif %}</h3>
+  {% for erro in form.non_field_errors %}<div class="msg msg-error">{{ erro }}</div>{% endfor %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.texto largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.tipo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.ordem %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.na_saida %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.no_inicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.no_fim %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.obrigatoria %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.esperada %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.bloqueia %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.ativa %}
+  </div>
+  {% include 'pedidos/cadastros/_campo.html' with campo=form.servicos %}
+  <p class="discreto" style="margin-bottom:.75rem;">Para tirar uma pergunta de uso, desmarque "ativa" (as respostas antigas continuam guardadas).</p>
+  <div class="botoes"><button type="submit" class="btn btn-primary">Salvar</button>{% if pergunta %}<a href="{% url 'trator_checklist' %}" class="btn btn-secondary">Cancelar</a>{% endif %}</div>
+</form>
+{% endblock %}

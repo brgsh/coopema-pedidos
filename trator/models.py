@@ -3,13 +3,19 @@ Trator e serviços da cooperativa: equipamentos, manutenção, tabela de serviç
 
 Cobrança: horas do horímetro × valor por hora do serviço + taxa de deslocamento. Dia parado não é cobrado.
 Combustível é custo da COOPEMA: fica registrado para o controle de custos, nunca entra no valor cobrado.
+
+Execução: cada dia de serviço é uma ordem de serviço (OS). O operador registra a saída (antes de se deslocar),
+o início no local e o fim, cada um com foto, horímetro, localização GPS e checklist. Se o serviço continua no
+dia seguinte com o trator na propriedade, o fim do dia abre a OS do dia seguinte, que começa direto no início.
 O valor por hora e a taxa são copiados para o serviço no agendamento; mudar a tabela não altera o que já foi feito.
 """
 
+import os
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -20,6 +26,15 @@ from fornecimentos.models import Lancamento
 from pedidos.models import _validar_arquivo
 
 ZERO = Decimal('0')
+EXTENSOES_FOTO = ('.jpg', '.jpeg', '.png', '.heic', '.heif', '.webp')
+TAMANHO_MAXIMO_FOTO = 15 * 1024 * 1024
+
+
+def validar_foto(arquivo):
+    if os.path.splitext(arquivo.name.lower())[1] not in EXTENSOES_FOTO:
+        raise ValidationError('Envie uma foto (JPG, PNG ou HEIC).')
+    if arquivo.size > TAMANHO_MAXIMO_FOTO:
+        raise ValidationError('A foto passa de 15 MB.')
 
 
 def _horas(max_digits=10):
@@ -135,12 +150,13 @@ class Configuracao(models.Model):
 
 
 class Servico(models.Model):
-    SOLICITADO, AGENDADO, EXECUTADO = 'solicitado', 'agendado', 'executado'
+    SOLICITADO, AGENDADO, ANDAMENTO, EXECUTADO = 'solicitado', 'agendado', 'andamento', 'executado'
     CONFIRMADO, DIVERGENCIA, CONFERIDO = 'confirmado', 'divergencia', 'conferido'
     RECUSADO, CANCELADO = 'recusado', 'cancelado'
     STATUS = [
         (SOLICITADO, 'Solicitado'),
         (AGENDADO, 'Agendado'),
+        (ANDAMENTO, 'Em andamento'),
         (EXECUTADO, 'Executado — aguardando o cooperado'),
         (CONFIRMADO, 'Confirmado pelo cooperado'),
         (DIVERGENCIA, 'Cooperado apontou divergência'),
@@ -191,6 +207,8 @@ class Servico(models.Model):
     executado_em = models.DateField('data do serviço', null=True, blank=True)
     horimetro_inicial = models.DecimalField('horímetro inicial', null=True, blank=True, **_horas())
     horimetro_final = models.DecimalField('horímetro final', null=True, blank=True, **_horas())
+    # Soma das horas de cada dia (do início ao fim do dia). Vazio nos serviços lançados antes das OS diárias.
+    horas_trabalhadas = models.DecimalField('horas trabalhadas', null=True, blank=True, **_horas())
     area_atendida = models.DecimalField('área atendida (ha)', max_digits=8, decimal_places=2, null=True, blank=True)
     dias = models.PositiveSmallIntegerField('dias na propriedade', default=1, help_text='Só registro; dia parado não é cobrado.')
     combustivel_litros = models.DecimalField('combustível (litros)', null=True, blank=True, **_horas())
@@ -232,6 +250,8 @@ class Servico(models.Model):
         return f'T{self.numero:04d}/{self.ano}'
 
     def horas(self):
+        if self.horas_trabalhadas is not None:
+            return self.horas_trabalhadas
         if self.horimetro_inicial is None or self.horimetro_final is None:
             return None
         return self.horimetro_final - self.horimetro_inicial
@@ -269,3 +289,127 @@ class Servico(models.Model):
 
     def mostra_comprovante(self):
         return self.status == self.CONFERIDO
+
+
+# ─── Ordem de serviço diária e checklist ─────────────────────────────────────
+
+class PerguntaChecklist(models.Model):
+    """Pergunta que o operador responde. A COOPEMA define o texto e em que momento ela aparece."""
+
+    SIM_NAO, TEXTO, NUMERO = 'sim_nao', 'texto', 'numero'
+    TIPOS = [(SIM_NAO, 'Sim ou não'), (TEXTO, 'Texto curto'), (NUMERO, 'Número')]
+
+    texto = models.CharField('pergunta', max_length=250)
+    tipo = models.CharField('tipo de resposta', max_length=10, choices=TIPOS, default=SIM_NAO)
+    na_saida = models.BooleanField('antes de sair', default=True)
+    no_inicio = models.BooleanField('ao começar', default=True)
+    no_fim = models.BooleanField('ao terminar', default=False)
+    servicos = models.ManyToManyField(TipoServico, blank=True, related_name='perguntas',
+                                      verbose_name='só para os serviços',
+                                      help_text='Deixe sem marcar para valer em todos os serviços.')
+    obrigatoria = models.BooleanField('obrigatória', default=True)
+    esperada = models.CharField('resposta esperada', max_length=3, blank=True,
+                                choices=[('', '—'), ('sim', 'Sim'), ('nao', 'Não')],
+                                help_text='Para sim/não: resposta diferente desta gera alerta para a equipe.')
+    bloqueia = models.BooleanField('impede de continuar', default=False,
+                                   help_text='Resposta diferente da esperada não deixa o operador seguir.')
+    ordem = models.PositiveSmallIntegerField(default=0)
+    ativa = models.BooleanField(default=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Pergunta do checklist'
+        verbose_name_plural = 'Perguntas do checklist'
+        ordering = ['-ativa', 'ordem', 'pk']
+
+    def __str__(self):
+        return self.texto
+
+    @classmethod
+    def para(cls, etapa, tipo_servico):
+        campo = {Registro.SAIDA: 'na_saida', Registro.INICIO: 'no_inicio', Registro.FIM: 'no_fim'}[etapa]
+        perguntas = cls.objects.filter(ativa=True, **{campo: True})
+        return perguntas.filter(Q(servicos__isnull=True) | Q(servicos=tipo_servico)).distinct()
+
+
+class OrdemServico(models.Model):
+    ABERTA, DESLOCAMENTO, EXECUCAO, FINALIZADA = 'aberta', 'deslocamento', 'execucao', 'finalizada'
+    STATUS = [(ABERTA, 'Aguardando o operador'), (DESLOCAMENTO, 'Em deslocamento'), (EXECUCAO, 'Em execução'),
+              (FINALIZADA, 'Finalizada')]
+
+    servico = models.ForeignKey(Servico, on_delete=models.PROTECT, related_name='ordens')
+    dia = models.PositiveSmallIntegerField()
+    data = models.DateField()
+    precisa_saida = models.BooleanField(default=True, help_text='Falso quando o trator dormiu na propriedade.')
+    status = models.CharField('situação', max_length=20, choices=STATUS, default=ABERTA)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Ordem de serviço'
+        verbose_name_plural = 'Ordens de serviço'
+        ordering = ['servico', 'dia']
+        constraints = [models.UniqueConstraint(fields=['servico', 'dia'], name='os_unica_por_dia')]
+
+    def __str__(self):
+        return f'OS {self.numero()}'
+
+    def numero(self):
+        return f'{self.servico.protocolo()}-{self.dia}'
+
+    def registro(self, etapa):
+        return next((r for r in self.registros.all() if r.etapa == etapa), None)
+
+    def proxima_etapa(self):
+        feitas = {r.etapa for r in self.registros.all()}
+        if self.precisa_saida and Registro.SAIDA not in feitas:
+            return Registro.SAIDA
+        if Registro.INICIO not in feitas:
+            return Registro.INICIO
+        if Registro.FIM not in feitas:
+            return Registro.FIM
+        return None
+
+    def horas(self):
+        inicio, fim = self.registro(Registro.INICIO), self.registro(Registro.FIM)
+        return fim.horimetro - inicio.horimetro if inicio and fim else None
+
+    def alertas(self):
+        return any(r.alerta for r in self.registros.all())
+
+
+class Registro(models.Model):
+    SAIDA, INICIO, FIM = 'saida', 'inicio', 'fim'
+    ETAPAS = [(SAIDA, 'Saída'), (INICIO, 'Início no local'), (FIM, 'Fim do dia')]
+
+    ordem = models.ForeignKey(OrdemServico, on_delete=models.PROTECT, related_name='registros')
+    etapa = models.CharField(max_length=10, choices=ETAPAS)
+    em = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    horimetro = models.DecimalField('horímetro', **_horas())
+    latitude = models.DecimalField(max_digits=9, decimal_places=6,
+                                   validators=[MinValueValidator(-90), MaxValueValidator(90)])
+    longitude = models.DecimalField(max_digits=9, decimal_places=6,
+                                    validators=[MinValueValidator(-180), MaxValueValidator(180)])
+    precisao = models.PositiveIntegerField('precisão do GPS (m)', null=True, blank=True)
+    foto_trator = models.FileField('foto do trator', upload_to='trator/os/%Y/%m/', validators=[validar_foto])
+    foto_horimetro = models.FileField('foto do horímetro', upload_to='trator/os/%Y/%m/', blank=True,
+                                      validators=[validar_foto])
+    # Cópia das perguntas e respostas: mudar o checklist depois não altera o que foi respondido.
+    checklist = models.JSONField(default=list, blank=True)
+    alerta = models.BooleanField(default=False, help_text='Alguma resposta diferente da esperada.')
+    observacoes = models.TextField('observações', blank=True)
+    combustivel_litros = models.DecimalField('combustível abastecido (litros)', null=True, blank=True, **_horas())
+    combustivel_valor = models.DecimalField('combustível (R$)', null=True, blank=True, **_dinheiro())
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Registro da ordem de serviço'
+        verbose_name_plural = 'Registros das ordens de serviço'
+        ordering = ['ordem', 'em']
+        constraints = [models.UniqueConstraint(fields=['ordem', 'etapa'], name='registro_unico_por_etapa')]
+
+    def __str__(self):
+        return f'{self.ordem} — {self.get_etapa_display()}'
+
+    def mapa(self):
+        return f'https://www.google.com/maps?q={self.latitude},{self.longitude}'

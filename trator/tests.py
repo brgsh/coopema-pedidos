@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -14,9 +15,13 @@ from fornecimentos.models import Lancamento
 from pedidos.models import MembroEquipe
 
 from . import servicos
-from .models import Configuracao, Equipamento, Manutencao, Servico, TipoServico
+from .models import Configuracao, Equipamento, Manutencao, OrdemServico, PerguntaChecklist, Registro, Servico, TipoServico
 
 D = Decimal
+
+
+def foto(nome='foto.jpg'):
+    return SimpleUploadedFile(nome, b'\xff\xd8\xff fake jpeg', content_type='image/jpeg')
 
 
 class Base(TestCase):
@@ -60,11 +65,24 @@ class Base(TestCase):
                          operador=self.operador)
         return s
 
-    def executado(self, inicial='1200.0', final='1203.5'):
-        s = self.agendado()
-        servicos.registrar_execucao(s, self.operador, executado_em=self.hoje, horimetro_inicial=D(inicial),
-                                    horimetro_final=D(final), combustivel_litros=D('20'), combustivel_valor=D('130'))
+    def etapa(self, servico, horimetro, usuario=None, **extra):
+        """Registra a próxima etapa da OS em aberto, com fotos e GPS."""
+        ordem = servicos.ordem_atual(servico)
+        dados = {'horimetro': D(horimetro), 'latitude': D('-29.880000'), 'longitude': D('-50.990000'),
+                 'precisao': 8, 'foto_trator': foto(), 'foto_horimetro': foto('horimetro.jpg'), **extra}
+        registro, avisos = servicos.registrar_etapa(ordem, usuario or self.operador, **dados)
+        servico.refresh_from_db()
+        return registro, avisos
+
+    def fazer(self, s, inicial='1200.0', final='1203.5', **fim):
+        """Um dia completo: saída, início e fim."""
+        self.etapa(s, inicial)
+        self.etapa(s, inicial)
+        self.etapa(s, final, **fim)
         return s
+
+    def executado(self, inicial='1200.0', final='1203.5'):
+        return self.fazer(self.agendado(), inicial, final, combustivel_litros=D('20'), combustivel_valor=D('130'))
 
 
 class FluxoTests(Base):
@@ -89,8 +107,7 @@ class FluxoTests(Base):
         self.lavracao.valor_hora = D('200')
         self.lavracao.save()
         Configuracao.objects.filter(pk=1).update(taxa_deslocamento=D('80'))
-        servicos.registrar_execucao(s, self.operador, executado_em=self.hoje, horimetro_inicial=D('1200'),
-                                    horimetro_final=D('1202'))
+        self.fazer(s, '1200', '1202')
         self.assertEqual(s.valor_total(), D('340.00'))
 
     def test_propriedade_e_talhao_tem_que_ser_do_cooperado(self):
@@ -116,32 +133,27 @@ class FluxoTests(Base):
 
     def test_horimetro(self):
         s = self.agendado()
-        with self.assertRaisesMessage(ValidationError, 'maior que o inicial'):
-            servicos.registrar_execucao(s, self.operador, executado_em=self.hoje, horimetro_inicial=D('1205'),
-                                        horimetro_final=D('1205'))
-        avisos = servicos.registrar_execucao(s, self.operador, executado_em=self.hoje, horimetro_inicial=D('1100'),
-                                             horimetro_final=D('1102'))
-        self.assertIn('menor que o último', avisos[0])
+        _, avisos = self.etapa(s, '1100')
+        self.assertIn('menor que o último registrado no Massey', avisos[0])
+        with self.assertRaisesMessage(ValidationError, 'não pode ser menor'):
+            self.etapa(s, '1099')
+        self.etapa(s, '1101')
+        with self.assertRaisesMessage(ValidationError, 'maior que o do início'):
+            self.etapa(s, '1101')
+        self.etapa(s, '1102')
         self.trator.refresh_from_db()
         self.assertEqual(self.trator.horimetro, D('1200.0'), 'horímetro do trator não volta para trás')
+        self.assertEqual(s.horas(), D('1'), 'horas contam do início ao fim, não da saída')
 
-    def test_divergencia_e_correcao(self):
+    def test_divergencia(self):
         s = self.executado()
         with self.assertRaises(ValidationError):
             servicos.responder_cooperado(s, 'divergencia', '')
         servicos.responder_cooperado(s, 'divergencia', 'Foram 3 horas, não 3,5.')
         with self.assertRaisesMessage(ValidationError, 'divergência'):
             servicos.conferir(s, self.admin, horas_cobradas=D('3'), taxa_deslocamento=D('40'), cobranca=Servico.EXTRATO)
-
-        servicos.registrar_execucao(s, self.operador, executado_em=self.hoje, horimetro_inicial=D('1200.0'),
-                                    horimetro_final=D('1203.0'))
-        s.refresh_from_db()
-        self.assertEqual((s.status, s.divergencia), (Servico.EXECUTADO, ''), 'corrigir pede nova confirmação')
-        servicos.responder_cooperado(s, 'confirmar')
-        with self.assertRaisesMessage(ValidationError, 'motivo da mudança'):
-            servicos.conferir(s, self.admin, horas_cobradas=D('2'), taxa_deslocamento=D('40'), cobranca=Servico.EXTRATO)
         servicos.conferir(s, self.admin, horas_cobradas=D('3'), taxa_deslocamento=D('0'), cobranca=Servico.A_PARTE,
-                          motivo='Vizinho do galpão: sem deslocamento')
+                          motivo='Conferido com o cooperado; vizinho do galpão, sem deslocamento')
         self.assertEqual(s.valor_total(), D('450.00'))
         self.assertIsNone(s.lancamento)
         servicos.marcar_pago(s, self.admin)
@@ -190,8 +202,7 @@ class TelasTests(Base):
         self.assertEqual((s.cooperado, s.propriedade, s.area_estimada), (self.ana, self.sitio, D('1.5')))
 
         servicos.agendar(s, self.admin, data=self.hoje, trator=self.trator, operador=self.operador)
-        servicos.registrar_execucao(s, self.operador, executado_em=self.hoje, horimetro_inicial=D('1200'),
-                                    horimetro_final=D('1202'), combustivel_valor=D('99'))
+        self.fazer(s, '1200', '1202', combustivel_valor=D('99'))
         portal = self.client.get(reverse('portal'))
         self.assertContains(portal, 'Confirme o serviço de trator')
         self.assertContains(portal, 'Trator (1)')
@@ -225,18 +236,41 @@ class TelasTests(Base):
         for nome in ('admin_painel', 'clientes_lista', 'cooperados_lista', 'distribuir', 'solicitacoes'):
             self.assertEqual(self.client.get(reverse(nome)).status_code, 403, nome)
         agenda = self.client.get(reverse('trator'))
-        self.assertContains(agenda, 'Meus serviços agendados')
+        self.assertContains(agenda, 'Meus serviços')
         self.assertContains(agenda, s.protocolo())
         self.assertNotContains(agenda, '>Painel<')
 
         url = reverse('servico_trator', args=[s.pk])
         self.assertEqual(self.client.post(url, {'acao': 'conferir'}).status_code, 403)
         self.assertEqual(self.client.post(url, {'acao': 'agendar'}).status_code, 403)
-        self.client.post(url, {'acao': 'execucao', 'execucao-executado_em': self.hoje.isoformat(),
-                               'execucao-horimetro_inicial': '1200,0', 'execucao-horimetro_final': '1204,5',
-                               'execucao-dias': '1'})
+
+        self.assertRedirects(self.client.get(reverse('ordem_do_dia', args=[s.pk])),
+                             reverse('ordem_servico', args=[s.ordens.get().pk]))
+        os_url = reverse('ordem_servico', args=[s.ordens.get().pk])
+        tela = self.client.get(os_url)
+        self.assertContains(tela, 'Saída')
+        self.assertContains(tela, 'capture="environment"')
+        gps = {'latitude': '-29.88', 'longitude': '-50.99', 'precisao': '10'}
+        sem_gps = self.client.post(os_url, {'horimetro': '1200,0', 'foto_trator': foto()}, follow=True)
+        self.assertContains(sem_gps, 'localização')
+        self.assertFalse(Registro.objects.exists())
+        for horimetro in ('1200,0', '1200,5', '1204,5'):
+            self.client.post(os_url, {'horimetro': horimetro, 'foto_trator': foto(), 'foto_horimetro': foto(),
+                                      'continua': 'nao', **gps})
         s.refresh_from_db()
-        self.assertEqual((s.status, s.horas(), s.registrado_por), (Servico.EXECUTADO, D('4.5'), self.operador))
+        self.assertEqual((s.status, s.horas(), s.registrado_por), (Servico.EXECUTADO, D('4.0'), self.operador))
+        self.assertEqual(Registro.objects.count(), 3)
+        self.assertContains(self.client.get(reverse('ordem_imprimir', args=[s.ordens.get().pk])), 'Cooperado')
+
+    def test_outro_operador_nao_registra(self):
+        s = self.agendado()
+        outro = User.objects.create_user('joao', password='x', is_staff=True)
+        MembroEquipe.objects.create(user=outro, perfil='operador')
+        with self.assertRaisesMessage(ValidationError, 'outro operador'):
+            self.etapa(s, '1200', usuario=outro)
+        self.client.force_login(outro)
+        os_url = reverse('ordem_servico', args=[servicos.ordem_atual(s).pk])
+        self.assertContains(self.client.get(os_url), 'Só o operador deste serviço')
 
     def test_equipe_agenda_e_confere_pelas_telas(self):
         s = self.pedir()
@@ -246,8 +280,7 @@ class TelasTests(Base):
                                'agenda-operador': self.operador.pk})
         s.refresh_from_db()
         self.assertEqual((s.status, s.valor_hora, s.taxa_deslocamento), (Servico.AGENDADO, D('150'), D('40')))
-        servicos.registrar_execucao(s, self.operador, executado_em=self.hoje, horimetro_inicial=D('1200'),
-                                    horimetro_final=D('1201'))
+        self.fazer(s, '1200', '1201')
         servicos.responder_cooperado(s, 'confirmar')
         self.client.post(url, {'acao': 'conferir', 'conferir-horas_cobradas': '1,0',
                                'conferir-taxa_deslocamento': '40,00', 'conferir-cobranca': 'extrato'})
@@ -266,6 +299,14 @@ class TelasTests(Base):
                     reverse('trator_precos'), reverse('trator_preco_editar', args=[self.lavracao.pk])):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         self.assertContains(self.client.get(reverse('trator')), 'Grade 14 discos</a> em manutenção')
+        for url in (reverse('trator_checklist'), reverse('ordem_servico', args=[s.ordens.get().pk]),
+                    reverse('ordem_imprimir', args=[s.ordens.get().pk])):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        registro = Registro.objects.first()
+        self.assertEqual(self.client.get(reverse('registro_foto', args=[registro.pk, 'trator'])).status_code, 200)
+        self.client.force_login(self.beto.user)
+        self.assertEqual(self.client.get(reverse('registro_foto', args=[registro.pk, 'trator'])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('ordem_imprimir', args=[s.ordens.get().pk])).status_code, 404)
 
     def test_precos_e_liberar_equipamento(self):
         self.client.force_login(self.admin)
@@ -285,3 +326,84 @@ class TelasTests(Base):
 
         self.client.force_login(self.operador)
         self.assertEqual(self.client.get(reverse('trator_precos')).status_code, 403)
+
+
+class OrdemServicoTests(Base):
+    def test_varios_dias_com_trator_na_propriedade(self):
+        s = self.agendado()
+        self.etapa(s, '1200')                       # saída
+        self.etapa(s, '1200.4')                     # início no local (0,4 h de deslocamento)
+        self.etapa(s, '1206.4', continua=True, combustivel_litros=D('30'))
+        dia1, dia2 = s.ordens.order_by('dia')
+        self.assertEqual((s.status, dia1.status, dia2.status), (Servico.ANDAMENTO, 'finalizada', 'aberta'))
+        self.assertFalse(dia2.precisa_saida)
+        self.assertEqual(dia2.proxima_etapa(), Registro.INICIO, 'trator dormiu lá: começa direto no início')
+        self.assertEqual(dia2.numero(), f'{s.protocolo()}-2')
+
+        with self.assertRaisesMessage(ValidationError, 'não pode ser menor'):
+            self.etapa(s, '1206')
+        self.etapa(s, '1206.4')
+        self.etapa(s, '1210.4', combustivel_litros=D('20'), area_atendida=D('3'))
+        self.assertEqual(s.status, Servico.EXECUTADO)
+        self.assertEqual((s.horas(), s.dias, s.combustivel_litros, s.area_atendida), (D('10'), 2, D('50'), D('3')))
+        self.assertEqual((s.horimetro_inicial, s.horimetro_final), (D('1200.4'), D('1210.4')))
+        self.assertEqual(s.valor_total(), D('1540.00'), '10 h × 150 + uma taxa de deslocamento')
+        with self.assertRaises(ValidationError):
+            servicos.registrar_etapa(dia2, self.operador, horimetro=D('1211'), latitude=D('0'), longitude=D('0'),
+                                     foto_trator=foto(), foto_horimetro=foto())
+
+    def test_fotos_e_gps_obrigatorios(self):
+        s = self.agendado()
+        with self.assertRaisesMessage(ValidationError, 'GPS'):
+            self.etapa(s, '1200', latitude=None)
+        _, avisos = self.etapa(s, '1200', foto_horimetro=None)  # na saída a foto do horímetro é opcional
+        self.assertEqual(avisos, [])
+        with self.assertRaisesMessage(ValidationError, 'foto do horímetro'):
+            self.etapa(s, '1200', foto_horimetro=None)
+        with self.assertRaisesMessage(ValidationError, 'foto do trator'):
+            self.etapa(s, '1200', foto_trator=None)
+
+    def test_checklist(self):
+        freio = PerguntaChecklist.objects.create(texto='Freio funcionando?', esperada='sim', bloqueia=True, ordem=1)
+        oleo = PerguntaChecklist.objects.create(texto='Nível do óleo ok?', esperada='sim', ordem=2)
+        diesel = PerguntaChecklist.objects.create(texto='Litros no tanque', tipo=PerguntaChecklist.NUMERO,
+                                                  na_saida=False, no_fim=True)
+        PerguntaChecklist.objects.create(texto='Só na roçada', ativa=True).servicos.add(
+            TipoServico.objects.create(nome='Roçada', valor_hora=D('100')))
+        self.assertEqual(list(PerguntaChecklist.para(Registro.SAIDA, self.lavracao)), [freio, oleo])
+
+        s = self.agendado()
+        with self.assertRaisesMessage(ValidationError, 'Responda o checklist'):
+            self.etapa(s, '1200')
+        with self.assertRaisesMessage(ValidationError, 'Não siga com o serviço: Freio funcionando?'):
+            self.etapa(s, '1200', respostas={str(freio.pk): 'nao', str(oleo.pk): 'sim'})
+        self.assertFalse(Registro.objects.exists())
+
+        registro, avisos = self.etapa(s, '1200', respostas={str(freio.pk): 'sim', str(oleo.pk): 'nao'})
+        self.assertTrue(registro.alerta)
+        self.assertIn('COOPEMA foi avisada', avisos[0])
+        self.assertEqual(registro.checklist[1], {'pergunta': 'Nível do óleo ok?', 'tipo': 'sim_nao', 'resposta': 'nao',
+                                                 'alerta': True})
+        freio.texto = 'Freio de mão funcionando?'
+        freio.save()
+        registro.refresh_from_db()
+        self.assertEqual(registro.checklist[0]['pergunta'], 'Freio funcionando?', 'guarda a pergunta como era')
+
+        self.etapa(s, '1200.5', respostas={str(freio.pk): 'sim', str(oleo.pk): 'sim', str(diesel.pk): '80'})
+        registro, _ = self.etapa(s, '1203', respostas={str(diesel.pk): '55,5'})
+        self.assertEqual(registro.checklist, [{'pergunta': 'Litros no tanque', 'tipo': 'numero', 'resposta': '55.5',
+                                               'alerta': False}])
+
+    def test_tela_do_checklist(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('trator_checklist'), {'texto': 'Pneus calibrados?', 'tipo': 'sim_nao', 'na_saida': 'on',
+                                                       'obrigatoria': 'on', 'esperada': 'sim', 'ordem': '1',
+                                                       'ativa': 'on'})
+        self.assertTrue(PerguntaChecklist.objects.filter(texto='Pneus calibrados?', na_saida=True, no_inicio=False).exists())
+        resposta = self.client.post(reverse('trator_checklist'), {'texto': 'Sem momento', 'tipo': 'sim_nao', 'ordem': '1'})
+        self.assertContains(resposta, 'Marque pelo menos um momento')
+        s = self.agendado()
+        tela = self.client.get(reverse('ordem_servico', args=[servicos.ordem_atual(s).pk]))
+        self.assertContains(tela, 'Pneus calibrados?')
+        self.client.force_login(self.operador)
+        self.assertEqual(self.client.get(reverse('trator_checklist')).status_code, 403)

@@ -1,0 +1,42 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Notas fiscais{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Notas fiscais</h1>
+  <p>Emita a nota no sistema de costume e envie aqui o PDF, o XML, uma foto ou o link.</p></div></div>
+
+<h2 class="secao" style="margin-top:0;">Enviar nota</h2>
+<form method="post" enctype="multipart/form-data" class="card">
+  {% csrf_token %}
+  {% for erro in form.non_field_errors %}<div class="msg msg-error">{{ erro }}</div>{% endfor %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.numero %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.serie %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.emissao %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.valor %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.arquivo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.link %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.chave largo=True %}
+  </div>
+  {% if form.fields.fornecimentos.queryset %}
+  {% include 'pedidos/cadastros/_campo.html' with campo=form.fornecimentos %}
+  {% endif %}
+  <button type="submit" class="btn btn-primary">↑ Enviar nota</button>
+</form>
+
+<h2 class="secao">Notas enviadas</h2>
+<div class="lista">
+  {% for n in notas %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo">{{ n }} — {{ n.valor|reais }}
+      <span class="selo {% if n.status == 'aprovada' %}selo-ativo{% elif n.status == 'enviada' %}selo-neutro{% elif n.status == 'corrigir' %}selo-atencao{% else %}selo-cancelado{% endif %}">{{ n.get_status_display|lower }}</span></div>
+    <div class="discreto">Emitida em {{ n.emissao|date:"d/m/Y" }}
+      {% if n.arquivo %} · <a href="{% url 'nota_arquivo' n.pk %}" target="_blank">arquivo</a>{% endif %}
+      {% if n.link %} · <a href="{{ n.link }}" target="_blank" rel="noopener noreferrer">link</a>{% endif %}
+      {% for f in n.fornecimentos.all %}{% if forloop.first %} · {% endif %}{{ f.produto }} {{ f.data_entrega|date:"d/m" }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+    {% if n.parecer %}<div class="discreto">COOPEMA: {{ n.parecer }}</div>{% endif %}
+  </div></div>
+  {% empty %}<div class="card"><p class="vazio">Nenhuma nota enviada.</p></div>{% endfor %}
+</div>
+{% endblock %}

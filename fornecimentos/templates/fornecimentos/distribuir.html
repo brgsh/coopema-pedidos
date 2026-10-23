@@ -1,0 +1,84 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Distribuir entrega{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <h1>Entrega de {{ entrega|date:"l, d/m/Y" }}</h1>
+    <p>Divida entre os cooperados o que os colégios pediram para esta data. O cooperado confirma, pede ajuste ou recusa pelo portal.</p>
+  </div>
+  <div class="botoes" style="margin:0;">
+    <a href="?entrega={{ anterior|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">← {{ anterior|date:"d/m" }}</a>
+    <a href="?entrega={{ seguinte|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">{{ seguinte|date:"d/m" }} →</a>
+  </div>
+</div>
+{% include 'fornecimentos/_abas.html' %}
+
+<h2 class="secao" style="margin-top:0;">Pedido pelos colégios</h2>
+{% if demanda %}
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Produto</th><th class="num">Pedido</th><th class="num">Distribuído</th><th class="num">Falta</th><th></th></tr></thead>
+    <tbody>
+      {% for d in demanda %}
+      <tr>
+        <td><strong>{{ d.nome }}</strong></td>
+        <td class="num">{{ d.pedido|qtd }} {{ d.unidade }}</td>
+        <td class="num">{{ d.distribuido|qtd }}</td>
+        <td class="num">{% if d.falta > 0 %}<span class="saldo-zero">{{ d.falta|qtd }}</span>{% elif d.falta < 0 %}<span class="selo selo-atencao">{{ d.falta|absoluto|qtd }} a mais</span>{% else %}<span class="saldo-ok">ok</span>{% endif %}</td>
+        <td class="acoes-celula">{% if d.falta > 0 and 'fornecimentos.editar' in permissoes %}<a href="?entrega={{ entrega|date:'Y-m-d' }}&produto={{ d.produto_id }}&quantidade={{ d.falta|qtd }}#atribuir" class="btn btn-secondary btn-sm">Distribuir</a>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card"><p class="vazio">Nenhum colégio pediu para esta entrega. Use a demanda avulsa abaixo para PAA, feira etc.</p></div>
+{% endif %}
+
+<h2 class="secao">Pedidos aos cooperados nesta entrega</h2>
+{% if fornecimentos %}
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Produto</th><th>Cooperado</th><th class="num">Quantidade</th><th>Situação</th><th class="so-largo">Programa</th></tr></thead>
+    <tbody>
+      {% for f in fornecimentos %}
+      <tr>
+        <td><a href="{% url 'fornecimento_detalhe' f.pk %}"><strong>{{ f.produto }}</strong></a>{% if f.origem == 'avulsa' %} <span class="selo selo-neutro">avulsa</span>{% endif %}</td>
+        <td>{{ f.cooperado }}</td>
+        <td class="num">{{ f.quantidade|qtd }} {{ f.produto.unidade }}{% if f.status == 'ajuste' %}<br><span class="discreto">propõe {{ f.quantidade_proposta|qtd }}</span>{% endif %}</td>
+        <td>{% include 'fornecimentos/_status.html' with s=f.status texto=f.get_status_display %}
+          {% if f.status == 'ajuste' and 'fornecimentos.editar' in permissoes %}
+          <form method="post" action="{% url 'fornecimento_acao' f.pk 'aprovar_ajuste' %}" style="display:inline;">{% csrf_token %}<input type="hidden" name="voltar" value="distribuir"><button class="btn btn-success btn-sm" type="submit">Aceitar ajuste</button></form>
+          {% endif %}</td>
+        <td class="so-largo">{{ f.programa }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card"><p class="vazio">Nada pedido aos cooperados para esta data ainda.</p></div>
+{% endif %}
+
+{% if 'fornecimentos.editar' in permissoes %}
+<h2 class="secao" id="atribuir">Pedir a um cooperado</h2>
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.cooperado %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.produto %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.quantidade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.data_entrega %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.origem %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.programa %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.modalidade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.destino %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+  </div>
+  <p class="discreto" style="margin-bottom:.75rem;">O preço vem da tabela do grupo do cooperado (ou da tabela geral). O sistema confere o limite do programa na CAF.</p>
+  <button type="submit" class="btn btn-primary">Enviar ao cooperado</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -11,6 +11,12 @@
       {% if cooperado.user.last_login %} · último acesso ao portal {{ cooperado.user.last_login|date:"d/m/Y H:i" }}{% endif %}
     </p>{% endif %}
   </div>
+  {% if cooperado and 'fornecimentos.ver' in permissoes %}
+  <div class="botoes" style="margin:0;">
+    <a href="{% url 'extrato_cooperado' cooperado.pk %}" class="btn btn-secondary btn-sm">Extrato</a>
+    <a href="{% url 'fornecimentos_lista' %}?situacao=todos&q={{ cooperado.nome|urlencode }}" class="btn btn-secondary btn-sm">Pedidos</a>
+  </div>
+  {% endif %}
 </div>
 
 {% if pendencias %}
@@ -41,6 +47,7 @@
       {% include 'pedidos/cadastros/_campo.html' with campo=form.matricula %}
       {% include 'pedidos/cadastros/_campo.html' with campo=form.codigo_ms2 %}
       {% include 'pedidos/cadastros/_campo.html' with campo=form.situacao %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.grupo %}
       {% include 'pedidos/cadastros/_campo.html' with campo=form.admissao %}
       {% include 'pedidos/cadastros/_campo.html' with campo=form.desligamento %}
       {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}

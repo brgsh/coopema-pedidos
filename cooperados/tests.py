@@ -94,8 +94,8 @@ class IsolamentoTests(Base):
 
     def test_cooperado_nao_usa_a_area_de_pedidos(self):
         self.client.force_login(self.ana.user)
-        self.assertRedirects(self.client.get(reverse('inicio')), reverse('meu_cadastro'))
-        self.assertRedirects(self.client.get(reverse('painel')), reverse('meu_cadastro'))
+        self.assertRedirects(self.client.get(reverse('inicio')), reverse('portal'))
+        self.assertRedirects(self.client.get(reverse('painel')), reverse('portal'))
         self.assertEqual(self.client.get(reverse('historico')).status_code, 404)
         colegio = Cliente.objects.create(user=User.objects.create_user('colegio'), nome='Colégio')
         pedido = Pedido.objects.create(cliente=colegio, data_entrega=date(2026, 10, 26))

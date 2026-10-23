@@ -27,3 +27,8 @@ def qtd_campo(valor):
     if isinstance(valor, str):
         return valor
     return numero(valor) if valor else ''
+
+
+@register.filter
+def absoluto(valor):
+    return abs(valor or 0)

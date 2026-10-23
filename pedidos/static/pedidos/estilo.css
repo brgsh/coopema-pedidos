@@ -219,3 +219,17 @@ dialog::backdrop { background: rgba(40,25,10,.45); }
   .topo, .barra-total, .acoes, .botoes, footer { display: none; }
   body { background: #fff; }
 }
+
+/* ── Limites PNAE/PAA: realizado (cheio) + comprometido (claro) ── */
+.medidor { height: 12px; background: var(--border); border-radius: 999px; overflow: hidden; position: relative; margin: .35rem 0; }
+.medidor span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px; }
+.medidor .comprometido { background: var(--verde-claro); }
+.medidor .realizado { background: var(--verde); }
+.medidor.alerta_1 .comprometido, .medidor.alerta_2 .comprometido { background: var(--amarelo-claro); }
+.medidor.alerta_1 .realizado, .medidor.alerta_2 .realizado { background: var(--amarelo); }
+.medidor.excedido .comprometido { background: var(--perigo-claro); }
+.medidor.excedido .realizado { background: var(--perigo); }
+.resposta { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-start; margin-top: .6rem; }
+.resposta details { flex-basis: 100%; }
+.resposta details summary { cursor: pointer; font-size: 14px; color: var(--marrom); font-weight: 600; }
+.resposta details form { margin-top: .5rem; }

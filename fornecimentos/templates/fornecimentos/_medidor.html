@@ -1,0 +1,14 @@
+{% load pedidos_extras %}<div style="margin-bottom:.9rem;">
+  <div style="display:flex; justify-content:space-between; gap:.5rem; flex-wrap:wrap;">
+    <strong>{{ a.regra }}</strong>
+    <span class="discreto">{{ a.percentual }}% de {{ a.limite|reais }}</span>
+  </div>
+  <div class="medidor {{ a.nivel }}" role="img" aria-label="{{ a.percentual }}% do limite usado">
+    <span class="comprometido" style="width:{{ a.pct_comprometido }}%"></span>
+    <span class="realizado" style="width:{{ a.pct_realizado }}%"></span>
+  </div>
+  <div class="discreto" style="font-size:13px;">
+    Vendido {{ a.realizado|reais }} · pedido e ainda não conferido {{ a.comprometido|reais }} ·
+    {% if a.saldo < 0 %}<strong class="saldo-zero">passou {{ a.saldo|absoluto|reais }}</strong>{% else %}saldo {{ a.saldo|reais }}{% endif %}
+  </div>
+</div>

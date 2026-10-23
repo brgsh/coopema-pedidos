@@ -1,0 +1,32 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Limites por CAF {{ ano }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Limites por CAF — {{ ano }}</h1><p>Quanto cada unidade produtiva já usou de cada limite, das mais perto do limite para as mais longe.</p></div>
+  <div class="botoes" style="margin:0;">
+    <a href="?ano={{ ano|add:'-1' }}" class="btn btn-secondary btn-sm">← {{ ano|add:"-1" }}</a>
+    <a href="?ano={{ ano|add:'1' }}" class="btn btn-secondary btn-sm">{{ ano|add:"1" }} →</a>
+  </div>
+</div>
+{% include 'fornecimentos/_abas.html' %}
+
+{% if not regras %}
+<div class="aviso aviso-atencao"><strong>Nenhum limite cadastrado para {{ ano }}.</strong>
+  {% if 'configuracao' in permissoes %}<a href="{% url 'regra_nova' %}">Cadastrar</a>.{% else %}Peça a um administrador.{% endif %}</div>
+{% else %}
+<p style="margin-bottom:1rem;">{% if todas %}<a href="?ano={{ ano }}">Só unidades com vendas</a>{% else %}<a href="?ano={{ ano }}&todas=1">Mostrar todas as unidades</a>{% endif %}</p>
+<div class="lista">
+  {% for l in linhas %}
+  <div class="card">
+    <div class="titulo" style="margin-bottom:.5rem;"><a href="{% url 'unidade_editar' l.unidade.pk %}"><strong>{{ l.unidade }}</strong></a>
+      <span class="discreto">{% if l.unidade.caf_numero %}CAF {{ l.unidade.caf_numero }}{% else %}sem CAF{% endif %} · {% for c in l.unidade.cooperados.all %}{{ c }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></div>
+    {% for a in l.apuracoes %}{% include 'fornecimentos/_medidor.html' %}{% endfor %}
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhuma venda nos programas com limite em {{ ano }}.</p></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

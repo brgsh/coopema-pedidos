@@ -69,6 +69,16 @@ unidades produtivas, para depois distribuir os pedidos dos colégios entre os pr
 
 As permissões ficam todas em `pedidos/perfis.py` e são conferidas no servidor em cada tela.
 
+### Pedidos aos cooperados (menu Fornecimentos)
+1. **Preços e grupos**: crie a tabela geral (vigência, taxa da COOPEMA e preço de venda de cada produto). Grupos de
+   cooperados podem ter tabela própria; o grupo de cada um é escolhido na ficha dele.
+2. **Programas e limites**: cadastre o limite por CAF de cada programa e exercício (sem valores prontos).
+3. **Distribuir entrega**: divida entre os cooperados o que os colégios pediram para a data.
+4. O cooperado confirma, propõe outra quantidade ou recusa no portal. Depois de confirmado, só a equipe altera, com motivo.
+5. Na tela de cada pedido: registrar a entrega (pode ser parcial) e conferir. Conferido, o valor entra no extrato.
+6. **Notas fiscais**: conferir as notas que os cooperados enviaram.
+7. **Extrato** (botão na ficha do cooperado): lançar repasses, adiantamentos, descontos e ajustes.
+
 ### Importar os cooperados
 Cooperados → **Importar planilha**: Excel (.xlsx) ou CSV com os títulos na primeira linha. Só **NOME** é
 obrigatória; as demais (CPF, MATRICULA, CODIGO_MS2, TELEFONE, EMAIL, NASCIMENTO, ADMISSAO, ENDERECO, UNIDADE, CAF,
@@ -89,6 +99,8 @@ mesmo nome) é mantido. O acesso ao portal é criado depois, na ficha de cada co
 config/            configurações do Django
 cooperados/        cadastro de cooperados, unidades produtivas, documentos e o Portal do Cooperado
   importacao.py    planilha de cooperados
+fornecimentos/     pedidos aos cooperados, tabelas de preço, notas fiscais, extrato e limites PNAE/PAA
+  servicos.py      regras: preço de tabela, limites, ciclo do pedido, extrato
 pedidos/
   models.py        Cliente, Produto, ClienteProduto (cota), Pedido, ItemPedido
   prazo.py         regras de calendário (prazo e data de entrega)
@@ -125,7 +137,7 @@ Não há portas abertas nem certificado para renovar; o Cloudflare cuida do HTTP
 |---|---|
 | Código | `/opt/coopema-pedidos` (usuário `coopema`) |
 | Banco | `/var/lib/coopema-pedidos/db.sqlite3` |
-| Contratos assinados, AFs e documentos dos cooperados | `/var/lib/coopema-pedidos/arquivos/` |
+| Contratos assinados, AFs, documentos, notas e comprovantes dos cooperados | `/var/lib/coopema-pedidos/arquivos/` |
 | Configuração e segredos | `/etc/coopema-pedidos/env` |
 | Backups (30 dias, todo dia às 3h) | `/var/backups/coopema-pedidos/` |
 

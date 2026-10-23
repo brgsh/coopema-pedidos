@@ -1,0 +1,22 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{% if tabela %}{{ tabela }}{% else %}Nova tabela de preços{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div>
+  <a class="voltar" href="{% url 'tabelas_lista' %}">← Preços e grupos</a>
+  <h1>{% if tabela %}{{ tabela }}{% else %}Nova tabela de preços{% endif %}</h1>
+</div></div>
+<form method="post" class="card" style="max-width:760px;">
+  {% csrf_token %}
+  {% for erro in form.non_field_errors %}<div class="msg msg-error">{{ erro }}</div>{% endfor %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.grupo largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.inicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.fim %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.taxa %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+  </div>
+  <div class="acoes"><a href="{% url 'tabelas_lista' %}" class="btn btn-secondary">Voltar</a><button type="submit" class="btn btn-primary">Salvar</button></div>
+</form>
+{% endblock %}

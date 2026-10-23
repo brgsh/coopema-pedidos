@@ -5,13 +5,15 @@ from itertools import islice
 
 from django.contrib.auth.models import User
 
-from cooperados.models import (Cooperado, DocumentoCooperado, Propriedade, Representante, Talhao, UnidadeProdutiva,
-                                VinculoUnidade)
+from cooperados.models import (Cooperado, DocumentoCooperado, GrupoCooperado, Propriedade, Representante, Talhao,
+                                UnidadeProdutiva, VinculoUnidade)
+from fornecimentos.models import Fornecimento, Lancamento, NotaFiscal, PrecoProduto, Programa, RegraLimite, TabelaPreco
 
 from .models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, MembroEquipe, Pedido, Produto
 
 MODELOS = [Pedido, ItemPedido, ClienteProduto, Contrato, Chamada, Cliente, Produto, User, MembroEquipe,
-           Cooperado, UnidadeProdutiva, VinculoUnidade, Propriedade, Talhao, Representante, DocumentoCooperado]
+           Cooperado, UnidadeProdutiva, VinculoUnidade, Propriedade, Talhao, Representante, DocumentoCooperado, GrupoCooperado,
+           Fornecimento, NotaFiscal, Lancamento, TabelaPreco, PrecoProduto, Programa, RegraLimite]
 ACOES = {'+': 'Criou', '~': 'Alterou', '-': 'Removeu'}
 LIMITE = 2000
 # Campos que mudam sozinhos ou que não convém mostrar.
@@ -42,6 +44,9 @@ def descrever(registro):
             detalhes.append(f'{mudanca.field}: {mudanca.old} → {mudanca.new}')
     elif registro.history_type == '+' and registro.instance_type is ItemPedido:
         detalhes.append(f'quantidade {registro.quantidade:g} a R$ {registro.preco:.2f}')
+
+    if registro.history_change_reason:
+        detalhes.insert(0, f'motivo: {registro.history_change_reason}')
 
     return {
         'quando': registro.history_date,

@@ -1,0 +1,52 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Preços e grupos{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Fornecimentos</h1></div>
+  <a href="{% url 'tabela_nova' %}" class="btn btn-primary">+ Tabela de preços</a>
+</div>
+{% include 'fornecimentos/_abas.html' %}
+
+<p class="discreto" style="margin-bottom:1rem;">
+  A tabela traz o <strong>preço de venda</strong> de cada produto e a <strong>taxa da COOPEMA</strong>; o cooperado recebe o
+  preço menos a taxa. A <strong>tabela geral</strong> vale para todos. Um grupo pode ter tabela própria: produto que não
+  estiver nela usa o preço da geral. Mudar um preço vale para os próximos pedidos aos cooperados.
+</p>
+
+<h2 class="secao" style="margin-top:0;">Tabelas de preços</h2>
+<div class="lista">
+  {% for t in tabelas %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'tabela_precos' t.pk %}">{{ t }}</a>
+        {% if t.inicio <= hoje and t.fim >= hoje %}<span class="selo selo-ativo">vigente</span>{% elif t.inicio > hoje %}<span class="selo selo-neutro">futura</span>{% else %}<span class="selo selo-cancelado">encerrada</span>{% endif %}</div>
+      <div class="discreto">{{ t.grupo|default:"Geral (todos)" }} · {{ t.inicio|date:"d/m/Y" }} a {{ t.fim|date:"d/m/Y" }} · taxa {{ t.taxa|qtd }}% · {{ t.n_precos }} produto{{ t.n_precos|pluralize }}</div>
+    </div>
+    <div class="botoes"><a href="{% url 'tabela_precos' t.pk %}" class="btn btn-secondary btn-sm">Preços</a><a href="{% url 'tabela_editar' t.pk %}" class="btn btn-secondary btn-sm">Editar</a></div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhuma tabela ainda. <a href="{% url 'tabela_nova' %}">Crie a tabela geral</a>: sem ela não dá para pedir aos cooperados.</p></div>
+  {% endfor %}
+</div>
+
+<h2 class="secao">Grupos de cooperados</h2>
+<div class="lista" style="margin-bottom:1rem;">
+  {% for g in grupos %}
+  <div class="linha-lista">
+    <div class="info"><div class="titulo"><a href="{% url 'grupo_editar' g.pk %}">{{ g }}</a></div>
+      <div class="discreto">{{ g.descricao|default:"" }}{% if g.descricao %} · {% endif %}{{ g.n_cooperados }} cooperado{{ g.n_cooperados|pluralize }}</div></div>
+  </div>
+  {% empty %}<div class="card"><p class="vazio">Nenhum grupo. Sem grupo, todos usam a tabela geral.</p></div>{% endfor %}
+</div>
+<form method="post" action="{% url 'grupo_novo' %}" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=grupo_form.nome %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=grupo_form.descricao %}
+  </div>
+  <button type="submit" class="btn btn-secondary">+ Criar grupo</button>
+  <span class="discreto">O grupo de cada cooperado é escolhido na ficha dele.</span>
+</form>
+{% endblock %}

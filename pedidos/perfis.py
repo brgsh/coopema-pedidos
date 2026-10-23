@@ -30,6 +30,11 @@ PERMISSOES = {
     'auditoria': {ADMINISTRADOR, DIRECAO},
     'cooperados.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     'cooperados.editar': {ADMINISTRADOR, ADMINISTRATIVO},
+    # Pedidos aos cooperados, conferência de entregas e de NFs, lançamentos do extrato.
+    'fornecimentos.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    'fornecimentos.editar': {ADMINISTRADOR, ADMINISTRATIVO},
+    # Tabelas de preços, grupos de cooperados, programas e limites PNAE/PAA.
+    'configuracao': {ADMINISTRADOR},
 }
 
 

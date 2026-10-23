@@ -1,0 +1,60 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ nota }} — {{ nota.cooperado }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'notas_lista' %}">← Notas fiscais</a>
+    <h1>{{ nota }} — {{ nota.cooperado }}</h1>
+    <p>Enviada em {{ nota.enviada_em|date:"d/m/Y H:i" }} por {{ nota.enviada_por.get_full_name|default:nota.enviada_por.username }}</p>
+  </div>
+  <span class="selo {% if nota.status == 'aprovada' %}selo-ativo{% elif nota.status == 'enviada' %}selo-neutro{% elif nota.status == 'corrigir' %}selo-atencao{% else %}selo-cancelado{% endif %}">{{ nota.get_status_display|lower }}</span>
+</div>
+
+<div class="card" style="margin-bottom:1.25rem;">
+  <dl class="credenciais">
+    <dt>Número / série</dt><dd>{{ nota.numero }}{% if nota.serie %} / {{ nota.serie }}{% endif %}</dd>
+    <dt>Emissão</dt><dd>{{ nota.emissao|date:"d/m/Y" }}</dd>
+    <dt>Valor da nota</dt><dd>{{ nota.valor|reais }}{% if fornecimentos %} <span class="discreto">(entregas marcadas: {{ soma|reais }}{% if soma != nota.valor %} — <strong class="saldo-zero">diferente</strong>{% endif %})</span>{% endif %}</dd>
+    {% if nota.chave %}<dt>Chave de acesso</dt><dd style="word-break:break-all;">{{ nota.chave }}</dd>{% endif %}
+    <dt>Documento</dt><dd>
+      {% if nota.arquivo %}<a href="{% url 'nota_arquivo' nota.pk %}" target="_blank">📄 Abrir arquivo</a>{% endif %}
+      {% if nota.link %}{% if nota.arquivo %} · {% endif %}<a href="{{ nota.link }}" target="_blank" rel="noopener noreferrer">🔗 Abrir link</a>{% endif %}</dd>
+    {% if nota.parecer %}<dt>Conferência</dt><dd>{{ nota.parecer|linebreaksbr }}{% if nota.conferida_por %} <span class="discreto">— {{ nota.conferida_por.get_full_name|default:nota.conferida_por.username }}</span>{% endif %}</dd>{% endif %}
+  </dl>
+  <p class="discreto" style="margin-top:.75rem;">O arquivo ou link enviado não é validado automaticamente: confira na Sefaz antes de aprovar.</p>
+</div>
+
+<h2 class="secao">Entregas cobertas</h2>
+{% if fornecimentos %}
+<div class="card card-tabela tabela" style="margin-bottom:1.25rem;">
+  <table>
+    <thead><tr><th>Entrega</th><th>Produto</th><th class="num">Qtd.</th><th class="num">Valor</th></tr></thead>
+    <tbody>{% for f in fornecimentos %}
+      <tr><td>{{ f.data_entrega|date:"d/m/Y" }}</td><td><a href="{% url 'fornecimento_detalhe' f.pk %}">{{ f.produto }}</a></td><td class="num">{{ f.quantidade|qtd }} {{ f.produto.unidade }}</td><td class="num">{{ f.valor_bruto|reais }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% else %}<p class="discreto" style="margin-bottom:1.25rem;">O cooperado não marcou nenhuma entrega.</p>{% endif %}
+
+{% if 'fornecimentos.editar' in permissoes %}
+<form method="post" class="card">
+  {% csrf_token %}
+  <h3 style="margin-bottom:.5rem;">Resultado da conferência</h3>
+  <div class="campo">
+    <label class="caixa"><input type="radio" name="status" value="aprovada" required> Aprovada</label>
+    <label class="caixa"><input type="radio" name="status" value="corrigir"> Pendente de correção (o cooperado corrige e envia de novo)</label>
+    <label class="caixa"><input type="radio" name="status" value="rejeitada"> Rejeitada</label>
+  </div>
+  <div class="campo"><label for="parecer">Observação <span class="discreto">(obrigatória se não aprovar; o cooperado vê)</span></label>
+    <textarea id="parecer" name="parecer" rows="2" maxlength="1000">{{ nota.parecer }}</textarea></div>
+  <button type="submit" class="btn btn-primary">Salvar conferência</button>
+</form>
+{% endif %}
+
+<h2 class="secao">Histórico</h2>
+<div class="card card-tabela tabela"><table><tbody>
+  {% for h in historico %}<tr><td>{{ h.history_date|date:"d/m/Y H:i" }}</td><td>{% if h.history_user %}{{ h.history_user.get_full_name|default:h.history_user.username }}{% else %}sistema{% endif %}</td><td>{{ h.get_status_display }}{% if h.history_change_reason %} — {{ h.history_change_reason }}{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

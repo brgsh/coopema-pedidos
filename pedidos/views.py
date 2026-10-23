@@ -77,7 +77,7 @@ def inicio(request):
     if request.user.is_staff:
         return redirect('admin_painel')
     if hasattr(request.user, 'cooperado'):
-        return redirect('meu_cadastro')
+        return redirect('portal')
     return redirect('painel')
 
 
@@ -153,7 +153,7 @@ def painel(request):
     if request.user.is_staff and not hasattr(request.user, 'cliente'):
         return redirect('admin_painel')
     if hasattr(request.user, 'cooperado'):
-        return redirect('meu_cadastro')
+        return redirect('portal')
     return _formulario_pedido(request, _cliente_do_usuario(request), como_admin=False)
 
 

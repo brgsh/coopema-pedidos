@@ -26,7 +26,7 @@ class CooperadoForm(_ComCPF):
     class Meta:
         model = Cooperado
         fields = ['nome', 'cpf', 'matricula', 'codigo_ms2', 'nascimento', 'telefone', 'email', 'endereco',
-                  'situacao', 'admissao', 'desligamento', 'observacoes']
+                  'situacao', 'grupo', 'admissao', 'desligamento', 'observacoes']
         widgets = {
             'nascimento': DATA, 'admissao': DATA, 'desligamento': DATA, 'telefone': TELEFONE,
             'endereco': forms.Textarea(attrs={'rows': 2}), 'observacoes': forms.Textarea(attrs={'rows': 2}),

@@ -1,0 +1,16 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{{ grupo }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'tabelas_lista' %}">← Preços e grupos</a><h1>{{ grupo }}</h1></div></div>
+<form method="post" class="card" style="max-width:640px;">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.descricao %}
+  </div>
+  <div class="acoes"><button type="submit" class="btn btn-primary">Salvar</button></div>
+</form>
+<h2 class="secao">Cooperados do grupo</h2>
+<div class="card">{% for c in cooperados %}<a href="{% url 'cooperado_editar' c.pk %}">{{ c }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<p class="vazio">Nenhum. Escolha o grupo na ficha de cada cooperado.</p>{% endfor %}</div>
+{% endblock %}

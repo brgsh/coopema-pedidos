@@ -1,0 +1,111 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ f.produto }} — {{ f.cooperado }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'distribuir' %}?entrega={{ f.data_entrega|date:'Y-m-d' }}">← Entrega de {{ f.data_entrega|date:"d/m/Y" }}</a>
+    <h1>{{ f.produto }} — {{ f.cooperado }}</h1>
+    <p>Pedido #{{ f.pk|stringformat:"05d" }} · {{ f.programa }}{% if f.modalidade %} ({{ f.modalidade }}){% endif %} · {{ f.get_origem_display }}
+      {% if f.destino %} · entregar em {{ f.destino }}{% endif %}</p>
+  </div>
+  {% include 'fornecimentos/_status.html' with s=f.status texto=f.get_status_display %}
+</div>
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ f.quantidade_solicitada|qtd }}</div><div class="rotulo-ind">solicitada ({{ f.produto.unidade }})</div></div>
+  {% if f.quantidade_proposta is not None %}<div class="indicador"><div class="valor">{{ f.quantidade_proposta|qtd }}</div><div class="rotulo-ind">proposta pelo cooperado</div></div>{% endif %}
+  <div class="indicador"><div class="valor">{% if f.quantidade_confirmada is not None %}{{ f.quantidade_confirmada|qtd }}{% else %}—{% endif %}</div><div class="rotulo-ind">confirmada</div></div>
+  <div class="indicador"><div class="valor">{% if f.quantidade_entregue is not None %}{{ f.quantidade_entregue|qtd }}{% else %}—{% endif %}</div><div class="rotulo-ind">entregue{% if f.entrega_parcial %} (parcial){% endif %}</div></div>
+  <div class="indicador"><div class="valor">{% if f.quantidade_aceita is not None %}{{ f.quantidade_aceita|qtd }}{% else %}—{% endif %}</div><div class="rotulo-ind">aceita na conferência</div></div>
+</div>
+
+<div class="card" style="margin-bottom:1.25rem;">
+  <dl class="credenciais">
+    <dt>Preço de venda</dt><dd>{{ f.preco|reais }} / {{ f.produto.unidade }}{% if f.tabela %} <span class="discreto">({{ f.tabela }})</span>{% endif %}</dd>
+    <dt>Valor bruto</dt><dd>{{ f.valor_bruto|reais }}</dd>
+    <dt>Taxa da COOPEMA</dt><dd>{{ f.taxa|qtd }}% = {{ f.valor_taxa|reais }}</dd>
+    <dt>Valor do cooperado</dt><dd><strong>{{ f.valor_liquido|reais }}</strong></dd>
+    <dt>Unidade (CAF)</dt><dd>{{ f.unidade|default:"sem unidade produtiva" }}{% if f.unidade.caf_numero %} — CAF {{ f.unidade.caf_numero }}{% endif %}</dd>
+    {% if f.resposta %}<dt>Justificativa do cooperado</dt><dd>{{ f.resposta|linebreaksbr }}</dd>{% endif %}
+    {% if f.observacoes %}<dt>Observações</dt><dd>{{ f.observacoes|linebreaksbr }}</dd>{% endif %}
+    {% if notas %}<dt>Notas fiscais</dt><dd>{% for n in notas %}<a href="{% url 'nota_detalhe' n.pk %}">{{ n }}</a> ({{ n.get_status_display|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+  </dl>
+</div>
+
+{% if 'fornecimentos.editar' in permissoes %}
+{% if f.status == 'ajuste' %}
+<form method="post" action="{% url 'fornecimento_acao' f.pk 'aprovar_ajuste' %}" class="card" style="margin-bottom:1rem;">
+  {% csrf_token %}
+  <p style="margin-bottom:.6rem;">O cooperado propõe <strong>{{ f.quantidade_proposta|qtd }} {{ f.produto.unidade }}</strong> em vez de {{ f.quantidade_solicitada|qtd }}.</p>
+  <button type="submit" class="btn btn-success">Aceitar {{ f.quantidade_proposta|qtd }} {{ f.produto.unidade }}</button>
+  <span class="discreto">ou mude a quantidade abaixo (o cooperado responde de novo), ou cancele e peça a outro cooperado.</span>
+</form>
+{% endif %}
+
+{% if f.status == 'atribuido' or f.status == 'ajuste' or f.status == 'confirmado' %}
+<form method="post" action="{% url 'fornecimento_acao' f.pk 'alterar' %}" class="card" style="margin-bottom:1rem;">
+  {% csrf_token %}
+  <h3 style="margin-bottom:.5rem;">Alterar a quantidade</h3>
+  <div class="grade-form">
+    <div class="campo"><label for="q-alt">Nova quantidade ({{ f.produto.unidade }})</label><input id="q-alt" name="quantidade" inputmode="decimal" required></div>
+    <div class="campo largo"><label for="m-alt">Motivo</label><textarea id="m-alt" name="motivo" rows="2" required minlength="15" maxlength="250"></textarea><div class="ajuda">Fica no histórico e o cooperado vê.</div></div>
+  </div>
+  <button type="submit" class="btn btn-secondary">Alterar</button>
+</form>
+{% endif %}
+
+{% if f.status == 'confirmado' or f.status == 'entregue' %}
+<form method="post" action="{% url 'fornecimento_acao' f.pk 'entrega' %}" class="card" style="margin-bottom:1rem;">
+  {% csrf_token %}
+  <h3 style="margin-bottom:.5rem;">Registrar a entrega</h3>
+  <div class="grade-form">
+    <div class="campo"><label for="q-ent">Quantidade entregue ({{ f.produto.unidade }})</label><input id="q-ent" name="quantidade" inputmode="decimal" value="{{ f.quantidade|qtd }}" required></div>
+    <div class="campo largo"><label for="m-ent">Observação <span class="discreto">(opcional)</span></label><input id="m-ent" name="motivo" maxlength="250"></div>
+  </div>
+  <button type="submit" class="btn btn-primary">Registrar entrega</button>
+</form>
+{% endif %}
+
+{% if f.status == 'entregue' %}
+<form method="post" action="{% url 'fornecimento_acao' f.pk 'conferir' %}" class="card" style="margin-bottom:1rem;">
+  {% csrf_token %}
+  <h3 style="margin-bottom:.5rem;">Conferir</h3>
+  <div class="grade-form">
+    <div class="campo"><label for="q-conf">Quantidade aceita ({{ f.produto.unidade }})</label><input id="q-conf" name="quantidade" inputmode="decimal" value="{{ f.quantidade_entregue|qtd }}" required></div>
+    <div class="campo largo"><label for="m-conf">Motivo da divergência <span class="discreto">(se aceitar menos que o entregue)</span></label><textarea id="m-conf" name="motivo" rows="2" maxlength="250"></textarea></div>
+  </div>
+  <button type="submit" class="btn btn-success">Conferido</button>
+  <span class="discreto">O valor entra no extrato do cooperado.</span>
+</form>
+{% endif %}
+
+{% if f.status == 'atribuido' or f.status == 'ajuste' or f.status == 'confirmado' or f.status == 'entregue' %}
+<details class="card" style="margin-bottom:1rem;">
+  <summary><strong>Cancelar este pedido</strong></summary>
+  <form method="post" action="{% url 'fornecimento_acao' f.pk 'cancelar' %}" style="margin-top:.75rem;">
+    {% csrf_token %}
+    <div class="campo"><label for="m-canc">Motivo</label><textarea id="m-canc" name="motivo" rows="2" required minlength="15" maxlength="250"></textarea></div>
+    <button type="submit" class="btn btn-danger">Cancelar pedido</button>
+  </form>
+</details>
+{% endif %}
+{% endif %}
+
+<h2 class="secao">Histórico</h2>
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Quando</th><th>Quem</th><th>O quê</th></tr></thead>
+    <tbody>
+      {% for h in historico %}
+      <tr>
+        <td>{{ h.history_date|date:"d/m/Y H:i" }}</td>
+        <td>{% if h.history_user %}{{ h.history_user.get_full_name|default:h.history_user.username }}{% else %}sistema{% endif %}</td>
+        <td>{{ h.history_change_reason|default:"Alteração" }} <span class="discreto">— {{ h.get_status_display|lower }}, {{ h.quantidade_solicitada|qtd }}{% if h.quantidade_confirmada is not None %} / confirmada {{ h.quantidade_confirmada|qtd }}{% endif %}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

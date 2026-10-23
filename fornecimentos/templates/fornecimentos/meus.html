@@ -1,0 +1,28 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Meus pedidos{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Pedidos da COOPEMA</h1>
+  <p>Depois de confirmar, só a COOPEMA muda a quantidade, e sempre com o motivo anotado aqui.</p></div></div>
+
+<div class="lista">
+  {% for f in fornecimentos %}
+  {% if f.status == 'atribuido' %}{% include 'fornecimentos/_responder.html' with voltar='lista' %}
+  {% else %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo"><strong>{{ f.produto }}</strong> — {{ f.quantidade|qtd }} {{ f.produto.unidade }}
+      {% include 'fornecimentos/_status.html' with s=f.status texto=f.get_status_display %}
+      {% if f.entrega_parcial %}<span class="selo selo-atencao">parcial</span>{% endif %}
+      {% if f.status == 'entregue' or f.status == 'conferido' %}{% if f.n_notas %}<span class="selo selo-ativo">NF enviada</span>{% else %}<a href="{% url 'minhas_notas' %}?f={{ f.pk }}" class="selo selo-neutro">enviar NF</a>{% endif %}{% endif %}</div>
+    <div class="discreto">Entrega {{ f.data_entrega|date:"d/m/Y" }} · {{ f.programa }} · {% if f.status == 'conferido' %}você recebe{% else %}previsto{% endif %} {{ f.valor_liquido|reais }}
+      {% if f.quantidade_aceita is not None and f.quantidade_aceita != f.quantidade_entregue %} · aceitos {{ f.quantidade_aceita|qtd }} de {{ f.quantidade_entregue|qtd }}{% endif %}</div>
+    {% if f.resposta %}<div class="discreto">Você: {{ f.resposta }}</div>{% endif %}
+    {% if f.observacoes %}<div class="discreto">COOPEMA: {{ f.observacoes|linebreaksbr }}</div>{% endif %}
+  </div></div>
+  {% endif %}
+  {% empty %}
+  <div class="card"><p class="vazio">A COOPEMA ainda não fez pedidos a você.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

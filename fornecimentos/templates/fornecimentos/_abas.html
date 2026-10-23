@@ -1,0 +1,10 @@
+<nav class="abas" aria-label="Fornecimentos">
+  <a href="{% url 'distribuir' %}" {% if aba == 'distribuir' %}class="ativo" aria-current="page"{% endif %}>Distribuir entrega</a>
+  <a href="{% url 'fornecimentos_lista' %}" {% if aba == 'fornecimentos' %}class="ativo" aria-current="page"{% endif %}>Pedidos aos cooperados</a>
+  <a href="{% url 'notas_lista' %}" {% if aba == 'notas' %}class="ativo" aria-current="page"{% endif %}>Notas fiscais</a>
+  <a href="{% url 'cotas' %}" {% if aba == 'cotas' %}class="ativo" aria-current="page"{% endif %}>Limites por CAF</a>
+  {% if 'configuracao' in permissoes %}
+  <a href="{% url 'tabelas_lista' %}" {% if aba == 'configuracao' %}class="ativo" aria-current="page"{% endif %}>Preços e grupos</a>
+  <a href="{% url 'limites' %}" {% if aba == 'limites' %}class="ativo" aria-current="page"{% endif %}>Programas e limites</a>
+  {% endif %}
+</nav>

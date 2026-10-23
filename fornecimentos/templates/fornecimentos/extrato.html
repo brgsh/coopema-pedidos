@@ -1,0 +1,65 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Extrato{% if como_equipe %} — {{ cooperado }}{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    {% if como_equipe %}<a class="voltar" href="{% url 'cooperado_editar' cooperado.pk %}">← Cadastro de {{ cooperado }}</a>{% endif %}
+    <h1>Extrato{% if como_equipe %} — {{ cooperado }}{% endif %}</h1>
+    <p>Vendas conferidas (já descontada a taxa da COOPEMA), repasses, adiantamentos, descontos e ajustes.</p>
+  </div>
+</div>
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor" {% if resumo.a_receber > 0 %}style="color:var(--verde);"{% endif %}>{{ resumo.a_receber|reais }}</div><div class="rotulo-ind">a receber hoje</div></div>
+  <div class="indicador"><div class="valor">{{ resumo.previsto|reais }}</div><div class="rotulo-ind">previsto (confirmado e entregue, ainda não conferido)</div></div>
+  <div class="indicador"><div class="valor">{{ resumo.liquido|reais }}</div><div class="rotulo-ind">vendas no período (bruto {{ resumo.bruto|reais }}, taxa {{ resumo.taxa|reais }})</div></div>
+  <div class="indicador"><div class="valor">{{ resumo.pago|reais }}</div><div class="rotulo-ind">pago no período</div></div>
+</div>
+
+<form method="get" class="filtros">
+  <label>De <input type="date" name="inicio" value="{{ inicio|date:'Y-m-d' }}"></label>
+  <label>até <input type="date" name="fim" value="{{ fim|date:'Y-m-d' }}"></label>
+  <button type="submit" class="btn btn-secondary">Filtrar</button>
+</form>
+
+{% if linhas %}
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Data</th><th>Movimento</th><th class="num">Valor</th><th class="num so-largo">Saldo</th></tr></thead>
+    <tbody>
+      {% for m in linhas %}
+      <tr>
+        <td>{{ m.data|date:"d/m/Y" }}</td>
+        <td>{% if m.tipo == 'venda' %}{% if como_equipe %}<a href="{% url 'fornecimento_detalhe' m.fornecimento.pk %}">{{ m.descricao }}</a>{% else %}{{ m.descricao }}{% endif %}
+              <br><span class="discreto">bruto {{ m.bruto|reais }} − taxa {{ m.taxa|reais }}</span>
+            {% else %}<strong>{{ m.lancamento.get_tipo_display }}</strong> — {{ m.descricao }}
+              {% if m.lancamento.comprovante %}<a href="{% url 'comprovante_arquivo' m.lancamento.pk %}" target="_blank">📄 comprovante</a>{% endif %}{% endif %}</td>
+        <td class="num {% if m.valor < 0 %}saldo-zero{% else %}saldo-ok{% endif %}">{% if m.valor < 0 %}− {{ m.valor|absoluto|reais }}{% else %}{{ m.valor|reais }}{% endif %}</td>
+        <td class="num so-largo">{{ m.saldo|reais }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card"><p class="vazio">Nenhum movimento neste período.</p></div>
+{% endif %}
+
+{% if como_equipe and 'fornecimentos.editar' in permissoes %}
+<h2 class="secao">Lançar</h2>
+<form method="post" action="{% url 'lancamento_novo' cooperado.pk %}" enctype="multipart/form-data" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.tipo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.data %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.valor %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.comprovante %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.descricao largo=True %}
+  </div>
+  <p class="discreto" style="margin-bottom:.75rem;">Repasse, adiantamento e desconto diminuem o que a COOPEMA deve ao cooperado; ajuste aumenta. Lançamentos não se apagam: para corrigir, lance um ajuste.</p>
+  <button type="submit" class="btn btn-primary">Lançar</button>
+</form>
+{% endif %}
+{% endblock %}

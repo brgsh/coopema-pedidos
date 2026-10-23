@@ -1,0 +1,46 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Pedidos aos cooperados{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Fornecimentos</h1></div></div>
+{% include 'fornecimentos/_abas.html' %}
+
+{% if n_ajustes %}
+<div class="aviso aviso-atencao"><strong>{{ n_ajustes }} pedido{{ n_ajustes|pluralize }} com ajuste solicitado pelo cooperado.</strong>
+  <a href="?situacao=ajuste">Ver e responder</a>.</div>
+{% endif %}
+
+<form method="get" class="filtros">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Buscar por cooperado ou produto" aria-label="Buscar">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    <option value="andamento" {% if situacao == 'andamento' %}selected{% endif %}>Em andamento</option>
+    {% for valor, rotulo in status %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+    <option value="todos" {% if situacao == 'todos' %}selected{% endif %}>Todos</option>
+  </select>
+  <button type="submit" class="btn btn-secondary">Buscar</button>
+</form>
+
+{% if fornecimentos %}
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Entrega</th><th>Cooperado</th><th>Produto</th><th class="num">Qtd.</th><th class="num so-largo">Valor</th><th>Situação</th></tr></thead>
+    <tbody>
+      {% for f in fornecimentos %}
+      <tr>
+        <td><a href="{% url 'fornecimento_detalhe' f.pk %}">{{ f.data_entrega|date:"d/m/Y" }}</a></td>
+        <td><a href="{% url 'extrato_cooperado' f.cooperado.pk %}">{{ f.cooperado }}</a></td>
+        <td><a href="{% url 'fornecimento_detalhe' f.pk %}"><strong>{{ f.produto }}</strong></a> <span class="discreto">{{ f.programa }}</span></td>
+        <td class="num">{{ f.quantidade|qtd }} {{ f.produto.unidade }}</td>
+        <td class="num so-largo">{{ f.valor_bruto|reais }}</td>
+        <td>{% include 'fornecimentos/_status.html' with s=f.status texto=f.get_status_display %}
+          {% if f.status == 'entregue' or f.status == 'conferido' %}{% if f.n_notas %}<span class="selo selo-ativo">NF</span>{% else %}<span class="selo selo-neutro">sem NF</span>{% endif %}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card"><p class="vazio">Nenhum pedido aos cooperados com estes filtros.</p></div>
+{% endif %}
+{% endblock %}

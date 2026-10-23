@@ -88,6 +88,22 @@ class UnidadeProdutiva(models.Model):
         return sum((p.area_ha or 0 for p in self.propriedades.all()), 0)
 
 
+class GrupoCooperado(models.Model):
+    """Segmento de cooperados (ex.: orgânicos). Pode ter tabela de preços própria."""
+
+    nome = models.CharField(max_length=100, unique=True)
+    descricao = models.CharField('descrição', max_length=250, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Grupo de cooperados'
+        verbose_name_plural = 'Grupos de cooperados'
+        ordering = ['nome']
+
+    def __str__(self):
+        return self.nome
+
+
 class Cooperado(models.Model):
     ATIVO, AFASTADO, DESLIGADO = 'ativo', 'afastado', 'desligado'
     SITUACOES = [(ATIVO, 'Ativo'), (AFASTADO, 'Afastado'), (DESLIGADO, 'Desligado')]
@@ -103,6 +119,8 @@ class Cooperado(models.Model):
     email = models.EmailField('e-mail', blank=True)
     endereco = models.TextField('endereço', blank=True)
     situacao = models.CharField('situação', max_length=20, choices=SITUACOES, default=ATIVO)
+    grupo = models.ForeignKey(GrupoCooperado, on_delete=models.PROTECT, related_name='cooperados', null=True,
+                              blank=True, help_text='Define a tabela de preços. Sem grupo, vale a tabela geral.')
     admissao = models.DateField('data de admissão', null=True, blank=True)
     desligamento = models.DateField('data de desligamento', null=True, blank=True)
     observacoes = models.TextField('observações', blank=True)
@@ -133,6 +151,12 @@ class Cooperado(models.Model):
         if len(digitos) in (10, 11):
             digitos = '55' + digitos
         return digitos if len(digitos) >= 12 else ''
+
+    def unidade_principal(self):
+        """A unidade (CAF) em que contam as vendas: a que ele é titular, senão a primeira."""
+        vinculo = self.vinculos.select_related('unidade').order_by(
+            models.Case(models.When(papel='titular', then=0), default=1), 'pk').first()
+        return vinculo.unidade if vinculo else None
 
     def documentos_atuais(self):
         return self.documentos.filter(substituido_em__isnull=True)

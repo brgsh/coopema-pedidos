@@ -1,0 +1,25 @@
+{% load pedidos_extras %}<div class="linha-lista">
+  <div class="info" style="flex-basis:100%;">
+    <div class="titulo"><strong>{{ f.produto }}</strong> — {{ f.quantidade_solicitada|qtd }} {{ f.produto.unidade }}</div>
+    <div class="discreto">Entrega {{ f.data_entrega|date:"l, d/m/Y" }} · {{ f.programa }} · {{ f.preco|reais }}/{{ f.produto.unidade }} ·
+      você recebe {{ f.valor_liquido|reais }}{% if f.destino %} · entregar em {{ f.destino }}{% endif %}</div>
+    {% if f.observacoes %}<div class="discreto">{{ f.observacoes|linebreaksbr }}</div>{% endif %}
+    <div class="resposta">
+      <form method="post" action="{% url 'responder' f.pk %}">{% csrf_token %}<input type="hidden" name="acao" value="confirmar"><input type="hidden" name="voltar" value="{{ voltar }}">
+        <button type="submit" class="btn btn-success">✓ Confirmo {{ f.quantidade_solicitada|qtd }} {{ f.produto.unidade }}</button></form>
+      <details>
+        <summary>Consigo outra quantidade ou não consigo entregar</summary>
+        <form method="post" action="{% url 'responder' f.pk %}">{% csrf_token %}<input type="hidden" name="voltar" value="{{ voltar }}">
+          <div class="grade-form">
+            <div class="campo"><label for="q{{ f.pk }}">Quantidade que consigo ({{ f.produto.unidade }})</label><input id="q{{ f.pk }}" name="quantidade" inputmode="decimal"><div class="ajuda">Deixe em branco se for recusar.</div></div>
+            <div class="campo largo"><label for="j{{ f.pk }}">Motivo</label><textarea id="j{{ f.pk }}" name="justificativa" rows="2" required minlength="15" maxlength="250"></textarea></div>
+          </div>
+          <div class="botoes" style="margin:0;">
+            <button type="submit" name="acao" value="ajuste" class="btn btn-primary btn-sm">Propor esta quantidade</button>
+            <button type="submit" name="acao" value="recusar" class="btn btn-danger btn-sm">Não consigo entregar</button>
+          </div>
+        </form>
+      </details>
+    </div>
+  </div>
+</div>

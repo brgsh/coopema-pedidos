@@ -5,6 +5,32 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: pedidos aos cooperados, notas fiscais, extrato e limites PNAE/PAA
+- **Painel do cooperado** (página inicial do portal): o que responder, próximas entregas, valor a receber,
+  previsto, vendido no ano, consumo dos limites PNAE/PAA da CAF, notas a corrigir, entregas sem nota e
+  pendências do cadastro. Menu do cooperado: Início, Pedidos, Notas fiscais, Extrato, Meu cadastro.
+- **Distribuir entrega** (menu Fornecimentos): para cada data, o que os colégios pediram por produto, quanto já
+  foi pedido aos cooperados e quanto falta. Também aceita demanda avulsa (PAA, feira).
+- **Pedido ao cooperado**: ele confirma, propõe outra quantidade ou recusa, com motivo. Depois de confirmado,
+  só a equipe muda a quantidade, sempre com motivo. Quantidades separadas: solicitada, proposta, confirmada,
+  entregue (pode ser parcial) e aceita na conferência (aceitar menos que o entregue exige motivo). Cancelamento com
+  motivo. Todo passo fica no histórico do pedido e na auditoria, com quem fez e o motivo.
+- **Tabelas de preços**: preço de venda por produto e taxa administrativa (%) da COOPEMA; o cooperado recebe o
+  preço menos a taxa. Tabela geral para todos e tabela própria por **grupo de cooperados** (o produto que não estiver
+  na do grupo usa o preço da geral). O preço e a taxa ficam gravados em cada pedido: mudar a tabela não altera o
+  que já foi pedido.
+- **Notas fiscais do produtor**: o cooperado emite em outro sistema e envia o PDF, XML, foto ou link, marcando as
+  entregas que a nota cobre (por enquanto não é obrigatória). A equipe confere: aprovada, pendente de correção
+  ou rejeitada, com observação que o cooperado vê. Chave de acesso repetida é recusada.
+- **Extrato**: vendas conferidas (bruto, taxa e líquido), repasses, adiantamentos, descontos e ajustes lançados
+  pela equipe, com comprovante opcional, e o saldo a receber.
+- **Limites por CAF**: programa, exercício, modalidade (opcional), valor, dois alertas (%) e a opção de bloquear
+  ou só avisar acima do limite, com a norma aplicada. Nenhum valor vem pronto. Apuração por unidade produtiva:
+  realizado (conferido) e comprometido (pedido e ainda não conferido), sem contar duas vezes. PNAE e PAA
+  separados. PNAE e PAA já vêm cadastrados como programas.
+- Perfis: Direção consulta tudo isso sem alterar; Administrativo pede, confere e lança; só o Administrador
+  mexe em preços, grupos, programas e limites.
+
 ### Novo: Portal do Cooperado — base da Fase 1
 - **Cooperados** (menu Cooperados): nome, CPF (com conferência dos dígitos), matrícula, código no MS2, contatos,
   situação (ativo, afastado, desligado), datas de admissão e desligamento.

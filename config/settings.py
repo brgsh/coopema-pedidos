@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'simple_history',
     'pedidos',
     'cooperados',
+    'fornecimentos',
 ]
 
 MIDDLEWARE = [

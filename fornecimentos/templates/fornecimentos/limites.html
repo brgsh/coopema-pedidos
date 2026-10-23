@@ -1,0 +1,53 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Programas e limites{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Fornecimentos</h1></div>
+  <a href="{% url 'regra_nova' %}" class="btn btn-primary">+ Limite</a>
+</div>
+{% include 'fornecimentos/_abas.html' %}
+
+<div class="aviso aviso-info"><strong>Nenhum valor vem pronto.</strong>
+  Cadastre o limite por CAF de cada programa e exercício depois de conferir a norma vigente, e anote a norma em "Norma aplicada".
+  Os limites de PNAE e PAA são separados: um não consome o outro.</div>
+
+<h2 class="secao" style="margin-top:0;">Limites por CAF</h2>
+{% if regras %}
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Programa</th><th class="num">Limite</th><th class="so-largo">Alertas</th><th>Acima do limite</th><th></th></tr></thead>
+    <tbody>{% for r in regras %}
+      <tr>
+        <td><strong>{{ r }}</strong>{% if r.fundamento %}<br><span class="discreto">{{ r.fundamento|truncatechars:80 }}</span>{% endif %}</td>
+        <td class="num">{{ r.limite|reais }}</td>
+        <td class="so-largo">{{ r.alerta_1 }}% e {{ r.alerta_2 }}%</td>
+        <td>{% if r.bloquear %}<span class="selo selo-cancelado">bloqueia</span>{% else %}<span class="selo selo-neutro">só avisa</span>{% endif %}</td>
+        <td class="acoes-celula"><a href="{% url 'regra_editar' r.pk %}" class="btn btn-secondary btn-sm">Editar</a></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% else %}<div class="card"><p class="vazio">Nenhum limite cadastrado. Enquanto isso, o sistema avisa que não pôde conferir o limite.</p></div>{% endif %}
+
+<h2 class="secao">Programas</h2>
+<div class="lista" style="margin-bottom:1rem;">
+  {% for p in programas %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo">{{ p.sigla }} — {{ p.nome }} {% if not p.ativo %}<span class="selo selo-neutro">inativo</span>{% endif %}</div>
+    <div class="discreto">{% if p.tem_limite %}tem limite por CAF · {{ p.n_regras }} exercício{{ p.n_regras|pluralize }} cadastrado{{ p.n_regras|pluralize }}{% else %}sem limite{% endif %}</div>
+  </div></div>
+  {% endfor %}
+</div>
+<form method="post" action="{% url 'programa_novo' %}" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=programa_form.sigla %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=programa_form.nome %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=programa_form.tem_limite %}
+  </div>
+  <input type="hidden" name="ativo" value="on">
+  <button type="submit" class="btn btn-secondary">+ Cadastrar programa</button>
+</form>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Notas fiscais{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Fornecimentos</h1></div></div>
+{% include 'fornecimentos/_abas.html' %}
+
+<form method="get" class="filtros">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    {% for valor, rotulo in status %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+    <option value="todas" {% if situacao == 'todas' %}selected{% endif %}>Todas</option>
+  </select>
+</form>
+
+<div class="lista">
+  {% for n in notas %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'nota_detalhe' n.pk %}">{{ n }}</a> — {{ n.cooperado }}
+        <span class="selo {% if n.status == 'aprovada' %}selo-ativo{% elif n.status == 'enviada' %}selo-neutro{% elif n.status == 'corrigir' %}selo-atencao{% else %}selo-cancelado{% endif %}">{{ n.get_status_display|lower }}</span></div>
+      <div class="discreto">Emitida em {{ n.emissao|date:"d/m/Y" }} · {{ n.valor|reais }} · {{ n.n_fornecimentos }} entrega{{ n.n_fornecimentos|pluralize }} · enviada em {{ n.enviada_em|date:"d/m/Y" }}</div>
+    </div>
+    <div class="botoes"><a href="{% url 'nota_detalhe' n.pk %}" class="btn btn-secondary btn-sm">{% if n.status == 'enviada' and 'fornecimentos.editar' in permissoes %}Conferir{% else %}Ver{% endif %}</a></div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhuma nota nesta situação.</p></div>
+  {% endfor %}
+</div>
+
+<h2 class="secao">Entregas ainda sem nota</h2>
+<p class="discreto" style="margin:-.25rem 0 .75rem;">Por enquanto a nota não é obrigatória; esta lista é só para acompanhar.</p>
+{% if sem_nota %}
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Cooperado</th><th>Entrega</th><th>Produto</th><th class="num">Valor</th></tr></thead>
+    <tbody>{% for f in sem_nota %}
+      <tr><td>{{ f.cooperado }}</td><td>{{ f.data_entrega|date:"d/m/Y" }}</td><td><a href="{% url 'fornecimento_detalhe' f.pk %}">{{ f.produto }}</a></td><td class="num">{{ f.valor_bruto|reais }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% else %}<div class="card"><p class="vazio">Todas as entregas têm nota.</p></div>{% endif %}
+{% endblock %}

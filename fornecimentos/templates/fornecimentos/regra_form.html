@@ -1,0 +1,23 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{% if regra %}{{ regra }}{% else %}Novo limite{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'limites' %}">← Programas e limites</a>
+  <h1>{% if regra %}Limite {{ regra }}{% else %}Novo limite por CAF{% endif %}</h1></div></div>
+<form method="post" class="card" style="max-width:760px;">
+  {% csrf_token %}
+  {% for erro in form.non_field_errors %}<div class="msg msg-error">{{ erro }}</div>{% endfor %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.programa %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.exercicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.modalidade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.limite %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.alerta_1 %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.alerta_2 %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.bloquear largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.fundamento largo=True %}
+  </div>
+  <p class="discreto" style="margin-bottom:.75rem;">Mudanças ficam na auditoria (quem, quando, valor antigo e novo).</p>
+  <div class="acoes"><a href="{% url 'limites' %}" class="btn btn-secondary">Voltar</a><button type="submit" class="btn btn-primary">Salvar</button></div>
+</form>
+{% endblock %}

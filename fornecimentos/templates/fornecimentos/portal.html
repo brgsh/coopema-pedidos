@@ -1,0 +1,69 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Início{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <h1>Olá, {{ cooperado.nome.split.0 }}!</h1>
+    <p>{% if aguardando %}A COOPEMA está esperando a sua resposta em {{ aguardando|length }} pedido{{ aguardando|length|pluralize }}.{% else %}Nenhum pedido esperando resposta.{% endif %}</p>
+  </div>
+</div>
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor" style="color:var(--verde);">{{ resumo.a_receber|reais }}</div><div class="rotulo-ind">a receber</div></div>
+  <div class="indicador"><div class="valor">{{ resumo.previsto|reais }}</div><div class="rotulo-ind">previsto (confirmado, ainda não conferido)</div></div>
+  <div class="indicador"><div class="valor">{{ vendido_ano|reais }}</div><div class="rotulo-ind">vendido em {{ ano }}</div></div>
+  <div class="indicador"><div class="valor">{{ proximas|length }}</div><div class="rotulo-ind">entregas confirmadas pela frente</div></div>
+</div>
+
+{% if notas_corrigir or sem_nota or pendencias %}
+<div class="aviso aviso-atencao">
+  <strong>Falta resolver</strong>
+  {% for n in notas_corrigir %}{{ n }}: corrigir — {{ n.parecer }}. {% endfor %}
+  {% if sem_nota %}<a href="{% url 'minhas_notas' %}">{{ sem_nota }} entrega{{ sem_nota|pluralize }} sem nota fiscal</a>. {% endif %}
+  {% for p in pendencias %}{{ p|capfirst }}{% if not forloop.last %} · {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+{% if aguardando %}
+<h2 class="secao" style="margin-top:0;">Pedidos para você responder</h2>
+<div class="lista">{% for f in aguardando %}{% include 'fornecimentos/_responder.html' with voltar='portal' %}{% endfor %}</div>
+{% endif %}
+
+{% if em_ajuste %}
+<h2 class="secao">Aguardando a COOPEMA</h2>
+<div class="lista">{% for f in em_ajuste %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo">{{ f.produto }} — você propôs {{ f.quantidade_proposta|qtd }} de {{ f.quantidade_solicitada|qtd }} {{ f.produto.unidade }}</div>
+    <div class="discreto">Entrega {{ f.data_entrega|date:"d/m/Y" }}</div></div></div>
+{% endfor %}</div>
+{% endif %}
+
+<h2 class="secao">Próximas entregas</h2>
+{% if proximas %}
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Entrega</th><th>Produto</th><th class="num">Quantidade</th><th class="num so-largo">Você recebe</th></tr></thead>
+    <tbody>{% for f in proximas %}
+      <tr><td>{{ f.data_entrega|date:"D d/m" }}</td><td><strong>{{ f.produto }}</strong>{% if f.destino %}<br><span class="discreto">{{ f.destino }}</span>{% endif %}</td>
+        <td class="num">{{ f.quantidade|qtd }} {{ f.produto.unidade }}</td><td class="num so-largo">{{ f.valor_liquido|reais }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% else %}<div class="card"><p class="vazio">Nenhuma entrega confirmada pela frente.</p></div>{% endif %}
+
+{% if cotas %}
+<h2 class="secao">Seus limites em {{ ano }}</h2>
+<div class="card">{% for a in cotas %}{% include 'fornecimentos/_medidor.html' %}{% endfor %}
+  <p class="discreto" style="font-size:13px;">Verde escuro: já vendido. Verde claro: pedido e ainda não conferido.</p>
+</div>
+{% endif %}
+
+<div class="botoes" style="margin-top:1.5rem;">
+  <a href="{% url 'meus_fornecimentos' %}" class="btn btn-secondary">Todos os pedidos</a>
+  <a href="{% url 'minhas_notas' %}" class="btn btn-secondary">Enviar nota fiscal</a>
+  <a href="{% url 'meu_extrato' %}" class="btn btn-secondary">Extrato</a>
+  <a href="{% url 'meu_cadastro' %}" class="btn btn-secondary">Meu cadastro</a>
+</div>
+{% endblock %}

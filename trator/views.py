@@ -24,8 +24,9 @@ from pedidos.views import _arquivo
 
 from . import servicos
 from .forms import (AgendarForm, ConferirForm, ConfiguracaoForm, EquipamentoForm, EtapaForm, ManutencaoForm,
-                    PerguntaForm, SolicitarForm, TipoServicoForm)
-from .models import Configuracao, Equipamento, OrdemServico, PerguntaChecklist, Registro, Servico, TipoServico
+                    PerguntaForm, SolicitarForm, TipoServicoForm, VistoriaForm)
+from .models import (Configuracao, Equipamento, OrdemServico, PerguntaChecklist, Registro, Servico, TipoServico,
+                     Vistoria)
 
 AREA = {'area': 'trator'}
 # Ação do formulário da tela do serviço → permissão exigida.
@@ -77,6 +78,7 @@ def agenda(request):
         'a_conferir': base.filter(status__in=Servico.A_CONFERIR).order_by('executado_em'),
         'a_pagar': base.filter(cobranca=Servico.A_PARTE).order_by('conferido_em'),
         'parados': [e for e in equipamentos if e.manutencao_aberta()],
+        'vistorias': servicos.vistorias_do_dia(),
         'revisao': [e for e in equipamentos if e.revisao_vencida()],
     })
 
@@ -179,6 +181,58 @@ def _ordens(servico):
     return servico.ordens.prefetch_related('registros').order_by('dia')
 
 
+def _estado_vistorias():
+    hoje = timezone.localdate()
+    return {'data': hoje.isoformat(),
+            'estados': {str(v['equipamento'].pk): v['estado'] for v in servicos.vistorias_do_dia(hoje)}}
+
+
+@requer('trator.operar')
+def vistoria(request):
+    """Vistoria da manhã no celular: um bloco por equipamento ativo. Funciona sem internet (trator/vistoria.js)."""
+    blocos = []
+    for item in servicos.vistorias_do_dia():
+        equipamento = item['equipamento']
+        item['form'] = VistoriaForm(equipamento=equipamento, perguntas=PerguntaChecklist.da_vistoria(equipamento),
+                                    auto_id=f'e{equipamento.pk}_%s')
+        blocos.append(item)
+    blocos.sort(key=lambda b: (b['equipamento'].tipo != Equipamento.TRATOR, b['equipamento'].nome))
+    return render(request, 'trator/vistoria.html', {
+        **AREA, 'aba': 'vistoria', 'blocos': blocos, 'estado': _estado_vistorias(),
+    })
+
+
+@requer('trator.operar')
+@require_POST
+def vistoria_enviar(request, equipamento_id):
+    """Recebe uma vistoria da fila do celular (JSON). Mesma chave não duplica."""
+    equipamento = get_object_or_404(Equipamento, pk=equipamento_id)
+    chave = request.POST.get('chave', '')[:40]
+    try:
+        form = VistoriaForm(request.POST, request.FILES, equipamento=equipamento,
+                            perguntas=PerguntaChecklist.da_vistoria(equipamento))
+        if Vistoria.objects.filter(chave=chave).exists():
+            return JsonResponse({'ok': True, 'mensagens': ['Já tinha sido recebida.'], 'avisos': []})
+        d = _validar(form)
+        feita, avisos = servicos.registrar_vistoria(
+            equipamento, request.user, chave=chave, capturado_em=parse_datetime(request.POST.get('capturado_em', '')),
+            horimetro=d.get('horimetro'), latitude=d['latitude'], longitude=d['longitude'], precisao=d['precisao'],
+            foto=d['foto'], foto_horimetro=d.get('foto_horimetro'), respostas=form.respostas(),
+            observacoes=d['observacoes'])
+    except ValidationError as erro:
+        return JsonResponse({'ok': False, 'erros': erro.messages}, status=400)
+    return JsonResponse({'ok': True, 'mensagens': [f'Vistoria do {equipamento} recebida.'], 'avisos': avisos})
+
+
+@requer('trator.ver')
+def vistoria_foto(request, vistoria_id, qual):
+    feita = get_object_or_404(Vistoria, pk=vistoria_id)
+    if qual not in ('equipamento', 'horimetro'):
+        raise Http404
+    return _arquivo(feita.foto if qual == 'equipamento' else feita.foto_horimetro,
+                    f'vistoria_{feita.equipamento.pk}_{feita.data:%Y%m%d}_{qual}')
+
+
 def _pode_registrar(user, servico):
     return pode(user, 'trator.operar') and (pode(user, 'trator.gerir') or servico.operador_id == user.pk)
 
@@ -211,6 +265,9 @@ def executar(request, servico_id):
         'horimetro_inicio': str(inicio.horimetro) if inicio else None,
         # Quantos registros o servidor já tem: o celular compara com o que registrou sem internet.
         'n': Registro.objects.filter(ordem__servico=servico).count(),
+        # Vistoria da manhã dos equipamentos do serviço (o celular soma as que fez sem internet).
+        'equipamentos': [{'id': str(e.pk), 'nome': e.nome} for e in (servico.trator, servico.implemento) if e],
+        'vistorias': _estado_vistorias(),
     }
     formularios = [(etapa, nome, EtapaForm(etapa=etapa, perguntas=PerguntaChecklist.para(etapa, servico.tipo),
                                            auto_id=f'{etapa}_%s', initial={'continua': 'nao'}))
@@ -320,7 +377,7 @@ def checklist(request, pergunta_id=None):
         _erros(request, form)
     return render(request, 'trator/checklist.html', {
         **AREA, 'aba': 'checklist', 'form': form, 'pergunta': pergunta,
-        'perguntas': PerguntaChecklist.objects.prefetch_related('servicos'),
+        'perguntas': PerguntaChecklist.objects.prefetch_related('servicos', 'equipamentos'),
     })
 
 
@@ -402,6 +459,7 @@ def equipamento_detalhe(request, equipamento_id):
         **AREA, 'aba': 'equipamentos', 'equipamento': equipamento, 'form': form, 'ano': ano,
         'custos': servicos.custos(equipamento, ano) if trator else None,
         'manutencoes': equipamento.manutencoes.select_related('registrado_por')[:100],
+        'vistorias': equipamento.vistorias.select_related('usuario')[:30],
         'ultimos': usos.select_related('cooperado', 'tipo').exclude(status__in=(Servico.CANCELADO, Servico.RECUSADO))
                        .order_by('-data_agendada')[:30],
     })

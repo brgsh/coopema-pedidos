@@ -1,4 +1,4 @@
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from tempfile import TemporaryDirectory
 
@@ -15,7 +15,8 @@ from fornecimentos.models import Lancamento
 from pedidos.models import MembroEquipe
 
 from . import servicos
-from .models import Configuracao, Equipamento, Manutencao, OrdemServico, PerguntaChecklist, Registro, Servico, TipoServico
+from .models import (Configuracao, Equipamento, Manutencao, OrdemServico, PerguntaChecklist, Registro, Servico,
+                     TipoServico, Vistoria)
 
 D = Decimal
 
@@ -66,9 +67,27 @@ class Base(TestCase):
                          operador=self.operador)
         return s
 
-    def etapa(self, servico, horimetro, usuario=None, **extra):
-        """Registra a próxima etapa da OS em aberto, com fotos e GPS."""
+    def vistoriar(self, equipamento, dia=None, usuario=None, **extra):
+        """Vistoria da manhã aprovada (com o horímetro atual, se for trator)."""
+        capturado = extra.pop('capturado_em', None)
+        if dia is not None and capturado is None:
+            capturado = timezone.make_aware(datetime.combine(dia, time(7, 0)))
+        dados = {'latitude': D('-29.800000'), 'longitude': D('-50.900000'), 'foto': foto('equipamento.jpg'),
+                 'capturado_em': capturado}
+        if equipamento.tipo == Equipamento.TRATOR:
+            dados.update(horimetro=equipamento.horimetro, foto_horimetro=foto('horimetro.jpg'))
+        dados.update(extra)
+        return servicos.registrar_vistoria(equipamento, usuario or self.operador, **dados)
+
+    def etapa(self, servico, horimetro, usuario=None, vistoriar=True, **extra):
+        """Registra a próxima etapa da OS em aberto, com fotos e GPS (faz a vistoria do dia se faltar)."""
         ordem = servicos.ordem_atual(servico)
+        if vistoriar:
+            dia = timezone.localtime(extra['capturado_em']).date() if extra.get('capturado_em') else self.hoje
+            for equipamento in filter(None, (servico.trator, servico.implemento)):
+                equipamento.refresh_from_db()
+                if not Vistoria.do_dia(equipamento, dia) and not equipamento.parado_em(dia):
+                    self.vistoriar(equipamento, dia)
         dados = {'horimetro': D(horimetro), 'latitude': D('-29.880000'), 'longitude': D('-50.990000'),
                  'precisao': 8, 'foto_trator': foto(), 'foto_horimetro': foto('horimetro.jpg'), **extra}
         registro, avisos = servicos.registrar_etapa(ordem, usuario or self.operador, **dados)
@@ -253,6 +272,11 @@ class TelasTests(Base):
         self.assertEqual(tela.context['estado']['proxima'], 'saida')
 
         enviar = reverse('executar_enviar', args=[s.pk])
+        sem_vistoria = self.client.post(enviar, {'etapa': 'saida', 'dia': '1', 'horimetro': '1200,0', 'chave': 'z0',
+                                                 'foto_trator': foto(), 'latitude': '-29.88', 'longitude': '-50.99'})
+        self.assertIn('vistoria da manhã do Massey', sem_vistoria.json()['erros'][0])
+        self.vistoriar(self.trator)
+        self.vistoriar(self.grade)
         gps = {'latitude': '-29.88', 'longitude': '-50.99', 'precisao': '10'}
         sem_gps = self.client.post(enviar, {'etapa': 'saida', 'dia': '1', 'horimetro': '1200,0', 'foto_trator': foto(),
                                             'chave': 'a0'})
@@ -542,3 +566,116 @@ class HorarioTests(Base):
         self.etapa(s, '1200.5', latitude=D('-29.880000'), longitude=D('-50.990000'))
         self.sitio.refresh_from_db()
         self.assertEqual((self.sitio.latitude, self.sitio.longitude), (D('-29.880000'), D('-50.990000')))
+
+
+class VistoriaTests(Base):
+    def test_sem_vistoria_nao_sai_nem_comeca(self):
+        s = self.agendado()
+        ontem = self.hoje - timedelta(days=1)
+        as_ = lambda h: timezone.make_aware(datetime.combine(ontem, time(h, 0)))
+        with self.assertRaisesMessage(ValidationError, 'vistoria da manhã do Massey'):
+            self.etapa(s, '1200', vistoriar=False, capturado_em=as_(8))
+        self.vistoriar(self.trator, ontem)
+        with self.assertRaisesMessage(ValidationError, 'vistoria da manhã do Grade'):
+            self.etapa(s, '1200', vistoriar=False, capturado_em=as_(8))
+        self.vistoriar(self.grade, ontem)
+        self.etapa(s, '1200', vistoriar=False, capturado_em=as_(8))     # saída
+        self.etapa(s, '1200.5', vistoriar=False, capturado_em=as_(9))   # início no mesmo dia: a vistoria já vale
+        self.etapa(s, '1203', vistoriar=False, capturado_em=as_(17), continua=True)
+        # Hoje (o trator dormiu lá): sem deslocamento, mas a vistoria da manhã é de novo.
+        self.assertEqual(servicos.ordem_atual(s).proxima_etapa(), Registro.INICIO, 'sem checklist de deslocamento')
+        with self.assertRaisesMessage(ValidationError, 'vistoria da manhã'):
+            self.etapa(s, '1203', vistoriar=False)
+        self.vistoriar(self.trator)
+        self.vistoriar(self.grade)
+        self.etapa(s, '1203', vistoriar=False)
+
+    def test_reprovacao_deixa_parado_ate_liberar(self):
+        pneu = PerguntaChecklist.objects.create(texto='Pneus em ordem?', na_vistoria=True, na_saida=False,
+                                                no_inicio=False, esperada='sim', bloqueia=True,
+                                                tipo_equipamento='trator')
+        vistoria, avisos = self.vistoriar(self.trator, respostas={str(pneu.pk): 'nao'}, observacoes='Furado')
+        self.assertTrue(vistoria.reprovada)
+        self.assertIn('REPROVADO', avisos[0])
+        self.assertIn('Pneus em ordem?', vistoria.manutencao.descricao)
+        self.assertTrue(self.trator.parado_em(self.hoje))
+        s = self.pedir()
+        with self.assertRaisesMessage(ValidationError, 'em manutenção'):
+            servicos.agendar(s, self.admin, data=self.hoje, hora=time(8, 0), trator=self.trator)
+        with self.assertRaisesMessage(ValidationError, 'está parado'):
+            self.vistoriar(self.trator, respostas={str(pneu.pk): 'sim'})
+
+        # A equipe conserta e libera; o operador refaz a vistoria e ela passa a valer.
+        vistoria.manutencao.fim = self.hoje - timedelta(days=1)
+        vistoria.manutencao.save()
+        nova, _ = self.vistoriar(self.trator, respostas={str(pneu.pk): 'sim'})
+        self.assertFalse(nova.reprovada)
+        self.assertEqual(Vistoria.do_dia(self.trator, self.hoje), nova)
+
+    def test_perguntas_por_equipamento(self):
+        geral = PerguntaChecklist.objects.create(texto='Limpo?', na_vistoria=True)
+        so_trator = PerguntaChecklist.objects.create(texto='Óleo do motor?', na_vistoria=True, tipo_equipamento='trator')
+        so_grade = PerguntaChecklist.objects.create(texto='Discos inteiros?', na_vistoria=True)
+        so_grade.equipamentos.add(self.grade)
+        PerguntaChecklist.objects.create(texto='Só no serviço', na_vistoria=False)
+        self.assertEqual(set(PerguntaChecklist.da_vistoria(self.trator)), {geral, so_trator})
+        self.assertEqual(set(PerguntaChecklist.da_vistoria(self.grade)), {geral, so_grade})
+        with self.assertRaisesMessage(ValidationError, 'Responda o checklist'):
+            self.vistoriar(self.grade, respostas={str(geral.pk): 'sim'})
+
+    def test_trator_exige_horimetro_e_foto_implemento_nao(self):
+        with self.assertRaisesMessage(ValidationError, 'horímetro'):
+            self.vistoriar(self.trator, foto_horimetro=None)
+        vistoria, _ = self.vistoriar(self.grade)
+        self.assertIsNone(vistoria.horimetro)
+        with self.assertRaisesMessage(ValidationError, 'GPS'):
+            self.vistoriar(self.trator, latitude=None)
+
+    def test_uma_por_dia_e_horimetro_atualiza(self):
+        primeira, _ = self.vistoriar(self.trator, horimetro=D('1210'))
+        self.trator.refresh_from_db()
+        self.assertEqual(self.trator.horimetro, D('1210'))
+        segunda, avisos = self.vistoriar(self.trator)
+        self.assertEqual(segunda, primeira)
+        self.assertIn('já tinha vistoria hoje', avisos[0])
+
+    def test_telas(self):
+        PerguntaChecklist.objects.create(texto='Freio?', na_vistoria=True, esperada='sim', bloqueia=True)
+        self.client.force_login(self.operador)
+        agenda = self.client.get(reverse('trator'))
+        self.assertContains(agenda, 'Vistoria da manhã de hoje')
+        self.assertContains(agenda, 'Massey 275: falta')
+        tela = self.client.get(reverse('vistoria'))
+        self.assertContains(tela, 'Grade 14 discos')
+        self.assertContains(tela, 'vistoria.js')
+        self.assertContains(tela, 'data-bloqueia="1"')
+        self.assertEqual(tela.content.decode().count('name="horimetro"'), 1, 'só o trator tem horímetro')
+
+        url = reverse('vistoria_enviar', args=[self.trator.pk])
+        pergunta = PerguntaChecklist.objects.get()
+        dados = {'horimetro': '1200,0', 'latitude': '-29.8', 'longitude': '-50.9', 'chave': 'v1',
+                 'foto': foto(), 'foto_horimetro': foto(), f'p_{pergunta.pk}': 'nao'}
+        r = self.client.post(url, dados)
+        self.assertTrue(r.json()['ok'])
+        self.assertIn('REPROVADO', r.json()['avisos'][0])
+        self.assertTrue(self.client.post(url, {'chave': 'v1'}).json()['ok'], 'reenvio não duplica')
+        self.assertEqual(Vistoria.objects.count(), 1)
+        self.assertContains(self.client.get(reverse('trator')), 'Massey 275: parado')
+
+        self.client.force_login(self.admin)
+        pagina = self.client.get(reverse('equipamento', args=[self.trator.pk]))
+        self.assertContains(pagina, 'Vistorias da manhã')
+        self.assertContains(pagina, 'reprovado')
+        v = Vistoria.objects.get()
+        self.assertEqual(self.client.get(reverse('vistoria_foto', args=[v.pk, 'equipamento'])).status_code, 200)
+        self.client.force_login(self.ana.user)
+        self.assertEqual(self.client.get(reverse('vistoria_foto', args=[v.pk, 'equipamento'])).status_code, 403)
+
+    def test_execucao_mostra_situacao_das_vistorias(self):
+        s = self.agendado()
+        self.vistoriar(self.trator)
+        self.client.force_login(self.operador)
+        estado = self.client.get(reverse('executar', args=[s.pk])).context['estado']
+        self.assertEqual([e['nome'] for e in estado['equipamentos']], ['Massey 275', 'Grade 14 discos'])
+        self.assertEqual(estado['vistorias']['estados'][str(self.trator.pk)], 'ok')
+        self.assertEqual(estado['vistorias']['estados'][str(self.grade.pk)], 'pendente')

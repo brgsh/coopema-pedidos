@@ -115,7 +115,13 @@ combustível é custo da COOPEMA (fica registrado para o controle de custos, nã
 2. A equipe aprova e agenda: data, horário, trator, implemento e operador (avisa se ficar fora do que o produtor
    pediu). O valor por hora e a taxa daquele dia ficam
    gravados no serviço. Equipamento em manutenção não pode ser agendado; dois serviços no mesmo trator e dia geram aviso.
-3. O **operador** abre a **ordem de serviço (OS) do dia** pelo celular (botão Iniciar/Continuar na agenda) e
+3. **Vistoria da manhã** (Trator → Vistoria da manhã): todo dia, ao chegar no trator e em cada implemento, o
+   operador registra foto do equipamento, horímetro e foto dele (trator), GPS e o checklist daquele equipamento —
+   inclusive em dia sem serviço. Sem a vistoria aprovada do dia, a saída e o início dos serviços ficam
+   bloqueados. Resposta marcada "impede de continuar" **reprova** o equipamento: abre uma manutenção e ele fica
+   parado (não pode ser agendado nem usado) até a equipe liberar; depois o operador refaz a vistoria. Funciona
+   sem internet. O histórico com fotos fica na tela de cada equipamento.
+   O **operador** abre a **ordem de serviço (OS) do dia** pelo celular (botão Iniciar/Continuar na agenda) e
    registra, cada vez com foto do trator, horímetro, localização GPS e o checklist daquele momento:
    - **Saída**, antes de se deslocar (a foto do horímetro é opcional aqui);
    - **Início**, no local, antes de começar (com foto do horímetro);

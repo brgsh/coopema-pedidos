@@ -1,0 +1,42 @@
+{% extends 'pedidos/base.html' %}
+{% load static %}
+{% block title %}Vistoria da manhã{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div>
+  <a class="voltar" href="{% url 'trator' %}">← Trator</a>
+  <h1>Vistoria da manhã</h1>
+  <p>Todo dia, ao chegar no trator e em cada implemento: foto, horímetro, localização e checklist. Sem a vistoria do dia, o equipamento não sai. Funciona sem internet.</p>
+</div></div>
+
+{% for b in blocos %}
+<div class="card vistoria-equipamento" style="margin-bottom:1.25rem;">
+  <h2 style="margin-bottom:.5rem;">{{ b.equipamento }} <span class="selo selo-neutro">{{ b.equipamento.get_tipo_display|lower }}</span></h2>
+  <div class="aviso vistoria-situacao" hidden></div>
+  <form class="vistoria-form" data-equipamento="{{ b.equipamento.pk }}" data-nome="{{ b.equipamento }}"
+        data-url="{% url 'vistoria_enviar' b.equipamento.pk %}" data-horimetro="{% if b.equipamento.tipo == 'trator' %}{{ b.equipamento.horimetro }}{% endif %}" hidden novalidate>
+    <div class="aviso aviso-info gps-status" style="margin-bottom:1rem;cursor:pointer;">📍 Pegando a localização…</div>
+    {{ b.form.latitude }}{{ b.form.longitude }}{{ b.form.precisao }}
+    {% include 'trator/_foto.html' with campo=b.form.foto %}
+    {% if b.form.foto_horimetro %}{% include 'trator/_foto.html' with campo=b.form.foto_horimetro %}{% endif %}
+    {% if b.form.horimetro %}{% include 'pedidos/cadastros/_campo.html' with campo=b.form.horimetro %}{% endif %}
+    {% if b.form.perguntas %}
+    <h3 style="margin:1rem 0 .5rem;">Checklist</h3>
+    {% for pergunta, campo in b.form.checklist_itens %}
+    <div data-pergunta data-texto="{{ pergunta.texto }}" data-tipo="{{ pergunta.tipo }}" data-obrigatoria="{% if pergunta.obrigatoria %}1{% endif %}" data-esperada="{{ pergunta.esperada }}" data-bloqueia="{% if pergunta.bloqueia %}1{% endif %}">
+      {% include 'pedidos/cadastros/_campo.html' %}
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=b.form.observacoes %}
+    <button type="submit" class="btn btn-primary btn-grande">Registrar vistoria</button>
+  </form>
+</div>
+{% empty %}
+<div class="card"><p class="vazio">Nenhum equipamento ativo cadastrado.</p></div>
+{% endfor %}
+
+{{ estado|json_script:"estado-vistoria" }}
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'trator/comum.js' %}"></script><script src="{% static 'trator/vistoria.js' %}"></script>{% endblock %}

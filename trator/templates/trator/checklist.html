@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="cabecalho"><div><h1>Trator</h1>
-  <p>Perguntas que o operador responde antes de sair, ao começar e ao terminar cada dia de serviço. As respostas ficam gravadas como foram dadas, mesmo que a pergunta mude depois.</p></div></div>
+  <p>Perguntas que o operador responde na vistoria da manhã (em cada equipamento), antes de sair, ao começar e ao terminar cada dia de serviço. As respostas ficam gravadas como foram dadas, mesmo que a pergunta mude depois.</p></div></div>
 {% include 'trator/_abas.html' %}
 
 {% if perguntas %}
@@ -14,8 +14,8 @@
       <tr><td>{{ p.ordem }}</td>
         <td><strong>{{ p.texto }}</strong>{% if not p.ativa %} <span class="selo selo-cancelado">inativa</span>{% endif %}<br>
           <span class="discreto">{{ p.get_tipo_display }}{% if not p.obrigatoria %} · opcional{% endif %}{% for t in p.servicos.all %}{% if forloop.first %} · só {% endif %}{{ t }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></td>
-        <td>{% if p.na_saida %}saída {% endif %}{% if p.no_inicio %}início {% endif %}{% if p.no_fim %}fim{% endif %}</td>
-        <td class="so-largo">{% if p.esperada %}espera "{{ p.get_esperada_display|lower }}"{% if p.bloqueia %}, <strong>impede de seguir</strong>{% else %}, alerta{% endif %}{% endif %}</td>
+        <td>{% if p.na_vistoria %}vistoria{% if p.tipo_equipamento %} ({{ p.get_tipo_equipamento_display|lower }}){% endif %}{% for e in p.equipamentos.all %}{% if forloop.first %}: {% endif %}{{ e }}{% if not forloop.last %}, {% endif %}{% endfor %} {% endif %}{% if p.na_saida %}saída {% endif %}{% if p.no_inicio %}início {% endif %}{% if p.no_fim %}fim{% endif %}</td>
+        <td class="so-largo">{% if p.esperada %}espera "{{ p.get_esperada_display|lower }}"{% if p.bloqueia %}, <strong>impede de seguir / reprova</strong>{% else %}, alerta{% endif %}{% endif %}</td>
         <td class="acoes-celula"><a href="{% url 'trator_pergunta' p.pk %}" class="btn btn-secondary btn-sm">Editar</a></td></tr>
     {% endfor %}</tbody>
   </table>
@@ -30,6 +30,8 @@
     {% include 'pedidos/cadastros/_campo.html' with campo=form.texto largo=True %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.tipo %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.ordem %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.na_vistoria %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.tipo_equipamento %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.na_saida %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.no_inicio %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.no_fim %}
@@ -38,6 +40,7 @@
     {% include 'pedidos/cadastros/_campo.html' with campo=form.bloqueia %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.ativa %}
   </div>
+  {% include 'pedidos/cadastros/_campo.html' with campo=form.equipamentos %}
   {% include 'pedidos/cadastros/_campo.html' with campo=form.servicos %}
   <p class="discreto" style="margin-bottom:.75rem;">Para tirar uma pergunta de uso, desmarque "ativa" (as respostas antigas continuam guardadas).</p>
   <div class="botoes"><button type="submit" class="btn btn-primary">Salvar</button>{% if pergunta %}<a href="{% url 'trator_checklist' %}" class="btn btn-secondary">Cancelar</a>{% endif %}</div>

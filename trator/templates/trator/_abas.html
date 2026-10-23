@@ -1,5 +1,6 @@
 <nav class="abas" aria-label="Trator">
   <a href="{% url 'trator' %}" {% if aba == 'agenda' %}class="ativo" aria-current="page"{% endif %}>Agenda</a>
+  {% if 'trator.operar' in permissoes %}<a href="{% url 'vistoria' %}" {% if aba == 'vistoria' %}class="ativo" aria-current="page"{% endif %}>Vistoria da manhã</a>{% endif %}
   <a href="{% url 'servicos_trator' %}" {% if aba == 'servicos' %}class="ativo" aria-current="page"{% endif %}>Todos os serviços</a>
   {% if 'trator.gerir' in permissoes %}<a href="{% url 'trator_checklist' %}" {% if aba == 'checklist' %}class="ativo" aria-current="page"{% endif %}>Checklist</a>{% endif %}
   <a href="{% url 'equipamentos' %}" {% if aba == 'equipamentos' %}class="ativo" aria-current="page"{% endif %}>Equipamentos e custos</a>

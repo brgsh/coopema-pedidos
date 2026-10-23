@@ -5,6 +5,18 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: vistoria da manhã do trator e dos implementos
+- Todo dia, ao chegar no trator e em cada implemento (mesmo sem serviço), o operador faz a vistoria: foto do
+  equipamento, horímetro e foto do horímetro (trator), GPS e checklist. Uma por equipamento por dia.
+- Perguntas do checklist por equipamento: novo momento "vistoria da manhã", para todos, só tratores, só
+  implementos ou equipamentos escolhidos.
+- Sem vistoria aprovada no dia, a saída e o início dos serviços ficam bloqueados (também sem internet). Serviço
+  que continua no dia seguinte com o trator na propriedade não tem checklist de deslocamento, só o de início —
+  mas a vistoria da manhã é feita de novo.
+- Resposta que "impede de continuar" reprova o equipamento: abre manutenção e ele fica parado até a equipe
+  liberar; liberado, o operador refaz a vistoria.
+- Agenda mostra a situação das vistorias do dia; a tela do equipamento mostra o histórico com fotos e respostas.
+
 ### Novo: data e horário nos pedidos do trator
 - O produtor escolhe a **data desejada** e o **horário de início** (de 30 em 30 minutos, das 08h às 19h, sem
   atendimento das 12h às 14h) e, se tiver folga, até quando pode ser. Pode pedir com antecedência para qualquer

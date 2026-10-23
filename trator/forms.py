@@ -82,10 +82,31 @@ class AgendarForm(forms.Form):
                                                  == OPERADOR else ''))
 
 
+def _adicionar_checklist(form, perguntas):
+    """Uma pergunta do checklist vira o campo p_<id> do formulário."""
+    for p in perguntas:
+        if p.tipo == PerguntaChecklist.SIM_NAO:
+            campo = forms.ChoiceField(widget=forms.RadioSelect, choices=[('sim', 'Sim'), ('nao', 'Não')])
+        elif p.tipo == PerguntaChecklist.NUMERO:
+            campo = forms.CharField(max_length=20, widget=forms.TextInput(attrs={'inputmode': 'decimal'}))
+        else:
+            campo = forms.CharField(max_length=250)
+        campo.label, campo.required = p.texto, p.obrigatoria
+        form.fields[f'p_{p.pk}'] = campo
+
+
+class _Checklist:
+    def checklist_itens(self):
+        return [(p, self[f'p_{p.pk}']) for p in self.perguntas]
+
+    def respostas(self):
+        return {str(p.pk): self.cleaned_data.get(f'p_{p.pk}') or '' for p in self.perguntas}
+
+
 FOTO = forms.ClearableFileInput(attrs={'accept': 'image/*', 'capture': 'environment', 'data-foto': '1'})
 
 
-class EtapaForm(forms.Form):
+class EtapaForm(_Checklist, forms.Form):
     """Registro de uma etapa da OS. As perguntas do checklist entram como campos p_<id>."""
 
     horimetro = _decimal('Horímetro')
@@ -117,38 +138,51 @@ class EtapaForm(forms.Form):
         if etapa != Registro.FIM:
             for campo in ('combustivel_litros', 'combustivel_valor', 'area_atendida', 'continua'):
                 del self.fields[campo]
-        for p in self.perguntas:
-            nome = f'p_{p.pk}'
-            if p.tipo == PerguntaChecklist.SIM_NAO:
-                campo = forms.ChoiceField(widget=forms.RadioSelect, choices=[('sim', 'Sim'), ('nao', 'Não')])
-            elif p.tipo == PerguntaChecklist.NUMERO:
-                campo = forms.CharField(max_length=20, widget=forms.TextInput(attrs={'inputmode': 'decimal'}))
-            else:
-                campo = forms.CharField(max_length=250)
-            campo.label, campo.required = p.texto, p.obrigatoria
-            self.fields[nome] = campo
+        _adicionar_checklist(self, self.perguntas)
 
     def campos_checklist(self):
         return [self[f'p_{p.pk}'] for p in self.perguntas]
 
-    def checklist_itens(self):
-        return [(p, self[f'p_{p.pk}']) for p in self.perguntas]
 
-    def respostas(self):
-        return {str(p.pk): self.cleaned_data.get(f'p_{p.pk}') or '' for p in self.perguntas}
+
+class VistoriaForm(_Checklist, forms.Form):
+    """Vistoria da manhã de um equipamento. Horímetro e foto dele só para trator."""
+
+    foto = forms.FileField(label='Foto do equipamento', validators=[validar_foto], widget=FOTO)
+    foto_horimetro = forms.FileField(label='Foto do horímetro', validators=[validar_foto], widget=FOTO)
+    horimetro = _decimal('Horímetro')
+    latitude = forms.DecimalField(max_digits=9, decimal_places=6, min_value=-90, max_value=90,
+                                  widget=forms.HiddenInput, error_messages={
+                                      'required': 'Sem a localização do GPS. Ative a localização e tente de novo.'})
+    longitude = forms.DecimalField(max_digits=9, decimal_places=6, min_value=-180, max_value=180,
+                                   widget=forms.HiddenInput)
+    precisao = forms.IntegerField(required=False, min_value=0, widget=forms.HiddenInput)
+    observacoes = forms.CharField(label='Observações', required=False, max_length=2000,
+                                  widget=forms.Textarea(attrs={'rows': 2}))
+
+    def __init__(self, *args, equipamento, perguntas, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.equipamento, self.perguntas = equipamento, list(perguntas)
+        self.fields['foto'].label = f'Foto do {equipamento}'
+        if equipamento.tipo != Equipamento.TRATOR:
+            del self.fields['foto_horimetro'], self.fields['horimetro']
+        _adicionar_checklist(self, self.perguntas)
 
 
 class PerguntaForm(forms.ModelForm):
     class Meta:
         model = PerguntaChecklist
-        fields = ['texto', 'tipo', 'na_saida', 'no_inicio', 'no_fim', 'obrigatoria', 'esperada', 'bloqueia',
-                  'servicos', 'ordem', 'ativa']
-        widgets = {'servicos': forms.CheckboxSelectMultiple}
+        fields = ['texto', 'tipo', 'na_vistoria', 'na_saida', 'no_inicio', 'no_fim', 'obrigatoria', 'esperada',
+                  'bloqueia', 'tipo_equipamento', 'equipamentos', 'servicos', 'ordem', 'ativa']
+        widgets = {'servicos': forms.CheckboxSelectMultiple, 'equipamentos': forms.CheckboxSelectMultiple}
+        help_texts = {'bloqueia': 'No serviço, não deixa o operador seguir. Na vistoria da manhã, reprova o '
+                                  'equipamento: ele fica parado até a COOPEMA liberar.'}
 
     def clean(self):
         dados = super().clean()
-        if not (dados.get('na_saida') or dados.get('no_inicio') or dados.get('no_fim')):
-            raise forms.ValidationError('Marque pelo menos um momento (antes de sair, ao começar ou ao terminar).')
+        if not any(dados.get(c) for c in ('na_vistoria', 'na_saida', 'no_inicio', 'no_fim')):
+            raise forms.ValidationError('Marque pelo menos um momento (vistoria da manhã, antes de sair, ao começar '
+                                        'ou ao terminar).')
         if dados.get('bloqueia') and not dados.get('esperada'):
             self.add_error('esperada', 'Para impedir de continuar, diga qual é a resposta esperada.')
         if dados.get('esperada') and dados.get('tipo') != PerguntaChecklist.SIM_NAO:

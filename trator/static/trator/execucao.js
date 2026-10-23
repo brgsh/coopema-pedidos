@@ -2,194 +2,88 @@
  * Tela de execução do trator (operador, no celular), feita para funcionar sem internet.
  *
  * - Cada foto é reduzida e guardada no celular assim que é tirada; os campos digitados também. Se o iPhone
- *   recarregar a página ao abrir a câmera, nada se perde.
+ *   recarregar a página ao abrir a câmera, nada se perde (comum.js).
  * - "Registrar" guarda o registro na fila (pedidos/fila.js) e avança para a próxima etapa na hora, com ou sem
  *   internet. A fila envia sozinha quando houver sinal; o servidor confere tudo de novo.
  * - O andamento local (dia, etapa, horímetros) fica guardado; se a tela vier do cache sem internet, ele vale.
+ * - Saída e início só aparecem depois da vistoria da manhã do trator e do implemento (vistoria.js).
  */
 (function () {
   'use strict';
-  var F = window.CoopemaFila;
+  var F = window.CoopemaFila, C = window.TratorComum;
   var servidor = JSON.parse(document.getElementById('estado-execucao').textContent);
   var chaveProgresso = 'progresso:' + servidor.servico;
   var NOMES = {saida: 'Saída', inicio: 'Início no local', fim: 'Fim do dia'};
   var estado, formAtual;
 
-  function numero(texto) {
-    var n = parseFloat(String(texto || '').replace(/\s/g, '').replace(',', '.'));
-    return isNaN(n) ? null : n;
-  }
-
   function prefixo() { return 'r:' + servidor.servico + ':' + estado.dia + ':' + estado.proxima + ':'; }
 
-  function novaChave() {
-    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
-  }
+  // ─── Vistoria da manhã ─────────────────────────────────────────────────────
 
-  // ─── Fotos ─────────────────────────────────────────────────────────────────
-
-  function reduzir(arquivo) {
-    if (!window.createImageBitmap || arquivo.size < 500 * 1024) return Promise.resolve(arquivo);
-    return createImageBitmap(arquivo).then(function (img) {
-      var escala = Math.min(1, 1600 / Math.max(img.width, img.height));
-      var canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * escala);
-      canvas.height = Math.round(img.height * escala);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      return new Promise(function (ok) { canvas.toBlob(ok, 'image/jpeg', 0.82); });
-    }).then(function (blob) { return blob && blob.size ? blob : arquivo; }, function () { return arquivo; });
-  }
-
-  function mostrarFoto(campo, blob) {
-    var img = campo.querySelector('.foto-previa');
-    if (img.src) URL.revokeObjectURL(img.src);
-    img.src = URL.createObjectURL(blob);
-    img.hidden = false;
-    campo.querySelector('.foto-texto').textContent = 'Foto guardada ✓ (toque para trocar)';
-  }
-
-  function prepararFotos(form) {
-    form.querySelectorAll('.foto-campo').forEach(function (campo) {
-      var input = campo.querySelector('input[type=file]');
-      input.onchange = function () {
-        var arquivo = input.files && input.files[0];
-        if (!arquivo) return;
-        campo.querySelector('.foto-texto').textContent = 'Guardando a foto…';
-        reduzir(arquivo).then(function (blob) {
-          return F.rascunho.gravar(prefixo() + campo.dataset.nome, {blob: blob, arquivo: 'foto.jpg'})
-            .then(function () { mostrarFoto(campo, blob); });
-        }).catch(function () {
-          campo.querySelector('.foto-texto').textContent = 'Não foi possível guardar a foto. Tente de novo.';
-        });
-        input.value = '';
-      };
+  // Promessa de [{nome, estado}] dos equipamentos do serviço sem vistoria aprovada hoje (vazia = pode seguir).
+  function vistoriasFaltando() {
+    var dia = C.hoje();
+    var doServidor = servidor.vistorias.data === dia ? servidor.vistorias.estados : {};
+    return C.vistoriasLocais(dia).then(function (locais) {
+      return servidor.equipamentos.map(function (e) {
+        return {nome: e.nome, estado: locais[e.id] || doServidor[e.id] || 'pendente'};
+      }).filter(function (e) { return e.estado !== 'ok'; });
     });
   }
 
-  function restaurarFotos(form) {
-    form.querySelectorAll('.foto-campo').forEach(function (campo) {
-      var img = campo.querySelector('.foto-previa');
-      img.hidden = true;
-      campo.querySelector('.foto-texto').textContent = 'Tirar foto';
-      F.rascunho.ler(prefixo() + campo.dataset.nome).then(function (r) {
-        if (r && r.valor && r.valor.blob) mostrarFoto(campo, r.valor.blob);
-      });
+  function mostrarBloqueio(faltando) {
+    var caixa = document.getElementById('falta-vistoria');
+    var lista = caixa.querySelector('.falta-lista');
+    lista.innerHTML = '';
+    faltando.forEach(function (e) {
+      var li = document.createElement('li');
+      li.textContent = e.nome + ': ' + ({pendente: 'falta a vistoria de hoje', reprovada: 'REPROVADO na vistoria — não use',
+                                          parado: 'parado em manutenção'}[e.estado] || e.estado);
+      lista.appendChild(li);
     });
-  }
-
-  // ─── Campos digitados (rascunho) ───────────────────────────────────────────
-
-  function camposDe(form) {
-    var lista = [];
-    Array.prototype.forEach.call(form.elements, function (el) {
-      if (!el.name || el.type === 'file' || el.type === 'submit' || el.name === 'csrfmiddlewaretoken') return;
-      if ((el.type === 'radio' || el.type === 'checkbox') && !el.checked) return;
-      lista.push({nome: el.name, valor: el.value});
-    });
-    return lista;
-  }
-
-  function guardarCampos() {
-    var valores = camposDe(formAtual).filter(function (c) {
-      return ['latitude', 'longitude', 'precisao'].indexOf(c.nome) === -1;
-    });
-    F.rascunho.gravar(prefixo() + 'campos', valores).catch(function () {});
-  }
-
-  function restaurarCampos(form) {
-    form.reset();
-    var horimetro = form.querySelector('[name=horimetro]');
-    if (estado.horimetro && horimetro) horimetro.value = String(estado.horimetro).replace('.', ',');
-    F.rascunho.ler(prefixo() + 'campos').then(function (r) {
-      (r && r.valor || []).forEach(function (c) {
-        form.querySelectorAll('[name="' + c.nome + '"]').forEach(function (el) {
-          if (el.type === 'radio' || el.type === 'checkbox') el.checked = el.value === c.valor;
-          else el.value = c.valor;
-        });
-      });
-    });
-  }
-
-  // ─── GPS ───────────────────────────────────────────────────────────────────
-
-  function pegarLocalizacao(form) {
-    var caixa = form.querySelector('.gps-status');
-    var lat = form.querySelector('[name=latitude]'), lon = form.querySelector('[name=longitude]');
-    var prec = form.querySelector('[name=precisao]');
-    lat.value = lon.value = prec.value = '';
-    if (!navigator.geolocation) {
-      caixa.className = 'aviso aviso-perigo gps-status';
-      caixa.textContent = 'Este aparelho não informa a localização. Use o celular com GPS.';
-      return;
-    }
-    caixa.className = 'aviso aviso-info gps-status';
-    caixa.textContent = '📍 Pegando a localização… (sem internet pode levar um pouco mais)';
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      lat.value = pos.coords.latitude.toFixed(6);
-      lon.value = pos.coords.longitude.toFixed(6);
-      prec.value = Math.round(pos.coords.accuracy);
-      var ruim = pos.coords.accuracy > 100;
-      caixa.className = 'aviso gps-status ' + (ruim ? 'aviso-atencao' : 'aviso-info');
-      caixa.textContent = '📍 Localização registrada (±' + Math.round(pos.coords.accuracy) + ' m).' +
-        (ruim ? ' Pouca precisão: se puder, vá para céu aberto e toque aqui para tentar de novo.' : '');
-    }, function (erro) {
-      caixa.className = 'aviso aviso-perigo gps-status';
-      caixa.textContent = (erro.code === 1
-        ? 'Localização bloqueada. Permita o acesso à localização para este site nos ajustes do navegador'
-        : 'Não foi possível pegar a localização') + ' e toque aqui para tentar de novo.';
-    }, {enableHighAccuracy: true, timeout: 60000, maximumAge: 0});
+    caixa.hidden = false;
   }
 
   // ─── Etapas ────────────────────────────────────────────────────────────────
 
   function mostrar() {
     document.querySelectorAll('.etapa-form').forEach(function (f) { f.hidden = true; });
+    document.getElementById('falta-vistoria').hidden = true;
     var titulo = document.getElementById('passo-titulo');
     document.getElementById('concluido').hidden = !estado.concluido;
     document.getElementById('sem-etapa').hidden = !!(estado.proxima || estado.concluido);
     if (!estado.proxima) { titulo.textContent = ''; return; }
     formAtual = document.querySelector('.etapa-form[data-etapa="' + estado.proxima + '"]');
     titulo.textContent = 'Dia ' + estado.dia + ' · ' + NOMES[estado.proxima];
-    formAtual.hidden = false;
-    restaurarCampos(formAtual);
-    restaurarFotos(formAtual);
-    pegarLocalizacao(formAtual);
+    var precisaVistoria = estado.proxima === 'saida' || estado.proxima === 'inicio';
+    (precisaVistoria ? vistoriasFaltando() : Promise.resolve([])).then(function (faltando) {
+      if (faltando.length) { mostrarBloqueio(faltando); return; }
+      formAtual.hidden = false;
+      formAtual.reset();
+      var horimetro = formAtual.querySelector('[name=horimetro]');
+      if (estado.horimetro && horimetro) horimetro.value = String(estado.horimetro).replace('.', ',');
+      C.restaurarCampos(formAtual, prefixo() + 'campos');
+      C.restaurarFotos(formAtual, prefixo);
+      C.pegarLocalizacao(formAtual);
+    });
   }
 
   function erroDeValidacao(form) {
     var etapa = form.dataset.etapa;
     if (!form.querySelector('[name=latitude]').value) return 'Falta a localização. Toque no aviso da localização para tentar de novo.';
-    var h = numero(form.querySelector('[name=horimetro]').value);
+    var h = C.numero(form.querySelector('[name=horimetro]').value);
     if (h === null) return 'Informe o horímetro.';
-    if (etapa === 'fim' && estado.horimetro_inicio !== null && h <= numero(estado.horimetro_inicio)) {
+    if (etapa === 'fim' && estado.horimetro_inicio !== null && h <= C.numero(estado.horimetro_inicio)) {
       return 'O horímetro do fim tem que ser maior que o do início (' + estado.horimetro_inicio + ').';
     }
-    if (etapa !== 'fim' && estado.n > 0 && h < numero(estado.horimetro)) {
+    if (etapa !== 'fim' && estado.n > 0 && h < C.numero(estado.horimetro)) {
       return 'O horímetro não pode ser menor que o último registrado (' + estado.horimetro + ').';
     }
-    var perguntas = form.querySelectorAll('[data-pergunta]');
-    for (var i = 0; i < perguntas.length; i++) {
-      var p = perguntas[i];
-      var marcada = p.querySelector('input:checked');
-      var texto = p.querySelector('input[type=text]');
-      var resposta = marcada ? marcada.value : (texto ? texto.value.trim() : '');
-      if (!resposta && p.dataset.obrigatoria) return 'Responda o checklist: ' + p.dataset.texto;
-      if (resposta && p.dataset.esperada && p.dataset.bloqueia && resposta !== p.dataset.esperada) {
-        return 'Não siga com o serviço: ' + p.dataset.texto + ' — avise a COOPEMA.';
-      }
-    }
+    var checklist = C.conferirChecklist(form);
+    if (checklist.erro) return checklist.erro;
+    if (checklist.bloqueios.length) return 'Não siga com o serviço: ' + checklist.bloqueios.join('; ') + ' — avise a COOPEMA.';
     if (etapa === 'fim' && !form.querySelector('[name=continua]:checked')) return 'Diga se o serviço foi concluído ou continua amanhã.';
     return null;
-  }
-
-  function fotosGuardadas(form) {
-    var campos = Array.prototype.slice.call(form.querySelectorAll('.foto-campo'));
-    return Promise.all(campos.map(function (campo) {
-      return F.rascunho.ler(prefixo() + campo.dataset.nome).then(function (r) {
-        return {campo: campo, valor: r && r.valor};
-      });
-    }));
   }
 
   function registrar(evento) {
@@ -198,23 +92,19 @@
     var erro = erroDeValidacao(form);
     if (erro) { alert(erro); return; }
     var botao = form.querySelector('[type=submit]');
-    fotosGuardadas(form).then(function (fotos) {
-      var falta = fotos.filter(function (f) { return f.campo.dataset.obrigatoria && !(f.valor && f.valor.blob); })[0];
-      if (falta) { alert('Tire a ' + falta.campo.querySelector('label').textContent.trim().toLowerCase() + '.'); return; }
+    C.fotosGuardadas(form, prefixo).then(function (fotos) {
+      var falta = C.conferirFotos(fotos);
+      if (falta) { alert(falta); return; }
       botao.disabled = true;
       var etapa = form.dataset.etapa;
-      var campos = camposDe(form).concat([
+      var chave = C.novaChave();
+      var campos = C.camposDe(form).concat([
         {nome: 'etapa', valor: etapa}, {nome: 'dia', valor: String(estado.dia)},
-        {nome: 'capturado_em', valor: new Date().toISOString()}
-      ]);
-      fotos.forEach(function (f) {
-        if (f.valor && f.valor.blob) campos.push({nome: f.campo.dataset.nome, blob: f.valor.blob, arquivo: f.valor.arquivo});
-      });
-      var chave = novaChave();
-      campos.push({nome: 'chave', valor: chave});
+        {nome: 'capturado_em', valor: new Date().toISOString()}, {nome: 'chave', valor: chave}
+      ], C.camposDasFotos(fotos));
       var item = {chave: chave, servico: servidor.servico, url: estado.enviar, etapa: etapa, dia: estado.dia,
                   rotulo: 'Dia ' + estado.dia + ' · ' + NOMES[etapa], campos: campos};
-      var h = numero(form.querySelector('[name=horimetro]').value);
+      var h = C.numero(form.querySelector('[name=horimetro]').value);
       var continua = etapa === 'fim' && form.querySelector('[name=continua]:checked').value === 'sim';
       var antigo = prefixo();
       return F.guardar(item).then(function () {
@@ -230,9 +120,10 @@
       }).then(function () {
         botao.disabled = false;
         window.scrollTo(0, 0);
-        mensagem('✓ ' + NOMES[etapa] + ' registrada. ' + (navigator.onLine === false ? 'Sem internet: fica guardada no celular e vai sozinha quando tiver sinal.' : 'Enviando…'), 'success');
+        C.mensagem('✓ ' + NOMES[etapa] + ' registrada. ' + (navigator.onLine === false
+          ? 'Sem internet: fica guardada no celular e vai sozinha quando tiver sinal.' : 'Enviando…'), 'success');
         mostrar();
-        enviar();
+        F.enviarTudo().then(C.resultadoDoEnvio).catch(function () {});
       });
     }).catch(function (e) {
       botao.disabled = false;
@@ -241,23 +132,6 @@
   }
 
   // ─── Fila deste serviço ────────────────────────────────────────────────────
-
-  function mensagem(texto, tipo) {
-    var lista = document.querySelector('ul.mensagens');
-    if (!lista) {
-      lista = document.createElement('ul');
-      lista.className = 'mensagens';
-      document.querySelector('main').insertBefore(lista, document.querySelector('main').firstChild);
-    }
-    var li = document.createElement('li');
-    li.className = 'msg msg-' + (tipo || 'info');
-    li.textContent = texto;
-    lista.appendChild(li);
-  }
-
-  function enviar() {
-    F.enviarTudo().then(enviarResultado).catch(function () {});
-  }
 
   function desenharFila(itens) {
     var caixa = document.getElementById('fila-servico');
@@ -278,45 +152,37 @@
     var botoes = document.createElement('div');
     botoes.className = 'botoes';
     botoes.style.marginTop = '.5rem';
+    var botao = document.createElement('button');
+    botao.type = 'button';
     if (comErro) {
-      var refazer = document.createElement('button');
-      refazer.type = 'button';
-      refazer.className = 'btn btn-danger btn-sm';
-      refazer.textContent = 'Descartar e refazer a partir deste';
-      refazer.onclick = function () {
+      botao.className = 'btn btn-danger btn-sm';
+      botao.textContent = 'Descartar e refazer a partir deste';
+      botao.onclick = function () {
         if (!confirm('Descartar este registro e os seguintes deste serviço? Você vai registrar de novo.')) return;
         F.descartarDesde(comErro.chave).then(function () {
           return F.rascunho.gravar(chaveProgresso, null);
         }).then(function () { location.reload(); });
       };
-      botoes.appendChild(refazer);
     } else {
-      var agora = document.createElement('button');
-      agora.type = 'button';
-      agora.className = 'btn btn-secondary btn-sm';
-      agora.textContent = 'Tentar enviar agora';
-      agora.onclick = function () {
-        F.enviarTudo().then(function (r) { if (r.problema) mensagem(r.problema, 'warning'); enviarResultado(r); });
+      botao.className = 'btn btn-secondary btn-sm';
+      botao.textContent = 'Tentar enviar agora';
+      botao.onclick = function () {
+        F.enviarTudo().then(function (r) { if (r.problema) C.mensagem(r.problema, 'warning'); C.resultadoDoEnvio(r); });
       };
-      botoes.appendChild(agora);
     }
+    botoes.appendChild(botao);
     div.appendChild(botoes);
     caixa.appendChild(div);
-  }
-
-  function enviarResultado(r) {
-    r.mensagens.forEach(function (t) { mensagem(t, 'success'); });
-    r.avisos.forEach(function (t) { mensagem(t, 'warning'); });
   }
 
   // ─── Início ────────────────────────────────────────────────────────────────
 
   document.querySelectorAll('.etapa-form').forEach(function (form) {
-    prepararFotos(form);
+    C.prepararFotos(form, prefixo);
     form.addEventListener('submit', registrar);
-    form.addEventListener('input', function () { if (form === formAtual) guardarCampos(); });
-    form.addEventListener('change', function () { if (form === formAtual) guardarCampos(); });
-    form.querySelector('.gps-status').addEventListener('click', function () { pegarLocalizacao(form); });
+    form.addEventListener('input', function () { if (form === formAtual) C.guardarCampos(form, prefixo() + 'campos'); });
+    form.addEventListener('change', function () { if (form === formAtual) C.guardarCampos(form, prefixo() + 'campos'); });
+    form.querySelector('.gps-status').addEventListener('click', function () { C.pegarLocalizacao(form); });
   });
   F.aoMudar(desenharFila);
 

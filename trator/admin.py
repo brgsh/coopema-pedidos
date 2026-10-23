@@ -4,7 +4,7 @@ from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
 
 from .models import (Configuracao, Equipamento, Manutencao, OrdemServico, PerguntaChecklist, Registro, Servico,
-                     TipoServico)
+                     TipoServico, Vistoria)
 
 
 @admin.register(Servico)
@@ -55,3 +55,12 @@ class OrdemServicoAdmin(SimpleHistoryAdmin):
 @admin.register(PerguntaChecklist)
 class PerguntaAdmin(SimpleHistoryAdmin):
     list_display = ('texto', 'tipo', 'na_saida', 'no_inicio', 'no_fim', 'bloqueia', 'ativa')
+
+
+@admin.register(Vistoria)
+class VistoriaAdmin(SimpleHistoryAdmin):
+    list_display = ('__str__', 'usuario', 'reprovada', 'alerta')
+    list_filter = ('reprovada', 'equipamento')
+
+    def has_change_permission(self, request, obj=None):
+        return False

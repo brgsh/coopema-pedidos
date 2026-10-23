@@ -19,6 +19,12 @@
 
 <h2 id="passo-titulo" style="margin-bottom:.5rem;"></h2>
 
+<div id="falta-vistoria" class="aviso aviso-atencao" hidden style="margin-bottom:1.25rem;">
+  <strong>Antes de começar: vistoria da manhã</strong>
+  <ul class="falta-lista" style="margin:.25rem 0 .75rem 1.25rem;"></ul>
+  <a href="{% url 'vistoria' %}" class="btn btn-primary">Fazer a vistoria</a>
+</div>
+
 {% for etapa, nome, form in formularios %}
 <form class="card etapa-form" data-etapa="{{ etapa }}" data-nome="{{ nome }}" hidden style="margin-bottom:1.25rem;" novalidate>
   <p class="discreto" style="margin-bottom:.75rem;">
@@ -63,4 +69,4 @@
 {{ estado|json_script:"estado-execucao" }}
 {% endblock %}
 
-{% block scripts %}<script src="{% static 'trator/execucao.js' %}"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'trator/comum.js' %}"></script><script src="{% static 'trator/execucao.js' %}"></script>{% endblock %}

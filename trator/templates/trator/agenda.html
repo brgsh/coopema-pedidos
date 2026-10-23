@@ -9,6 +9,17 @@
 </div>
 {% include 'trator/_abas.html' %}
 
+{% if vistorias %}
+<div class="card" style="margin-bottom:1.25rem;">
+  <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;">
+    <div><strong>Vistoria da manhã de hoje</strong><br>
+      {% for v in vistorias %}<span class="selo {% if v.estado == 'ok' %}selo-ativo{% elif v.estado == 'pendente' %}selo-atencao{% else %}selo-cancelado{% endif %}" style="margin:.15rem .25rem 0 0;">{{ v.equipamento }}: {% if v.estado == 'ok' %}feita{% elif v.estado == 'pendente' %}falta{% elif v.estado == 'reprovada' %}reprovado{% else %}parado{% endif %}</span>{% endfor %}
+    </div>
+    {% if 'trator.operar' in permissoes %}<a href="{% url 'vistoria' %}" class="btn btn-primary">Fazer vistoria</a>{% endif %}
+  </div>
+</div>
+{% endif %}
+
 {% if parados or revisao %}
 <div class="aviso aviso-atencao">
   {% for e in parados %}<strong><a href="{% url 'equipamento' e.pk %}">{{ e }}</a> em manutenção</strong>{% endfor %}

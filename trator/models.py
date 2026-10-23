@@ -4,6 +4,10 @@ Trator e serviços da cooperativa: equipamentos, manutenção, tabela de serviç
 Cobrança: horas do horímetro × valor por hora do serviço + taxa de deslocamento. Dia parado não é cobrado.
 Combustível é custo da COOPEMA: fica registrado para o controle de custos, nunca entra no valor cobrado.
 
+Vistoria da manhã: todo dia, ao chegar no trator e em cada implemento, o operador faz a vistoria (foto, horímetro,
+GPS e checklist do equipamento). Sem vistoria aprovada do dia, o equipamento não sai; reprovado, fica parado
+(manutenção aberta) até a equipe liberar.
+
 Execução: cada dia de serviço é uma ordem de serviço (OS). O operador registra a saída (antes de se deslocar),
 o início no local e o fim, cada um com foto, horímetro, localização GPS e checklist. Se o serviço continua no
 dia seguinte com o trator na propriedade, o fim do dia abre a OS do dia seguinte, que começa direto no início.
@@ -327,11 +331,20 @@ class Servico(models.Model):
 class PerguntaChecklist(models.Model):
     """Pergunta que o operador responde. A COOPEMA define o texto e em que momento ela aparece."""
 
+    TIPOS_EQUIPAMENTO = [('', 'Todos os equipamentos'), ('trator', 'Só tratores'), ('implemento', 'Só implementos')]
+
     SIM_NAO, TEXTO, NUMERO = 'sim_nao', 'texto', 'numero'
     TIPOS = [(SIM_NAO, 'Sim ou não'), (TEXTO, 'Texto curto'), (NUMERO, 'Número')]
 
     texto = models.CharField('pergunta', max_length=250)
     tipo = models.CharField('tipo de resposta', max_length=10, choices=TIPOS, default=SIM_NAO)
+    na_vistoria = models.BooleanField('vistoria da manhã', default=False,
+                                      help_text='Todo dia, ao chegar no trator e em cada implemento.')
+    tipo_equipamento = models.CharField('na vistoria, vale para', max_length=20, choices=TIPOS_EQUIPAMENTO,
+                                        blank=True)
+    equipamentos = models.ManyToManyField('Equipamento', blank=True, related_name='perguntas',
+                                          verbose_name='na vistoria, só para os equipamentos',
+                                          help_text='Deixe sem marcar para valer conforme o campo acima.')
     na_saida = models.BooleanField('antes de sair', default=True)
     no_inicio = models.BooleanField('ao começar', default=True)
     no_fim = models.BooleanField('ao terminar', default=False)
@@ -361,6 +374,11 @@ class PerguntaChecklist(models.Model):
         campo = {Registro.SAIDA: 'na_saida', Registro.INICIO: 'no_inicio', Registro.FIM: 'no_fim'}[etapa]
         perguntas = cls.objects.filter(ativa=True, **{campo: True})
         return perguntas.filter(Q(servicos__isnull=True) | Q(servicos=tipo_servico)).distinct()
+
+    @classmethod
+    def da_vistoria(cls, equipamento):
+        perguntas = cls.objects.filter(ativa=True, na_vistoria=True, tipo_equipamento__in=('', equipamento.tipo))
+        return perguntas.filter(Q(equipamentos__isnull=True) | Q(equipamentos=equipamento)).distinct()
 
 
 class OrdemServico(models.Model):
@@ -455,3 +473,52 @@ class Registro(models.Model):
 
     def mapa(self):
         return f'https://www.google.com/maps?q={self.latitude},{self.longitude}'
+
+
+class Vistoria(models.Model):
+    """Vistoria da manhã de um equipamento. Vale a mais recente do dia (refeita depois que a equipe libera)."""
+
+    equipamento = models.ForeignKey(Equipamento, on_delete=models.PROTECT, related_name='vistorias')
+    data = models.DateField()
+    em = models.DateTimeField('recebida em', auto_now_add=True)
+    capturado_em = models.DateTimeField('feita no celular em', null=True, blank=True)
+    chave = models.CharField(max_length=40, unique=True, null=True, blank=True, editable=False)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    horimetro = models.DecimalField('horímetro', null=True, blank=True, **_horas())
+    latitude = models.DecimalField(max_digits=9, decimal_places=6,
+                                   validators=[MinValueValidator(-90), MaxValueValidator(90)])
+    longitude = models.DecimalField(max_digits=9, decimal_places=6,
+                                    validators=[MinValueValidator(-180), MaxValueValidator(180)])
+    precisao = models.PositiveIntegerField('precisão do GPS (m)', null=True, blank=True)
+    foto = models.FileField('foto do equipamento', upload_to='trator/vistorias/%Y/%m/', validators=[validar_foto])
+    foto_horimetro = models.FileField('foto do horímetro', upload_to='trator/vistorias/%Y/%m/', blank=True,
+                                      validators=[validar_foto])
+    checklist = models.JSONField(default=list, blank=True)
+    alerta = models.BooleanField(default=False, help_text='Alguma resposta diferente da esperada.')
+    reprovada = models.BooleanField(default=False, help_text='Resposta que impede o uso: equipamento parado.')
+    manutencao = models.OneToOneField(Manutencao, on_delete=models.PROTECT, null=True, blank=True,
+                                      related_name='vistoria', help_text='Aberta pela reprovação.')
+    observacoes = models.TextField('observações', blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Vistoria da manhã'
+        verbose_name_plural = 'Vistorias da manhã'
+        ordering = ['-data', '-em']
+
+    def __str__(self):
+        return f'Vistoria {self.equipamento} {self.data:%d/%m/%Y}'
+
+    def quando(self):
+        return self.capturado_em or self.em
+
+    def enviado_depois(self):
+        return self.capturado_em is not None and (self.em - self.capturado_em).total_seconds() > 600
+
+    def mapa(self):
+        return f'https://www.google.com/maps?q={self.latitude},{self.longitude}'
+
+    @classmethod
+    def do_dia(cls, equipamento, dia):
+        """A vistoria que vale no dia (a mais recente), ou None."""
+        return cls.objects.filter(equipamento=equipamento, data=dia).order_by('-em').first()

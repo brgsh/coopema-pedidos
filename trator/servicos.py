@@ -12,7 +12,8 @@ from cooperados.models import Propriedade
 from fornecimentos.models import Lancamento
 from pedidos.perfis import OPERADOR, perfil, pode
 
-from .models import Configuracao, Equipamento, OrdemServico, PerguntaChecklist, Registro, Servico
+from .models import (Configuracao, Equipamento, Manutencao, OrdemServico, PerguntaChecklist, Registro, Servico,
+                     Vistoria)
 
 ZERO = Decimal('0')
 
@@ -155,10 +156,10 @@ def _decimal(texto):
         raise ValidationError(f'"{texto}" não é um número.')
 
 
-def conferir_checklist(perguntas, respostas):
+def avaliar_checklist(perguntas, respostas):
     """
-    Confere as respostas (dict id da pergunta → texto) e devolve (cópia para gravar, houve alerta).
-    Resposta que bloqueia impede de seguir: nada é gravado e o operador é orientado a avisar a COOPEMA.
+    Confere as respostas (dict id da pergunta → texto). Devolve (cópia para gravar, houve alerta, perguntas que
+    bloqueiam com resposta fora do esperado). Falta de resposta obrigatória é erro.
     """
     copia, alerta, bloqueios, faltam = [], False, [], []
     for p in perguntas:
@@ -178,9 +179,107 @@ def conferir_checklist(perguntas, respostas):
         copia.append({'pergunta': p.texto, 'tipo': p.tipo, 'resposta': resposta, 'alerta': bool(fora)})
     if faltam:
         raise ValidationError(['Responda o checklist: ' + '; '.join(faltam)])
+    return copia, alerta, bloqueios
+
+
+def conferir_checklist(perguntas, respostas):
+    """Checklist do serviço: resposta que bloqueia impede de seguir (nada é gravado)."""
+    copia, alerta, bloqueios = avaliar_checklist(perguntas, respostas)
     if bloqueios:
         raise ValidationError([f'Não siga com o serviço: {texto}. Avise a COOPEMA.' for texto in bloqueios])
     return copia, alerta
+
+
+def _dia(capturado_em):
+    return timezone.localtime(capturado_em).date() if capturado_em else timezone.localdate()
+
+
+def conferir_vistorias(equipamentos, dia):
+    """Antes de sair ou começar: cada equipamento precisa da vistoria aprovada do dia e não pode estar parado."""
+    for equipamento in filter(None, equipamentos):
+        parado = equipamento.parado_em(dia)
+        if parado:
+            raise ValidationError(f'{equipamento} está parado ({parado.get_tipo_display().lower()} desde '
+                                  f'{parado.inicio:%d/%m/%Y}). A COOPEMA precisa liberar.')
+        vistoria = Vistoria.do_dia(equipamento, dia)
+        if vistoria is None:
+            raise ValidationError(f'Faça a vistoria da manhã do {equipamento} antes de começar.')
+        if vistoria.reprovada:
+            raise ValidationError(f'{equipamento} foi reprovado na vistoria de hoje. A COOPEMA precisa liberar.')
+
+
+def registrar_vistoria(equipamento, usuario, *, latitude, longitude, foto, horimetro=None, precisao=None,
+                       foto_horimetro=None, respostas=None, observacoes='', chave=None, capturado_em=None):
+    """
+    Vistoria da manhã. Resposta que bloqueia não impede de gravar (fica a prova): reprova o equipamento e abre
+    uma manutenção, que o deixa parado até a equipe liberar. Devolve (vistoria, avisos).
+    """
+    ja = Vistoria.objects.filter(chave=chave).first() if chave else None
+    if ja is not None:
+        return ja, []
+    capturado_em = _momento(capturado_em)
+    dia = _dia(capturado_em)
+    if not equipamento.ativo:
+        raise ValidationError(f'{equipamento} está inativo.')
+    parado = equipamento.parado_em(dia)
+    if parado:
+        raise ValidationError(f'{equipamento} está parado ({parado.get_tipo_display().lower()} desde '
+                              f'{parado.inicio:%d/%m/%Y}). Depois que a COOPEMA liberar, faça a vistoria.')
+    feita = Vistoria.do_dia(equipamento, dia)
+    if feita is not None and not feita.reprovada:
+        return feita, [f'{equipamento} já tinha vistoria hoje ({feita.quando():%H:%M}); valeu a primeira.']
+    if latitude is None or longitude is None:
+        raise ValidationError('Sem a localização do GPS. Ative a localização do celular e tente de novo.')
+    if not foto:
+        raise ValidationError(f'Tire a foto do {equipamento}.')
+    trator = equipamento.tipo == Equipamento.TRATOR
+    if trator and (horimetro is None or not foto_horimetro):
+        raise ValidationError('Informe o horímetro e tire a foto dele.')
+    checklist, alerta, bloqueios = avaliar_checklist(PerguntaChecklist.da_vistoria(equipamento), respostas or {})
+
+    avisos = []
+    with transaction.atomic():
+        equipamento = Equipamento.objects.select_for_update().get(pk=equipamento.pk)
+        vistoria = Vistoria(equipamento=equipamento, data=dia, capturado_em=capturado_em, chave=chave or None,
+                            usuario=usuario, horimetro=horimetro if trator else None, latitude=latitude,
+                            longitude=longitude, precisao=precisao, foto=foto,
+                            foto_horimetro=(foto_horimetro or '') if trator else '', checklist=checklist,
+                            alerta=alerta, reprovada=bool(bloqueios), observacoes=(observacoes or '').strip())
+        if trator and horimetro is not None:
+            if horimetro < equipamento.horimetro:
+                avisos.append(f'Horímetro menor que o último registrado no {equipamento} '
+                              f'({equipamento.horimetro:g}). Confira.')
+            else:
+                equipamento.horimetro = horimetro
+                equipamento._change_reason = f'vistoria de {dia:%d/%m}'
+                equipamento.save()
+        if bloqueios:
+            vistoria.manutencao = Manutencao.objects.create(
+                equipamento=equipamento, tipo=Manutencao.CORRETIVA, inicio=dia,
+                horimetro=horimetro if trator else None, registrado_por=usuario,
+                descricao='Reprovado na vistoria da manhã: ' + '; '.join(bloqueios)
+                          + (f'. {vistoria.observacoes}' if vistoria.observacoes else ''))
+            avisos.append(f'{equipamento} REPROVADO: não use. Fica parado até a COOPEMA liberar. Avise a COOPEMA.')
+        elif alerta:
+            avisos.append('Vistoria com resposta fora do esperado: a COOPEMA foi avisada.')
+        vistoria.save()
+    return vistoria, avisos
+
+
+def vistorias_do_dia(dia=None):
+    """Situação de cada equipamento ativo no dia: 'ok', 'reprovada', 'parado' ou 'pendente'."""
+    dia = dia or timezone.localdate()
+    situacao = []
+    for equipamento in Equipamento.objects.filter(ativo=True):
+        vistoria = Vistoria.do_dia(equipamento, dia)
+        if equipamento.parado_em(dia):
+            estado = 'parado'
+        elif vistoria is None:
+            estado = 'pendente'
+        else:
+            estado = 'reprovada' if vistoria.reprovada else 'ok'
+        situacao.append({'equipamento': equipamento, 'vistoria': vistoria, 'estado': estado})
+    return situacao
 
 
 def registro_ja_recebido(chave):
@@ -221,6 +320,8 @@ def registrar_etapa(ordem, usuario, *, horimetro, latitude, longitude, foto_trat
     etapa = ordem.proxima_etapa()
     if latitude is None or longitude is None:
         raise ValidationError('Sem a localização do GPS. Ative a localização do celular e tente de novo.')
+    if etapa in (Registro.SAIDA, Registro.INICIO):
+        conferir_vistorias((servico.trator, servico.implemento), _dia(capturado_em))
     if not foto_trator:
         raise ValidationError('Tire a foto do trator.')
     if etapa in (Registro.INICIO, Registro.FIM) and not foto_horimetro:
@@ -261,7 +362,7 @@ def registrar_etapa(ordem, usuario, *, horimetro, latitude, longitude, foto_trat
             propriedade.save()
         if ordem.status == OrdemServico.ABERTA:
             # Vale o dia em que de fato aconteceu (pela hora do celular, se veio de um envio atrasado).
-            ordem.data = timezone.localtime(capturado_em).date() if capturado_em else timezone.localdate()
+            ordem.data = _dia(capturado_em)
         ordem.status = {Registro.SAIDA: OrdemServico.DESLOCAMENTO, Registro.INICIO: OrdemServico.EXECUCAO,
                         Registro.FIM: OrdemServico.FINALIZADA}[etapa]
         ordem._change_reason = registro.get_etapa_display().lower()

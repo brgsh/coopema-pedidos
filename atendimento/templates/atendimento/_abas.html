@@ -1,0 +1,4 @@
+<nav class="abas" aria-label="Atendimento">
+  <a href="{% url 'solicitacoes' %}" {% if aba == 'solicitacoes' %}class="ativo" aria-current="page"{% endif %}>Solicitações{% if novidades_atendimento %} ({{ novidades_atendimento }}){% endif %}</a>
+  <a href="{% url 'avisos' %}" {% if aba == 'avisos' %}class="ativo" aria-current="page"{% endif %}>Avisos e convocações</a>
+</nav>

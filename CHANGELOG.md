@@ -5,6 +5,19 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: solicitações à direção e avisos (Fase 2)
+- **Solicitações** (portal do cooperado → Solicitações; equipe → Atendimento): pedido de assistência, equipamento,
+  trator, documentação, produção, financeiro, reclamação ou sugestão, com protocolo anual, prioridade, anexos e
+  conversa com a equipe. Situações: aberta, em análise, aguardando informações, aprovada, indeferida, executada,
+  encerrada; *aguardando* e *indeferida* exigem mensagem ao cooperado. Notas internas da equipe não aparecem para o
+  cooperado. Responsável e prazo interno, com filtros de "com mensagem nova", "sob minha responsabilidade" e contagem
+  de prazos vencidos. A equipe pode registrar solicitação feita por telefone.
+- **Avisos, comunicados e convocações** com confirmação de ciência ("Li e estou ciente"), para todos ou para um grupo.
+  A equipe acompanha quem confirmou e quem falta, avisa pelo WhatsApp, registra ciência dada por telefone e retira o
+  aviso. O texto publicado não muda.
+- Página inicial do portal mostra os avisos a confirmar e as respostas novas; o menu mostra a contagem de novidades.
+- Novos perfis de permissão: `atendimento.ver` e `atendimento.editar` (administrador, direção e administrativo).
+
 ### Novo: quatro programas, produtos comprometidos, empenhos e rateio
 - **Programas da COOPEMA**: PNAE Estadual (colégios estaduais), PNAE Municipal (SMED Gravataí), GHC e CONAB PAA,
   cada um com os seus limites por CAF. O antigo "PNAE" virou PNAE Estadual e o "PAA" virou CONAB PAA, com o que

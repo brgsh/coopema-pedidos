@@ -33,6 +33,9 @@ PERMISSOES = {
     # Pedidos aos cooperados, conferência de entregas e de NFs, lançamentos do extrato.
     'fornecimentos.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     'fornecimentos.editar': {ADMINISTRADOR, ADMINISTRATIVO},
+    # Solicitações dos cooperados à direção e avisos/convocações.
+    'atendimento.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    'atendimento.editar': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     # Tabelas de preços, grupos de cooperados, programas e limites PNAE/PAA.
     'configuracao': {ADMINISTRADOR},
 }

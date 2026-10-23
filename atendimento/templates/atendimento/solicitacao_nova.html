@@ -1,0 +1,10 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Registrar solicitação{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div>
+  <a class="voltar" href="{% url 'solicitacoes' %}">← Solicitações</a>
+  <h1>Registrar solicitação</h1>
+  <p>Para um pedido feito por telefone ou pessoalmente. O cooperado acompanha pelo portal.</p></div></div>
+{% include 'atendimento/_form_solicitacao.html' %}
+{% endblock %}

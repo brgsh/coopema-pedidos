@@ -1,0 +1,1 @@
+<span class="selo {% if s.status == 'aprovada' or s.status == 'executada' %}selo-ativo{% elif s.status == 'aberta' or s.status == 'aguardando' %}selo-atencao{% elif s.status == 'indeferida' %}selo-cancelado{% else %}selo-neutro{% endif %}">{{ s.get_status_display|lower }}</span>

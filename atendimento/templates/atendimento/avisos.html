@@ -1,0 +1,36 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Avisos{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Atendimento</h1><p>Avisos, comunicados e convocações que aparecem no portal dos cooperados.</p></div>
+  {% if 'atendimento.editar' in permissoes %}<a href="{% url 'aviso_novo' %}" class="btn btn-primary">+ Publicar aviso</a>{% endif %}
+</div>
+{% include 'atendimento/_abas.html' %}
+
+<div class="lista">
+  {% for a in vigentes %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'aviso_detalhe' a.pk %}">{{ a.titulo }}</a> <span class="selo selo-neutro">{{ a.get_tipo_display|lower }}</span></div>
+      <div class="discreto">Publicado em {{ a.publicado_em|date:"d/m/Y" }} · {% if a.grupo %}grupo {{ a.grupo }}{% else %}todos os cooperados{% endif %}
+        {% if a.evento_em %} · {{ a.evento_em|date:"d/m/Y H:i" }}{% endif %}
+        {% if a.pede_ciencia %} · <strong>{{ a.n_ciencias }} de {{ a.n_destinatarios }}</strong> confirmaram{% endif %}</div>
+    </div>
+    <div class="botoes"><a href="{% url 'aviso_detalhe' a.pk %}" class="btn btn-secondary btn-sm">Ver</a></div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhum aviso publicado.</p></div>
+  {% endfor %}
+</div>
+
+{% if retirados %}
+<h2 class="secao">Retirados</h2>
+<div class="lista">{% for a in retirados %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo"><a href="{% url 'aviso_detalhe' a.pk %}">{{ a.titulo }}</a></div>
+    <div class="discreto">Publicado em {{ a.publicado_em|date:"d/m/Y" }}, retirado em {{ a.retirado_em|date:"d/m/Y" }}{% if a.pede_ciencia %} · {{ a.n_ciencias }} confirmaram{% endif %}</div>
+  </div></div>
+{% endfor %}</div>
+{% endif %}
+{% endblock %}

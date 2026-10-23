@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'pedidos',
     'cooperados',
     'fornecimentos',
+    'atendimento',
 ]
 
 MIDDLEWARE = [
@@ -82,6 +83,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'pedidos.perfis.contexto',
+                'atendimento.contexto.novidades',
             ],
         },
     },

@@ -1,0 +1,12 @@
+<form method="post" enctype="multipart/form-data" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% if form.cooperado %}{% include 'pedidos/cadastros/_campo.html' with campo=form.cooperado %}{% endif %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.categoria %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.prioridade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.assunto largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.texto largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.anexo %}
+  </div>
+  <button type="submit" class="btn btn-primary">Enviar solicitação</button>
+</form>

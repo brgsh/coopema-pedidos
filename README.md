@@ -86,6 +86,19 @@ Programas: **PNAE Estadual** (colégios estaduais, pedido semanal pelo sistema),
 7. **Notas fiscais**: conferir as notas que os cooperados enviaram.
 8. **Extrato** (botão na ficha do cooperado): lançar repasses, adiantamentos, descontos e ajustes.
 
+### Solicitações e avisos (menu Atendimento)
+- **Solicitações à direção:** o cooperado abre pelo portal (menu Solicitações) e recebe um protocolo (0001/2026).
+  A equipe também registra pedidos feitos por telefone. Situações: aberta, em análise, aguardando informações,
+  aprovada, indeferida, executada e encerrada. Para *aguardando informações* ou *indeferida* é preciso escrever ao
+  cooperado o que falta ou o motivo. Notas internas só a equipe vê. Responsável, prioridade e prazo interno ficam no
+  histórico. Quando a COOPEMA esperava uma informação e o cooperado responde, a solicitação volta para análise.
+  Indeferida ou encerrada, o cooperado não escreve mais (abre uma nova); a equipe pode reabrir.
+- **Avisos, comunicados e convocações:** aparecem na página inicial do portal até serem retirados, para todos ou só
+  para um grupo de cooperados. Com *pedir confirmação de ciência*, o cooperado clica em "Li e estou ciente"; a equipe
+  vê quem confirmou e quem falta (com atalho de WhatsApp) e pode registrar a ciência dada por telefone.
+- O número entre parênteses no menu mostra o que há de novo (mensagens dos cooperados, para a equipe; respostas e
+  avisos a confirmar, para o cooperado).
+
 ### Importar os cooperados
 Cooperados → **Importar planilha**: Excel (.xlsx) ou CSV com os títulos na primeira linha. Só **NOME** é
 obrigatória; as demais (CPF, MATRICULA, CODIGO_MS2, TELEFONE, EMAIL, NASCIMENTO, ADMISSAO, ENDERECO, UNIDADE, CAF,
@@ -106,6 +119,7 @@ mesmo nome) é mantido. O acesso ao portal é criado depois, na ficha de cada co
 config/            configurações do Django
 cooperados/        cadastro de cooperados, unidades produtivas, documentos e o Portal do Cooperado
   importacao.py    planilha de cooperados
+atendimento/       solicitações à direção (protocolo, mensagens) e avisos com confirmação de ciência
 fornecimentos/     pedidos aos cooperados, tabelas de preço, notas fiscais, extrato e limites PNAE/PAA
   servicos.py      regras: preço de tabela, limites, ciclo do pedido, extrato
 pedidos/

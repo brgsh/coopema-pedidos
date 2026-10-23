@@ -1,0 +1,73 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{{ solicitacao }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% if como_equipe %}{% url 'solicitacoes' %}{% else %}{% url 'minhas_solicitacoes' %}{% endif %}">← Solicitações</a>
+    <h1>{{ solicitacao.assunto }}</h1>
+    <p>Protocolo <strong>{{ solicitacao.protocolo }}</strong> · {{ solicitacao.get_categoria_display }} · aberta em {{ solicitacao.aberta_em|date:"d/m/Y H:i" }}{% if como_equipe %} · <a href="{% url 'cooperado_editar' solicitacao.cooperado.pk %}">{{ solicitacao.cooperado }}</a>{% if solicitacao.cooperado.whatsapp %} · <a href="https://wa.me/{{ solicitacao.cooperado.whatsapp }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>{% endif %}{% endif %}</p>
+  </div>
+  {% include 'atendimento/_status.html' with s=solicitacao %}
+</div>
+
+{% if como_equipe %}
+<div class="card" style="margin-bottom:1.25rem;">
+  <dl class="credenciais">
+    <dt>Prioridade</dt><dd>{{ solicitacao.get_prioridade_display }}</dd>
+    <dt>Responsável</dt><dd>{% if solicitacao.responsavel %}{{ solicitacao.responsavel.get_full_name|default:solicitacao.responsavel.username }}{% else %}<span class="discreto">ninguém ainda</span>{% endif %}</dd>
+    <dt>Prazo interno</dt><dd>{% if solicitacao.prazo %}{{ solicitacao.prazo|date:"d/m/Y" }}{% if solicitacao.atrasada %} <strong class="saldo-zero">vencido</strong>{% endif %}{% else %}<span class="discreto">sem prazo</span>{% endif %}</dd>
+    {% if solicitacao.aberta_por.is_staff %}<dt>Registrada por</dt><dd>{{ solicitacao.aberta_por.get_full_name|default:solicitacao.aberta_por.username }} (em nome do cooperado)</dd>{% endif %}
+  </dl>
+  {% if outras %}<p class="discreto" style="margin-top:.75rem;">Outras em andamento deste cooperado:
+    {% for o in outras %}<a href="{% url 'solicitacao_detalhe' o.pk %}">{{ o.protocolo }} {{ o.assunto }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+</div>
+{% elif solicitacao.status == 'aguardando' %}
+<div class="aviso aviso-atencao"><strong>A COOPEMA precisa de uma informação sua</strong>Responda abaixo. Veja a última mensagem da equipe.</div>
+{% endif %}
+
+<h2 class="secao" style="margin-top:0;">Conversa</h2>
+<div class="lista">
+  {% for m in mensagens %}
+  <div class="card" {% if m.interna %}style="border-style:dashed;background:var(--amarelo-claro);"{% elif m.da_equipe %}style="border-left:4px solid var(--verde);"{% endif %}>
+    <div class="discreto" style="margin-bottom:.35rem;">
+      <strong>{% if m.da_equipe %}{% if como_equipe %}{{ m.autor.get_full_name|default:m.autor.username }}{% else %}COOPEMA{% endif %}{% else %}{{ solicitacao.cooperado }}{% endif %}</strong>
+      · {{ m.criada_em|date:"d/m/Y H:i" }}
+      {% if m.interna %} · <strong>nota interna</strong>{% endif %}
+      {% if m.status_novo %} · situação: {{ m.get_status_anterior_display|lower }} → <strong>{{ m.get_status_novo_display|lower }}</strong>{% endif %}
+    </div>
+    {% if m.texto %}<div>{{ m.texto|linebreaksbr }}</div>{% endif %}
+    {% if m.anexo %}<div style="margin-top:.35rem;"><a href="{% url 'mensagem_anexo' m.pk %}" target="_blank">📎 Abrir anexo</a></div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+{% if como_equipe %}
+  {% if 'atendimento.editar' in permissoes %}
+  <form method="post" enctype="multipart/form-data" class="card" style="margin-top:1.25rem;">
+    {% csrf_token %}
+    <h3 style="margin-bottom:.5rem;">Responder e encaminhar</h3>
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.texto %}
+    <div class="grade-form">
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.anexo %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.interna %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.status %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.responsavel %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.prazo %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.prioridade %}
+    </div>
+    <p class="discreto" style="margin-bottom:.75rem;">Para marcar como <em>aguardando informações</em> ou <em>indeferida</em>, escreva ao cooperado o que falta ou o motivo. Mudança de situação ele sempre vê.</p>
+    <button type="submit" class="btn btn-primary">Gravar</button>
+  </form>
+  {% endif %}
+{% elif solicitacao.fechada %}
+  <div class="card" style="margin-top:1.25rem;"><p class="vazio">Solicitação encerrada. Se precisar de algo mais, <a href="{% url 'minhas_solicitacoes' %}?nova=1">abra uma nova</a>.</p></div>
+{% else %}
+  <form method="post" enctype="multipart/form-data" class="card" style="margin-top:1.25rem;">
+    {% csrf_token %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.texto %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.anexo %}
+    <button type="submit" class="btn btn-primary">Enviar mensagem</button>
+  </form>
+{% endif %}
+{% endblock %}

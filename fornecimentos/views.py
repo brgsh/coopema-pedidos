@@ -20,6 +20,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from atendimento import servicos as atendimento
 from cooperados.models import Cooperado, GrupoCooperado, UnidadeProdutiva
 from cooperados.views import _erros
 from pedidos import prazo
@@ -612,6 +613,8 @@ def portal(request):
         'resumo': resumo, 'vendido_ano': vendido_ano, 'ano': hoje.year,
         'cotas': servicos.cotas_da_unidade(cooperado.unidade_principal(), hoje.year),
         'pendencias': cooperado.pendencias(),
+        'avisos_pendentes': atendimento.avisos_pendentes(cooperado),
+        'respostas_novas': cooperado.solicitacoes.filter(novidade_cooperado=True),
     })
 
 

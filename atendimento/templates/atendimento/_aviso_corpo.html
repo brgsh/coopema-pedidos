@@ -1,0 +1,4 @@
+<div class="discreto" style="margin-bottom:.35rem;">{{ aviso.get_tipo_display }} · {{ aviso.publicado_em|date:"d/m/Y" }}{% if aviso.grupo %} · para {{ aviso.grupo }}{% endif %}</div>
+{% if aviso.evento_em %}<p><strong>📅 {{ aviso.evento_em|date:"l, d/m/Y \à\s H:i" }}</strong>{% if aviso.local %} · {{ aviso.local }}{% endif %}</p>{% elif aviso.local %}<p><strong>{{ aviso.local }}</strong></p>{% endif %}
+<div>{{ aviso.texto|linebreaksbr }}</div>
+{% if aviso.anexo %}<div style="margin-top:.35rem;"><a href="{% url 'aviso_anexo' aviso.pk %}" target="_blank">📎 Abrir anexo</a></div>{% endif %}

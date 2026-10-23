@@ -1,0 +1,27 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Avisos{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Avisos e convocações</h1>
+  <p>Comunicados da COOPEMA. Quando pedir, confirme que leu.</p></div></div>
+
+<div class="lista">
+  {% for aviso in avisos %}
+  <div class="card">
+    <h3 style="margin-bottom:.25rem;">{{ aviso.titulo }}</h3>
+    {% include 'atendimento/_aviso_corpo.html' %}
+    {% if aviso.pede_ciencia %}
+      <div style="margin-top:.75rem;">
+      {% if aviso.ciencia %}<span class="selo selo-ativo">ciente em {{ aviso.ciencia.em|date:"d/m/Y H:i" }}</span>
+      {% else %}
+        <form method="post" action="{% url 'dar_ciencia' aviso.pk %}">{% csrf_token %}
+          <button type="submit" class="btn btn-primary btn-sm">✓ Li e estou ciente</button></form>
+      {% endif %}
+      </div>
+    {% endif %}
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhum aviso no momento.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

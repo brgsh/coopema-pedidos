@@ -1,0 +1,25 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Publicar aviso{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div>
+  <a class="voltar" href="{% url 'avisos' %}">← Avisos</a>
+  <h1>Publicar aviso</h1>
+  <p>O aviso aparece na página inicial do portal de cada cooperado até ser retirado.</p></div></div>
+
+<form method="post" enctype="multipart/form-data" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.tipo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.grupo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.titulo largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.texto largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.evento_em %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.local %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.anexo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.pede_ciencia %}
+  </div>
+  <p class="discreto" style="margin-bottom:.75rem;">Depois de publicado o texto não muda, para que todos tenham confirmado a mesma versão. Para corrigir, retire e publique outro.</p>
+  <button type="submit" class="btn btn-primary">Publicar</button>
+</form>
+{% endblock %}

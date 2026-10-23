@@ -1,0 +1,53 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Solicitações{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Atendimento</h1>
+    <p>Pedidos dos cooperados à direção: assistência, equipamento, documentos, reclamações e sugestões.</p></div>
+  {% if 'atendimento.editar' in permissoes %}<a href="{% url 'solicitacao_nova_equipe' %}" class="btn btn-primary">+ Registrar solicitação</a>{% endif %}
+</div>
+{% include 'atendimento/_abas.html' %}
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ n_andamento }}</div><div class="rotulo-ind">em andamento</div></div>
+  <div class="indicador"><div class="valor" {% if n_novidade %}style="color:var(--verde);"{% endif %}>{{ n_novidade }}</div><div class="rotulo-ind">com mensagem nova do cooperado</div></div>
+  <div class="indicador"><div class="valor" {% if n_atrasadas %}style="color:var(--perigo);"{% endif %}>{{ n_atrasadas }}</div><div class="rotulo-ind">com prazo vencido</div></div>
+  <div class="indicador"><div class="valor">{{ n_sem_responsavel }}</div><div class="rotulo-ind">sem responsável</div></div>
+</div>
+
+<form method="get" class="filtros">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    <option value="andamento" {% if situacao == 'andamento' %}selected{% endif %}>Em andamento</option>
+    <option value="novidade" {% if situacao == 'novidade' %}selected{% endif %}>Com mensagem nova</option>
+    <option value="minhas" {% if situacao == 'minhas' %}selected{% endif %}>Sob minha responsabilidade</option>
+    {% for valor, rotulo in status %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+    <option value="todas" {% if situacao == 'todas' %}selected{% endif %}>Todas</option>
+  </select>
+  <select name="categoria" aria-label="Categoria" onchange="this.form.submit()">
+    <option value="">Todas as categorias</option>
+    {% for valor, rotulo in categorias %}<option value="{{ valor }}" {% if categoria == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+  </select>
+  <input type="search" name="q" value="{{ busca }}" placeholder="Cooperado, assunto ou protocolo" aria-label="Buscar">
+  <button type="submit" class="btn btn-secondary btn-sm">Buscar</button>
+</form>
+
+<div class="lista">
+  {% for s in solicitacoes %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'solicitacao_detalhe' s.pk %}">{{ s.protocolo }} — {{ s.assunto }}</a>
+        {% include 'atendimento/_status.html' %}
+        {% if s.novidade_equipe %}<span class="selo selo-ativo">nova mensagem</span>{% endif %}
+        {% if s.prioridade == 'urgente' or s.prioridade == 'alta' %}<span class="selo selo-cancelado">{{ s.get_prioridade_display|lower }}</span>{% endif %}</div>
+      <div class="discreto">{{ s.cooperado }} · {{ s.get_categoria_display }} · aberta em {{ s.aberta_em|date:"d/m/Y" }}
+        {% if s.responsavel %} · com {{ s.responsavel.get_full_name|default:s.responsavel.username }}{% endif %}
+        {% if s.prazo %} · prazo {% if s.atrasada %}<strong class="saldo-zero">{{ s.prazo|date:"d/m" }} (vencido)</strong>{% else %}{{ s.prazo|date:"d/m" }}{% endif %}{% endif %}</div>
+    </div>
+    <div class="botoes"><a href="{% url 'solicitacao_detalhe' s.pk %}" class="btn btn-secondary btn-sm">Abrir</a></div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhuma solicitação nesta situação.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

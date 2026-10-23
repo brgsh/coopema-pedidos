@@ -10,6 +10,23 @@
   </div>
 </div>
 
+{% for aviso in avisos_pendentes %}
+<div class="aviso aviso-info">
+  <strong>{{ aviso.titulo }}</strong>
+  {% include 'atendimento/_aviso_corpo.html' %}
+  <form method="post" action="{% url 'dar_ciencia' aviso.pk %}" style="margin-top:.6rem;">{% csrf_token %}
+    <input type="hidden" name="voltar" value="portal">
+    <button type="submit" class="btn btn-primary btn-sm">✓ Li e estou ciente</button></form>
+</div>
+{% endfor %}
+
+{% if respostas_novas %}
+<div class="aviso aviso-atencao">
+  <strong>A COOPEMA respondeu</strong>
+  {% for s in respostas_novas %}<a href="{% url 'minha_solicitacao' s.pk %}">{{ s.assunto }} ({{ s.protocolo }}) — {{ s.get_status_display|lower }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+</div>
+{% endif %}
+
 <div class="indicadores">
   <div class="indicador"><div class="valor" style="color:var(--verde);">{{ resumo.a_receber|reais }}</div><div class="rotulo-ind">a receber</div></div>
   <div class="indicador"><div class="valor">{{ resumo.previsto|reais }}</div><div class="rotulo-ind">previsto (confirmado, ainda não conferido)</div></div>
@@ -65,5 +82,6 @@
   <a href="{% url 'minhas_notas' %}" class="btn btn-secondary">Enviar nota fiscal</a>
   <a href="{% url 'meu_extrato' %}" class="btn btn-secondary">Extrato</a>
   <a href="{% url 'meu_cadastro' %}" class="btn btn-secondary">Meu cadastro</a>
+  <a href="{% url 'minhas_solicitacoes' %}?nova=1" class="btn btn-secondary">Fazer uma solicitação</a>
 </div>
 {% endblock %}

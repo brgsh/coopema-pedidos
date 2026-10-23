@@ -1,0 +1,31 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Solicitações{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Solicitações à COOPEMA</h1>
+  <p>Peça assistência, equipamento, documentos ou mande uma reclamação ou sugestão. Cada pedido recebe um protocolo e você acompanha a resposta aqui.</p></div></div>
+
+{% if abrir %}
+<h2 class="secao" style="margin-top:0;">Nova solicitação</h2>
+{% include 'atendimento/_form_solicitacao.html' %}
+{% else %}
+<div class="botoes" style="margin-bottom:1.25rem;"><a href="?nova=1" class="btn btn-primary">+ Nova solicitação</a></div>
+{% endif %}
+
+<h2 class="secao">Minhas solicitações</h2>
+<div class="lista">
+  {% for s in solicitacoes %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'minha_solicitacao' s.pk %}">{{ s.assunto }}</a>
+        {% include 'atendimento/_status.html' %}
+        {% if s.novidade_cooperado %}<span class="selo selo-ativo">resposta nova</span>{% endif %}</div>
+      <div class="discreto">Protocolo {{ s.protocolo }} · {{ s.get_categoria_display }} · aberta em {{ s.aberta_em|date:"d/m/Y" }} · última movimentação {{ s.atualizada_em|date:"d/m/Y" }}</div>
+    </div>
+    <div class="botoes"><a href="{% url 'minha_solicitacao' s.pk %}" class="btn btn-secondary btn-sm">Abrir</a></div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Você ainda não fez nenhuma solicitação.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

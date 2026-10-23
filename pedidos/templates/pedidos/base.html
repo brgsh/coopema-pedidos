@@ -24,6 +24,7 @@
       {% if user.is_staff %}
         <a href="{% url 'admin_painel' %}" {% if nome == 'admin_painel' or nome == 'admin_pedidos_cliente' or nome == 'admin_novo_pedido' %}class="ativo"{% endif %}>Painel</a>
         {% if 'fornecimentos.ver' in permissoes %}<a href="{% url 'distribuir' %}" {% if area == 'fornecimentos' %}class="ativo"{% endif %}>Fornecimentos</a>{% endif %}
+        {% if 'atendimento.ver' in permissoes %}<a href="{% url 'solicitacoes' %}" {% if area == 'atendimento' %}class="ativo"{% endif %}>Atendimento{% if novidades_atendimento %} ({{ novidades_atendimento }}){% endif %}</a>{% endif %}
         {% if 'cooperados.ver' in permissoes %}<a href="{% url 'cooperados_lista' %}" {% if area == 'cooperados' %}class="ativo"{% endif %}>Cooperados</a>{% endif %}
         <a href="{% url 'clientes_lista' %}" {% if aba and not area %}class="ativo"{% endif %}>Cadastros</a>
         {% if 'auditoria' in permissoes %}<a href="{% url 'auditoria' %}" {% if nome == 'auditoria' %}class="ativo"{% endif %}>Auditoria</a>{% endif %}
@@ -32,6 +33,8 @@
         <a href="{% url 'meus_fornecimentos' %}" {% if nome == 'meus_fornecimentos' %}class="ativo"{% endif %}>Pedidos</a>
         <a href="{% url 'minhas_notas' %}" {% if nome == 'minhas_notas' %}class="ativo"{% endif %}>Notas fiscais</a>
         <a href="{% url 'meu_extrato' %}" {% if nome == 'meu_extrato' %}class="ativo"{% endif %}>Extrato</a>
+        <a href="{% url 'minhas_solicitacoes' %}" {% if nome == 'minhas_solicitacoes' or nome == 'minha_solicitacao' %}class="ativo"{% endif %}>Solicitações{% if novas_respostas %} ({{ novas_respostas }}){% endif %}</a>
+        <a href="{% url 'meus_avisos' %}" {% if nome == 'meus_avisos' %}class="ativo"{% endif %}>Avisos{% if avisos_a_confirmar %} ({{ avisos_a_confirmar }}){% endif %}</a>
         <a href="{% url 'meu_cadastro' %}" {% if nome == 'meu_cadastro' %}class="ativo"{% endif %}>Meu cadastro</a>
       {% else %}
         <a href="{% url 'painel' %}" {% if nome == 'painel' %}class="ativo"{% endif %}>Fazer pedido</a>

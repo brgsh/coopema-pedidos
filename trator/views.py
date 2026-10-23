@@ -247,11 +247,24 @@ def executar_enviar(request, servico_id):
                          'avisos': avisos})
 
 
+# ─── App instalável (PWA) ────────────────────────────────────────────────────
+# Servidos na raiz para valerem no site todo. Sem login: não têm dado de ninguém.
+
 def service_worker(request):
-    """Guarda a tela de execução e os arquivos estáticos para abrir sem internet. Servido na raiz (escopo /)."""
+    """Tela de execução sem internet, aviso de "sem internet" e envio da fila em segundo plano (Android)."""
     resposta = HttpResponse(render_to_string('trator/sw.js'), content_type='application/javascript')
     resposta['Cache-Control'] = 'no-cache'
     return resposta
+
+
+def manifesto(request):
+    resposta = HttpResponse(render_to_string('trator/manifest.webmanifest'), content_type='application/manifest+json')
+    resposta['Cache-Control'] = 'no-cache'
+    return resposta
+
+
+def offline(request):
+    return render(request, 'trator/offline.html')
 
 
 @requer('trator.ver')

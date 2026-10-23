@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: app instalável no celular
+- O sistema pode ser instalado como app no Android (botão "Instalar") e no iPhone ("Adicionar à Tela de
+  Início"), com ícone da COOPEMA e tela cheia. Atualiza sozinho.
+- No Android, os registros do trator guardados sem internet são enviados quando o sinal volta, mesmo com o app
+  fechado; ao registrar, o envio também continua se o app for fechado logo em seguida.
+- Sem internet, páginas não guardadas mostram um aviso da COOPEMA em vez do erro do navegador.
+- O celular é orientado a não apagar os registros guardados quando faltar espaço.
+
 ### Novo: execução do trator sem internet
 - Tela nova do operador ("Iniciar/Continuar" na agenda): registra saída, início e fim **mesmo sem sinal**. Os
   registros ficam numa fila no celular e são enviados sozinhos, na ordem, quando houver internet; a OS usa a hora

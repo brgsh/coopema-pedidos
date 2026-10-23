@@ -6,6 +6,11 @@
   <meta name="theme-color" content="#5C3A1E">
   <title>{% block title %}Sistema de Pedidos{% endblock %} — COOPEMA</title>
   <link rel="stylesheet" href="{% static 'pedidos/estilo.css' %}">
+  <link rel="manifest" href="{% url 'manifesto' %}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{% static 'pedidos/icone-192.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'pedidos/apple-touch-icon.png' %}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="COOPEMA">
   {% if user.is_staff %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
   <script>document.documentElement.classList.add('js');</script>
 </head>
@@ -78,7 +83,9 @@
   });
 })();
 </script>
-{% if user.is_staff %}<script src="{% static 'pedidos/fila.js' %}"></script>{% endif %}
+{% if user.is_staff %}<script src="{% static 'pedidos/fila-nucleo.js' %}"></script>
+<script src="{% static 'pedidos/fila.js' %}"></script>{% endif %}
+<script src="{% static 'pedidos/app.js' %}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

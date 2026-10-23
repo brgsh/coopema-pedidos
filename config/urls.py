@@ -1,14 +1,16 @@
 from django.contrib import admin
 from django.urls import include, path
 
-from trator.views import service_worker
+from trator.views import manifesto, offline, service_worker
 
 admin.site.site_header = 'COOPEMA — Administração'
 admin.site.site_title = 'COOPEMA'
 
 urlpatterns = [
-    # Na raiz para valer em todo o site (a tela de execução do trator abre sem internet).
+    # App instalável: na raiz para valer em todo o site.
     path('sw.js', service_worker, name='service_worker'),
+    path('manifest.webmanifest', manifesto, name='manifesto'),
+    path('offline/', offline, name='offline'),
     path('admin/', admin.site.urls),
     path('', include('cooperados.urls')),
     path('', include('fornecimentos.urls')),

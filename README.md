@@ -143,6 +143,17 @@ obrigatória; as demais (CPF, MATRICULA, CODIGO_MS2, TELEFONE, EMAIL, NASCIMENTO
 CAF_VALIDADE, OBSERVACOES) são opcionais. Com qualquer erro nada é gravado. Quem já existe (mesmo CPF ou, sem CPF,
 mesmo nome) é mantido. O acesso ao portal é criado depois, na ficha de cada cooperado.
 
+## App no celular
+O sistema pode ser instalado como app (sem loja), para todos os perfis:
+- **Android (Chrome):** aparece a faixa "Instale o app da COOPEMA" → **Instalar** (ou menu ⋮ → Instalar app).
+- **iPhone (Safari):** Compartilhar → **Adicionar à Tela de Início** (o sistema mostra a dica).
+
+O app abre em tela cheia, com o ícone da COOPEMA, e se atualiza sozinho a cada mudança no sistema. No Android,
+os registros do trator guardados sem internet são enviados quando o sinal volta **mesmo com o app fechado**
+(no iPhone, só com o app aberto). Sem internet, páginas que não foram guardadas mostram um aviso em vez do erro
+do navegador. Arquivos: `trator/templates/trator/sw.js` (service worker), `manifest.webmanifest`,
+`pedidos/static/pedidos/app.js` (instalação), `fila-nucleo.js` (fila usada pela página e pelo service worker).
+
 ## Registro de alterações
 
 - **No código:** cada mudança é um commit no GitHub. As que vão para o ar entram no [CHANGELOG.md](CHANGELOG.md).

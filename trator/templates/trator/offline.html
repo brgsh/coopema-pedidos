@@ -1,0 +1,23 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#5C3A1E">
+  <title>Sem internet — COOPEMA</title>
+  <link rel="stylesheet" href="{% static 'pedidos/estilo.css' %}">
+</head>
+<body>
+<main>
+  <div class="card" style="margin-top:2rem;">
+    <h1 style="margin-bottom:.5rem;">Sem internet</h1>
+    <p>Esta página precisa de internet. Os registros do trator feitos neste celular continuam guardados e são enviados quando o sinal voltar.</p>
+    <p class="discreto" style="margin-top:.75rem;">Para registrar o serviço sem sinal, use a tela do serviço que você abriu antes, ainda com internet (botão Iniciar ou Continuar na agenda do trator).</p>
+    <div class="botoes" style="margin-top:1rem;">
+      <button type="button" class="btn btn-primary" onclick="history.back()">← Voltar</button>
+      <button type="button" class="btn btn-secondary" onclick="location.reload()">Tentar de novo</button>
+    </div>
+  </div>
+</main>
+</body>
+</html>

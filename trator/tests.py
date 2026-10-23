@@ -440,11 +440,31 @@ class SemInternetTests(Base):
         with self.assertRaisesMessage(ValidationError, 'esperava "Saída"'):
             self.etapa(s, '1200', etapa=Registro.INICIO)
 
-    def test_service_worker_e_fila(self):
+    def test_app_instalavel(self):
         resposta = self.client.get('/sw.js')
         self.assertEqual(resposta['Content-Type'], 'application/javascript')
         self.assertContains(resposta, 'executar')
-        self.client.force_login(self.operador)
-        self.assertContains(self.client.get(reverse('trator')), 'fila.js')
+        self.assertContains(resposta, 'fila-nucleo')
+        self.assertContains(resposta, "'sync'")
+        import json
+        manifesto = json.loads(self.client.get('/manifest.webmanifest').content)
+        self.assertEqual((manifesto['display'], manifesto['start_url']), ('standalone', '/'))
+        self.assertEqual({i['purpose'] for i in manifesto['icons']}, {'any', 'maskable'})
+        self.assertContains(self.client.get('/offline/'), 'Sem internet')
+
+        # Quem precisa trocar a senha também recebe os arquivos do app (não são redirecionados).
+        self.ana.user.cooperado.trocar_senha = True
+        self.ana.save()
         self.client.force_login(self.ana.user)
-        self.assertNotContains(self.client.get(reverse('portal')), 'fila.js')
+        self.assertEqual(self.client.get('/sw.js').status_code, 200)
+        self.assertEqual(self.client.get('/manifest.webmanifest').status_code, 200)
+
+    def test_service_worker_e_fila(self):
+        self.client.force_login(self.operador)
+        pagina = self.client.get(reverse('trator'))
+        self.assertContains(pagina, 'fila-nucleo.js')
+        self.assertContains(pagina, 'rel="manifest"')
+        self.client.force_login(self.ana.user)
+        portal = self.client.get(reverse('portal'))
+        self.assertNotContains(portal, 'fila.js')
+        self.assertContains(portal, 'app.js')

@@ -9,6 +9,7 @@
     <h1>{{ servico.tipo }}</h1>
     <p><strong>{{ servico.cooperado }}</strong>{% if servico.local %} · {{ servico.local }}{% endif %}
       {% if servico.cooperado.telefone %} · <a href="tel:{{ servico.cooperado.telefone }}">📞 {{ servico.cooperado.telefone }}</a>{% endif %}</p>
+    {% if servico.data_agendada %}<p><strong>Agendado: {{ servico.data_agendada|date:"D d/m" }}{% if servico.hora_agendada %} às {{ servico.hora_agendada|time:"H:i" }}{% endif %}</strong></p>{% endif %}
     <p class="discreto">{{ servico.trator }}{% if servico.implemento %} + {{ servico.implemento }}{% endif %}{% if servico.area_estimada %} · {{ servico.area_estimada|qtd }} ha estimados{% endif %}{% if servico.observacoes %} · {{ servico.observacoes }}{% endif %}</p>
   </div>
 </div>

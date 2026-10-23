@@ -9,8 +9,15 @@
 
 <form method="post" class="card" style="margin-bottom:1.25rem;">
   {% csrf_token %}<input type="hidden" name="form" value="taxa">
-  <div class="grade-form">{% include 'pedidos/cadastros/_campo.html' with campo=taxa_form.taxa_deslocamento %}</div>
-  <button type="submit" class="btn btn-primary btn-sm">Salvar taxa</button>
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=taxa_form.taxa_deslocamento %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=taxa_form.expediente_inicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=taxa_form.expediente_fim %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=taxa_form.pausa_inicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=taxa_form.pausa_fim %}
+  </div>
+  <p class="discreto" style="margin-bottom:.75rem;">O produtor escolhe o horário de início de 30 em 30 minutos dentro do expediente, fora do intervalo.</p>
+  <button type="submit" class="btn btn-primary btn-sm">Salvar taxa e expediente</button>
 </form>
 
 <h2 class="secao">Serviços</h2>

@@ -106,9 +106,14 @@ combustível é custo da COOPEMA (fica registrado para o controle de custos, nã
 0. **Serviços e preços** (administrador): cadastre os serviços (lavração, gradagem, roçada…) com o valor por hora e
    a taxa de deslocamento. **Equipamentos e custos**: cadastre o trator (horímetro atual, revisão a cada X horas) e os
    implementos.
-1. O cooperado pede pelo portal (Trator → Pedir serviço): serviço, propriedade/talhão, área, período e observações.
-   A equipe também registra pedidos feitos por telefone.
-2. A equipe aprova e agenda: data, trator, implemento e operador. O valor por hora e a taxa daquele dia ficam
+1. O cooperado pede pelo portal (Trator → Pedir serviço): serviço, propriedade/talhão, área, **data desejada e
+   horário de início** (de 30 em 30 minutos dentro do expediente — padrão 08h às 19h, sem atendimento das 12h às
+   14h, configurável em Serviços e preços), "pode ser até" (se aceitar outro dia) e observações. Pode pedir para
+   qualquer data futura. A equipe também registra pedidos feitos por telefone.
+   A propriedade ganha a localização sozinha pelo GPS do operador no primeiro início de serviço lá (base para,
+   no futuro, o sistema organizar a agenda e as rotas).
+2. A equipe aprova e agenda: data, horário, trator, implemento e operador (avisa se ficar fora do que o produtor
+   pediu). O valor por hora e a taxa daquele dia ficam
    gravados no serviço. Equipamento em manutenção não pode ser agendado; dois serviços no mesmo trator e dia geram aviso.
 3. O **operador** abre a **ordem de serviço (OS) do dia** pelo celular (botão Iniciar/Continuar na agenda) e
    registra, cada vez com foto do trator, horímetro, localização GPS e o checklist daquele momento:

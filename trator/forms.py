@@ -1,4 +1,7 @@
+from datetime import datetime
+
 from django import forms
+from django.utils import timezone
 from django.contrib.auth.models import User
 
 from cooperados.models import Cooperado, Propriedade, Talhao
@@ -9,6 +12,14 @@ from .models import (Configuracao, Equipamento, Manutencao, PerguntaChecklist, R
                      validar_foto)
 
 DECIMAL = forms.TextInput(attrs={'inputmode': 'decimal'})
+
+
+def _hora(texto):
+    return datetime.strptime(texto, '%H:%M').time()
+
+
+def _opcoes_horario(configuracao):
+    return [(h.strftime('%H:%M'), h.strftime('%H:%M')) for h in configuracao.horarios()]
 
 
 def _decimal(rotulo, obrigatorio=True, casas=1, **extra):
@@ -22,8 +33,11 @@ class SolicitarForm(forms.Form):
     propriedade = forms.ModelChoiceField(queryset=Propriedade.objects.none(), required=False)
     talhao = forms.ModelChoiceField(label='Talhão', queryset=Talhao.objects.none(), required=False)
     area_estimada = _decimal('Área estimada (ha)', obrigatorio=False, casas=2)
-    periodo_inicio = forms.DateField(label='A partir de', required=False, widget=DATA)
-    periodo_fim = forms.DateField(label='Até', required=False, widget=DATA)
+    data_desejada = forms.DateField(label='Data desejada', widget=DATA,
+                                    help_text='Pode pedir com antecedência, para qualquer data futura.')
+    hora_desejada = forms.TypedChoiceField(label='Horário de início', coerce=_hora)
+    data_limite = forms.DateField(label='Pode ser até', required=False, widget=DATA,
+                                  help_text='Se puder ser em outro dia, até quando. Ajuda a COOPEMA a montar a agenda.')
     prioridade = forms.ChoiceField(choices=Servico.PRIORIDADES, initial='normal')
     observacoes = forms.CharField(label='Observações', required=False, max_length=2000,
                                   widget=forms.Textarea(attrs={'rows': 3}),
@@ -31,6 +45,10 @@ class SolicitarForm(forms.Form):
 
     def __init__(self, *args, cooperado=None, **kwargs):
         super().__init__(*args, **kwargs)
+        configuracao = Configuracao.atual()
+        self.fields['hora_desejada'].choices = [('', '— escolha —')] + _opcoes_horario(configuracao)
+        self.fields['hora_desejada'].help_text = f'Atendimento {configuracao.descricao_expediente()}.'
+        self.fields['data_desejada'].widget.attrs['min'] = timezone.localdate().isoformat()
         self.fields['tipo'].label_from_instance = lambda t: f'{t} — R$ {t.valor_hora:.2f}/h'.replace('.', ',')
         if cooperado is None:
             # Registro pela equipe: escolhe o cooperado; a regra confere se a propriedade é dele.
@@ -47,6 +65,7 @@ class SolicitarForm(forms.Form):
 
 class AgendarForm(forms.Form):
     data = forms.DateField(label='Data', widget=DATA)
+    hora = forms.TypedChoiceField(label='Horário de início', coerce=_hora)
     trator = forms.ModelChoiceField(queryset=Equipamento.objects.filter(tipo=Equipamento.TRATOR, ativo=True))
     implemento = forms.ModelChoiceField(queryset=Equipamento.objects.filter(tipo=Equipamento.IMPLEMENTO, ativo=True),
                                         required=False)
@@ -54,6 +73,7 @@ class AgendarForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['hora'].choices = [('', '— escolha —')] + _opcoes_horario(Configuracao.atual())
         # Operadores primeiro; qualquer um da equipe pode operar.
         self.fields['operador'].queryset = User.objects.filter(is_staff=True, is_active=True).order_by(
             '-equipe__perfil', 'first_name', 'username')
@@ -184,6 +204,19 @@ class TipoServicoForm(forms.ModelForm):
 class ConfiguracaoForm(forms.ModelForm):
     class Meta:
         model = Configuracao
-        fields = ['taxa_deslocamento']
+        fields = ['taxa_deslocamento', 'expediente_inicio', 'expediente_fim', 'pausa_inicio', 'pausa_fim']
         localized_fields = ['taxa_deslocamento']
-        widgets = {'taxa_deslocamento': DECIMAL}
+        widgets = {'taxa_deslocamento': DECIMAL, **{c: forms.TimeInput(attrs={'type': 'time'}, format='%H:%M')
+                   for c in ('expediente_inicio', 'expediente_fim', 'pausa_inicio', 'pausa_fim')}}
+
+    def clean(self):
+        dados = super().clean()
+        inicio, fim = dados.get('expediente_inicio'), dados.get('expediente_fim')
+        pausa_inicio, pausa_fim = dados.get('pausa_inicio'), dados.get('pausa_fim')
+        if inicio and fim and fim <= inicio:
+            self.add_error('expediente_fim', 'O expediente tem que terminar depois de começar.')
+        if bool(pausa_inicio) != bool(pausa_fim):
+            self.add_error('pausa_fim', 'Informe o começo e o fim do intervalo, ou deixe os dois em branco.')
+        elif pausa_inicio and pausa_fim <= pausa_inicio:
+            self.add_error('pausa_fim', 'O intervalo tem que terminar depois de começar.')
+        return dados

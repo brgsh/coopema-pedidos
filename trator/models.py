@@ -11,6 +11,7 @@ O valor por hora e a taxa são copiados para o serviço no agendamento; mudar a 
 """
 
 import os
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -131,10 +132,17 @@ class TipoServico(models.Model):
 
 
 class Configuracao(models.Model):
-    """Uma linha só: parâmetros gerais da cobrança do trator."""
+    """Uma linha só: cobrança e expediente do trator."""
+
+    INTERVALO_MINUTOS = 30  # de quanto em quanto o produtor escolhe o horário
 
     taxa_deslocamento = models.DecimalField('taxa de deslocamento', default=ZERO, **_dinheiro(),
                                             help_text='Cobrada uma vez por serviço.')
+    expediente_inicio = models.TimeField('expediente começa às', default=time(8, 0))
+    expediente_fim = models.TimeField('expediente termina às', default=time(19, 0))
+    pausa_inicio = models.TimeField('sem atendimento das', default=time(12, 0), null=True, blank=True,
+                                    help_text='Intervalo do almoço. Deixe em branco se não houver.')
+    pausa_fim = models.TimeField('até as', default=time(14, 0), null=True, blank=True)
     history = HistoricalRecords()
 
     class Meta:
@@ -147,6 +155,25 @@ class Configuracao(models.Model):
     @classmethod
     def atual(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+    def na_pausa(self, hora):
+        return bool(self.pausa_inicio and self.pausa_fim and self.pausa_inicio <= hora < self.pausa_fim)
+
+    def horarios(self):
+        """Horários de início que o produtor pode escolher (de 30 em 30 minutos, fora da pausa)."""
+        lista, atual = [], datetime.combine(datetime.min, self.expediente_inicio)
+        fim = datetime.combine(datetime.min, self.expediente_fim)
+        while atual < fim:
+            if not self.na_pausa(atual.time()):
+                lista.append(atual.time())
+            atual += timedelta(minutes=self.INTERVALO_MINUTOS)
+        return lista
+
+    def descricao_expediente(self):
+        texto = f'das {self.expediente_inicio:%H:%M} às {self.expediente_fim:%H:%M}'
+        if self.pausa_inicio and self.pausa_fim:
+            texto += f', sem atendimento das {self.pausa_inicio:%H:%M} às {self.pausa_fim:%H:%M}'
+        return texto
 
 
 class Servico(models.Model):
@@ -186,8 +213,11 @@ class Servico(models.Model):
                                verbose_name='talhão')
     area_estimada = models.DecimalField('área estimada (ha)', max_digits=8, decimal_places=2, null=True, blank=True)
     prioridade = models.CharField(max_length=10, choices=PRIORIDADES, default='normal')
-    periodo_inicio = models.DateField('a partir de', null=True, blank=True)
-    periodo_fim = models.DateField('até', null=True, blank=True)
+    # O que o produtor pediu. Data limite = até quando ele aceita (folga para a COOPEMA montar a agenda e,
+    # no futuro, organizar rotas juntando pedidos próximos).
+    data_desejada = models.DateField('data desejada', null=True, blank=True)
+    hora_desejada = models.TimeField('horário de início desejado', null=True, blank=True)
+    data_limite = models.DateField('pode ser até', null=True, blank=True)
     observacoes = models.TextField('observações', blank=True)
     status = models.CharField('situação', max_length=20, choices=STATUS, default=SOLICITADO)
     motivo = models.CharField('motivo', max_length=500, blank=True, help_text='Da recusa ou do cancelamento.')
@@ -196,6 +226,7 @@ class Servico(models.Model):
 
     # Agenda
     data_agendada = models.DateField('data agendada', null=True, blank=True)
+    hora_agendada = models.TimeField('horário agendado', null=True, blank=True)
     trator = models.ForeignKey(Equipamento, on_delete=models.PROTECT, related_name='servicos', null=True, blank=True,
                                limit_choices_to={'tipo': Equipamento.TRATOR})
     implemento = models.ForeignKey(Equipamento, on_delete=models.PROTECT, related_name='servicos_implemento',

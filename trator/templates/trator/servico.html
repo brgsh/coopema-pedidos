@@ -25,10 +25,10 @@
 <div class="card" style="margin-bottom:1.25rem;">
   <dl class="credenciais">
     <dt>Onde</dt><dd>{{ servico.local|default:"não informado" }}{% if servico.area_estimada %} · {{ servico.area_estimada|qtd }} ha estimados{% endif %}</dd>
-    {% if servico.periodo_inicio or servico.periodo_fim %}<dt>Período desejado</dt><dd>{% if servico.periodo_inicio %}a partir de {{ servico.periodo_inicio|date:"d/m/Y" }}{% endif %}{% if servico.periodo_fim %} até {{ servico.periodo_fim|date:"d/m/Y" }}{% endif %}</dd>{% endif %}
+    {% if servico.data_desejada %}<dt>Pedido para</dt><dd>{{ servico.data_desejada|date:"l, d/m/Y" }}{% if servico.hora_desejada %} às {{ servico.hora_desejada|time:"H:i" }}{% endif %}{% if servico.data_limite and servico.data_limite != servico.data_desejada %} <span class="discreto">(pode ser até {{ servico.data_limite|date:"d/m/Y" }})</span>{% endif %}</dd>{% endif %}
     {% if servico.prioridade == 'urgente' %}<dt>Prioridade</dt><dd><strong>urgente</strong></dd>{% endif %}
     {% if servico.observacoes %}<dt>Observações</dt><dd>{{ servico.observacoes|linebreaksbr }}</dd>{% endif %}
-    {% if servico.data_agendada %}<dt>Agendado</dt><dd><strong>{{ servico.data_agendada|date:"l, d/m/Y" }}</strong>{% if servico.trator %} · {{ servico.trator }}{% endif %}{% if servico.implemento %} + {{ servico.implemento }}{% endif %}{% if servico.operador %} · operador {{ servico.operador.get_full_name|default:servico.operador.username }}{% endif %}</dd>{% endif %}
+    {% if servico.data_agendada %}<dt>Agendado</dt><dd><strong>{{ servico.data_agendada|date:"l, d/m/Y" }}{% if servico.hora_agendada %} às {{ servico.hora_agendada|time:"H:i" }}{% endif %}</strong>{% if servico.trator %} · {{ servico.trator }}{% endif %}{% if servico.implemento %} + {{ servico.implemento }}{% endif %}{% if servico.operador %} · operador {{ servico.operador.get_full_name|default:servico.operador.username }}{% endif %}</dd>{% endif %}
   </dl>
 </div>
 
@@ -91,6 +91,7 @@
     <h3 style="margin-bottom:.5rem;">{% if servico.status == 'agendado' %}Reagendar{% else %}Aprovar e agendar{% endif %}</h3>
     <div class="grade-form">
       {% include 'pedidos/cadastros/_campo.html' with campo=agendar_form.data %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=agendar_form.hora %}
       {% include 'pedidos/cadastros/_campo.html' with campo=agendar_form.trator %}
       {% include 'pedidos/cadastros/_campo.html' with campo=agendar_form.implemento %}
       {% include 'pedidos/cadastros/_campo.html' with campo=agendar_form.operador %}

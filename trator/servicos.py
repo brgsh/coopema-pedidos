@@ -40,12 +40,25 @@ def _conferir_local(cooperado, propriedade, talhao):
     return propriedade
 
 
-def solicitar(*, cooperado, usuario, tipo, propriedade=None, talhao=None, area_estimada=None, periodo_inicio=None,
-              periodo_fim=None, observacoes='', prioridade='normal'):
+def conferir_horario(hora, campo='horário'):
+    """O horário tem que estar no expediente do trator e fora da pausa do almoço."""
+    configuracao = Configuracao.atual()
+    if hora is None:
+        raise ValidationError(f'Escolha o {campo} de início.')
+    if not (configuracao.expediente_inicio <= hora < configuracao.expediente_fim) or configuracao.na_pausa(hora):
+        raise ValidationError(f'Horário {hora:%H:%M} fora do atendimento do trator '
+                              f'({configuracao.descricao_expediente()}).')
+
+
+def solicitar(*, cooperado, usuario, tipo, data_desejada, hora_desejada, propriedade=None, talhao=None,
+              area_estimada=None, data_limite=None, observacoes='', prioridade='normal'):
     if not tipo.ativo:
         raise ValidationError('Este serviço não está mais disponível.')
-    if periodo_inicio and periodo_fim and periodo_fim < periodo_inicio:
-        raise ValidationError('O fim do período é antes do início.')
+    if data_desejada < timezone.localdate():
+        raise ValidationError('A data desejada já passou.')
+    if data_limite and data_limite < data_desejada:
+        raise ValidationError('O "pode ser até" é antes da data desejada.')
+    conferir_horario(hora_desejada)
     propriedade = _conferir_local(cooperado, propriedade, talhao)
     ano = timezone.localdate().year
     for _ in range(5):
@@ -53,8 +66,9 @@ def solicitar(*, cooperado, usuario, tipo, propriedade=None, talhao=None, area_e
             with transaction.atomic():
                 numero = (Servico.objects.filter(ano=ano).aggregate(m=Max('numero'))['m'] or 0) + 1
                 servico = Servico(ano=ano, numero=numero, cooperado=cooperado, tipo=tipo, propriedade=propriedade,
-                                  talhao=talhao, area_estimada=area_estimada, periodo_inicio=periodo_inicio,
-                                  periodo_fim=periodo_fim, observacoes=(observacoes or '').strip(),
+                                  talhao=talhao, area_estimada=area_estimada, data_desejada=data_desejada,
+                                  hora_desejada=hora_desejada, data_limite=data_limite,
+                                  observacoes=(observacoes or '').strip(),
                                   prioridade=prioridade, solicitado_por=usuario)
                 return _gravar(servico, 'solicitado' if not usuario.is_staff else 'registrado pela equipe')
         except IntegrityError:
@@ -62,9 +76,10 @@ def solicitar(*, cooperado, usuario, tipo, propriedade=None, talhao=None, area_e
     raise ValidationError('Não foi possível gerar o protocolo. Tente de novo.')
 
 
-def agendar(servico, usuario, *, data, trator, implemento=None, operador=None):
+def agendar(servico, usuario, *, data, hora, trator, implemento=None, operador=None):
     """Agenda (ou reagenda). Devolve avisos de conflito, que não impedem o agendamento."""
     _exigir(servico, Servico.SOLICITADO, Servico.AGENDADO)
+    conferir_horario(hora)
     if trator.tipo != Equipamento.TRATOR or (implemento and implemento.tipo != Equipamento.IMPLEMENTO):
         raise ValidationError('Escolha um trator e, se for o caso, um implemento.')
     for equipamento in filter(None, (trator, implemento)):
@@ -75,21 +90,31 @@ def agendar(servico, usuario, *, data, trator, implemento=None, operador=None):
     avisos = []
     for outro in (Servico.objects.filter(status=Servico.AGENDADO, data_agendada=data, trator=trator)
                   .exclude(pk=servico.pk).select_related('cooperado')):
-        avisos.append(f'{trator} já tem {outro.tipo} para {outro.cooperado} nesse dia ({outro.protocolo()}).')
+        horario = f' às {outro.hora_agendada:%H:%M}' if outro.hora_agendada else ''
+        avisos.append(f'{trator} já tem {outro.tipo} para {outro.cooperado} nesse dia{horario} ({outro.protocolo()}).')
     if operador:
         for outro in (Servico.objects.filter(status=Servico.AGENDADO, data_agendada=data, operador=operador)
                       .exclude(pk=servico.pk).exclude(trator=trator)):
             avisos.append(f'O operador já está em outro trator nesse dia ({outro.protocolo()}).')
     reagendar = servico.status == Servico.AGENDADO
-    servico.status, servico.data_agendada = Servico.AGENDADO, data
+    if servico.data_desejada and (data < servico.data_desejada or data > (servico.data_limite or servico.data_desejada)):
+        avisos.append(f'Fora do que o produtor pediu ({_pedido(servico)}). Combine com ele.')
+    servico.status, servico.data_agendada, servico.hora_agendada = Servico.AGENDADO, data, hora
     servico.trator, servico.implemento, servico.operador = trator, implemento, operador
     # O preço vale a partir do agendamento: é o que o cooperado foi avisado.
     servico.valor_hora = servico.tipo.valor_hora
     servico.taxa_deslocamento = Configuracao.atual().taxa_deslocamento
     with transaction.atomic():
-        _gravar(servico, f'{"reagendado" if reagendar else "agendado"} para {data:%d/%m/%Y}')
+        _gravar(servico, f'{"reagendado" if reagendar else "agendado"} para {data:%d/%m/%Y} às {hora:%H:%M}')
         OrdemServico.objects.update_or_create(servico=servico, dia=1, defaults={'data': data})
     return avisos
+
+
+def _pedido(servico):
+    texto = f'{servico.data_desejada:%d/%m}'
+    if servico.data_limite and servico.data_limite != servico.data_desejada:
+        texto += f' a {servico.data_limite:%d/%m}'
+    return texto + (f' às {servico.hora_desejada:%H:%M}' if servico.hora_desejada else '')
 
 
 def recusar(servico, usuario, motivo):
@@ -228,6 +253,12 @@ def registrar_etapa(ordem, usuario, *, horimetro, latitude, longitude, foto_trat
         if alerta:
             avisos.append('Checklist com resposta fora do esperado: a COOPEMA foi avisada.')
 
+        propriedade = servico.propriedade
+        if etapa == Registro.INICIO and propriedade and propriedade.latitude is None:
+            # Primeira vez no local: a propriedade passa a ter localização (base para rotas no futuro).
+            propriedade.latitude, propriedade.longitude = latitude, longitude
+            propriedade._change_reason = f'localização pelo GPS da OS {ordem.numero()}'
+            propriedade.save()
         if ordem.status == OrdemServico.ABERTA:
             # Vale o dia em que de fato aconteceu (pela hora do celular, se veio de um envio atrasado).
             ordem.data = timezone.localtime(capturado_em).date() if capturado_em else timezone.localdate()

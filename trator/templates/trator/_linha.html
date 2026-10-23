@@ -6,8 +6,9 @@
       {% if s.prioridade == 'urgente' %}<span class="selo selo-cancelado">urgente</span>{% endif %}
       {% if s.cobranca == 'a_parte' %}<span class="selo selo-atencao">a pagar</span>{% endif %}</div>
     <div class="discreto">
-      {% if s.data_agendada %}{{ s.data_agendada|date:"D d/m/Y" }}{% if s.trator %} · {{ s.trator }}{% endif %}{% if s.implemento %} + {{ s.implemento }}{% endif %}{% if s.operador %} · {{ s.operador.get_full_name|default:s.operador.username }}{% endif %}
-      {% else %}pedido em {{ s.solicitado_em|date:"d/m/Y" }}{% if s.periodo_inicio %} · quer a partir de {{ s.periodo_inicio|date:"d/m" }}{% endif %}{% if s.periodo_fim %} até {{ s.periodo_fim|date:"d/m" }}{% endif %}{% endif %}
+      {% if s.data_agendada %}{{ s.data_agendada|date:"D d/m/Y" }}{% if s.hora_agendada %} às {{ s.hora_agendada|time:"H:i" }}{% endif %}{% if s.trator %} · {{ s.trator }}{% endif %}{% if s.implemento %} + {{ s.implemento }}{% endif %}{% if s.operador %} · {{ s.operador.get_full_name|default:s.operador.username }}{% endif %}
+      {% elif s.data_desejada %}quer {{ s.data_desejada|date:"D d/m" }}{% if s.hora_desejada %} às {{ s.hora_desejada|time:"H:i" }}{% endif %}{% if s.data_limite and s.data_limite != s.data_desejada %} (pode até {{ s.data_limite|date:"d/m" }}){% endif %}
+      {% else %}pedido em {{ s.solicitado_em|date:"d/m/Y" }}{% endif %}
       {% if s.local %} · {{ s.local }}{% endif %}{% if s.area_estimada %} · {{ s.area_estimada|qtd }} ha{% endif %}
       {% if s.horas is not None %} · {{ s.horas|qtd }} h{% endif %}
     </div>

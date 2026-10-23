@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 from tempfile import TemporaryDirectory
 
@@ -56,12 +56,13 @@ class Base(TestCase):
 
     def pedir(self, **extra):
         dados = {'cooperado': self.ana, 'usuario': self.ana.user, 'tipo': self.lavracao, 'propriedade': self.sitio,
-                 'talhao': self.talhao, 'area_estimada': D('1.5'), **extra}
+                 'talhao': self.talhao, 'area_estimada': D('1.5'), 'data_desejada': self.hoje,
+                 'hora_desejada': time(9, 0), **extra}
         return servicos.solicitar(**dados)
 
     def agendado(self, **extra):
         s = self.pedir(**extra)
-        servicos.agendar(s, self.admin, data=self.hoje, trator=self.trator, implemento=self.grade,
+        servicos.agendar(s, self.admin, data=self.hoje, hora=time(8, 0), trator=self.trator, implemento=self.grade,
                          operador=self.operador)
         return s
 
@@ -126,9 +127,9 @@ class FluxoTests(Base):
             self.agendado()
         Manutencao.objects.update(fim=self.hoje)
         amanha = self.hoje + timedelta(days=1)
-        s1, s2 = self.pedir(), self.pedir()
-        self.assertEqual(servicos.agendar(s1, self.admin, data=amanha, trator=self.trator), [])
-        avisos = servicos.agendar(s2, self.admin, data=amanha, trator=self.trator)
+        s1, s2 = self.pedir(data_desejada=amanha), self.pedir(data_desejada=amanha)
+        self.assertEqual(servicos.agendar(s1, self.admin, data=amanha, hora=time(8, 0), trator=self.trator), [])
+        avisos = servicos.agendar(s2, self.admin, data=amanha, hora=time(14, 0), trator=self.trator)
         self.assertIn(s1.protocolo(), avisos[0])
 
     def test_horimetro(self):
@@ -197,11 +198,12 @@ class TelasTests(Base):
         self.client.force_login(self.ana.user)
         self.assertContains(self.client.get(reverse('meus_servicos')), 'Lavração — R$ 150,00/h')
         self.client.post(reverse('meus_servicos'), {'tipo': self.lavracao.pk, 'talhao': self.talhao.pk,
-                                                    'prioridade': 'normal', 'area_estimada': '1,5'})
+                                                    'prioridade': 'normal', 'area_estimada': '1,5',
+                                                    'data_desejada': self.hoje.isoformat(), 'hora_desejada': '08:30'})
         s = Servico.objects.get()
         self.assertEqual((s.cooperado, s.propriedade, s.area_estimada), (self.ana, self.sitio, D('1.5')))
 
-        servicos.agendar(s, self.admin, data=self.hoje, trator=self.trator, operador=self.operador)
+        servicos.agendar(s, self.admin, data=self.hoje, hora=time(8, 30), trator=self.trator, operador=self.operador)
         self.fazer(s, '1200', '1202', combustivel_valor=D('99'))
         portal = self.client.get(reverse('portal'))
         self.assertContains(portal, 'Confirme o serviço de trator')
@@ -286,7 +288,8 @@ class TelasTests(Base):
         s = self.pedir()
         self.client.force_login(self.admin)
         url = reverse('servico_trator', args=[s.pk])
-        self.client.post(url, {'acao': 'agendar', 'agenda-data': self.hoje.isoformat(), 'agenda-trator': self.trator.pk,
+        self.client.post(url, {'acao': 'agendar', 'agenda-data': self.hoje.isoformat(), 'agenda-hora': '14:00',
+                               'agenda-trator': self.trator.pk,
                                'agenda-operador': self.operador.pk})
         s.refresh_from_db()
         self.assertEqual((s.status, s.valor_hora, s.taxa_deslocamento), (Servico.AGENDADO, D('150'), D('40')))
@@ -320,7 +323,9 @@ class TelasTests(Base):
 
     def test_precos_e_liberar_equipamento(self):
         self.client.force_login(self.admin)
-        self.client.post(reverse('trator_precos'), {'form': 'taxa', 'taxa_deslocamento': '55,00'})
+        self.client.post(reverse('trator_precos'), {'form': 'taxa', 'taxa_deslocamento': '55,00',
+                                                    'expediente_inicio': '08:00', 'expediente_fim': '19:00',
+                                                    'pausa_inicio': '12:00', 'pausa_fim': '14:00'})
         self.client.post(reverse('trator_precos'), {'form': 'tipo', 'nome': 'Roçada', 'valor_hora': '120,00',
                                                     'ativo': 'on'})
         self.assertEqual(Configuracao.atual().taxa_deslocamento, D('55'))
@@ -468,3 +473,72 @@ class SemInternetTests(Base):
         portal = self.client.get(reverse('portal'))
         self.assertNotContains(portal, 'fila.js')
         self.assertContains(portal, 'app.js')
+
+
+class HorarioTests(Base):
+    def test_horarios_do_expediente(self):
+        configuracao = Configuracao.atual()
+        horarios = [h.strftime('%H:%M') for h in configuracao.horarios()]
+        self.assertEqual(horarios[0], '08:00')
+        self.assertEqual(horarios[-1], '18:30')
+        self.assertIn('11:30', horarios)
+        self.assertNotIn('12:00', horarios)
+        self.assertNotIn('13:30', horarios)
+        self.assertIn('14:00', horarios)
+        self.assertEqual(len(horarios), 18)
+
+    def test_pedido_exige_data_futura_e_horario_valido(self):
+        with self.assertRaisesMessage(ValidationError, 'fora do atendimento'):
+            self.pedir(hora_desejada=time(12, 30))
+        with self.assertRaisesMessage(ValidationError, 'fora do atendimento'):
+            self.pedir(hora_desejada=time(19, 0))
+        with self.assertRaisesMessage(ValidationError, 'já passou'):
+            self.pedir(data_desejada=self.hoje - timedelta(days=1))
+        with self.assertRaisesMessage(ValidationError, 'antes da data desejada'):
+            self.pedir(data_desejada=self.hoje + timedelta(days=5), data_limite=self.hoje + timedelta(days=2))
+        futuro = self.pedir(data_desejada=self.hoje + timedelta(days=60), hora_desejada=time(14, 0),
+                            data_limite=self.hoje + timedelta(days=65))
+        self.assertEqual((futuro.hora_desejada, futuro.status), (time(14, 0), Servico.SOLICITADO))
+
+    def test_agendamento_com_horario(self):
+        s = self.pedir(data_desejada=self.hoje + timedelta(days=3), hora_desejada=time(9, 0))
+        with self.assertRaisesMessage(ValidationError, 'fora do atendimento'):
+            servicos.agendar(s, self.admin, data=self.hoje, hora=time(13, 0), trator=self.trator)
+        avisos = servicos.agendar(s, self.admin, data=self.hoje, hora=time(16, 0), trator=self.trator)
+        self.assertIn('Fora do que o produtor pediu', avisos[0])
+        self.assertEqual(s.hora_agendada, time(16, 0))
+        self.assertIn('às 16:00', s.history.first().history_change_reason)
+
+    def test_expediente_configuravel(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('trator_precos'), {'form': 'taxa', 'taxa_deslocamento': '40,00',
+                                                    'expediente_inicio': '07:00', 'expediente_fim': '17:00',
+                                                    'pausa_inicio': '', 'pausa_fim': ''})
+        configuracao = Configuracao.atual()
+        self.assertEqual([h.strftime('%H:%M') for h in configuracao.horarios()][:2], ['07:00', '07:30'])
+        self.assertIn(time(12, 0), configuracao.horarios(), 'sem intervalo')
+        self.client.force_login(self.ana.user)
+        tela = self.client.get(reverse('meus_servicos'))
+        self.assertContains(tela, '<option value="07:00">')
+        self.assertContains(tela, 'das 07:00 às 17:00')
+
+    def test_tela_do_produtor_mostra_horarios(self):
+        self.client.force_login(self.ana.user)
+        tela = self.client.get(reverse('meus_servicos'))
+        self.assertContains(tela, '<option value="11:30">')
+        self.assertNotContains(tela, '<option value="12:00">')
+        self.assertContains(tela, 'sem atendimento das 12:00 às 14:00')
+        resposta = self.client.post(reverse('meus_servicos'), {'tipo': self.lavracao.pk, 'prioridade': 'normal',
+                                                               'data_desejada': self.hoje.isoformat(),
+                                                               'hora_desejada': '12:30'})
+        self.assertFalse(Servico.objects.exists())
+        self.assertContains(resposta, 'Horário de início')
+
+    def test_propriedade_ganha_localizacao_no_primeiro_inicio(self):
+        s = self.agendado()
+        self.etapa(s, '1200', latitude=D('-29.000001'), longitude=D('-50.000001'))  # saída: na COOPEMA
+        self.sitio.refresh_from_db()
+        self.assertIsNone(self.sitio.latitude, 'a saída é na COOPEMA, não na propriedade')
+        self.etapa(s, '1200.5', latitude=D('-29.880000'), longitude=D('-50.990000'))
+        self.sitio.refresh_from_db()
+        self.assertEqual((self.sitio.latitude, self.sitio.longitude), (D('-29.880000'), D('-50.990000')))

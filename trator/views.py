@@ -38,6 +38,10 @@ def _avisos(request, avisos):
         messages.warning(request, texto)
 
 
+def _hhmm(hora):
+    return hora.strftime('%H:%M') if hora else ''
+
+
 def _validar(form):
     """Erros do form viram ValidationError, para cair na mesma mensagem das regras."""
     if not form.is_valid():
@@ -49,8 +53,9 @@ def _validar(form):
 def _solicitar(request, form, cooperado):
     d = form.cleaned_data
     return servicos.solicitar(cooperado=cooperado, usuario=request.user, tipo=d['tipo'], propriedade=d['propriedade'],
-                              talhao=d['talhao'], area_estimada=d['area_estimada'], periodo_inicio=d['periodo_inicio'],
-                              periodo_fim=d['periodo_fim'], observacoes=d['observacoes'], prioridade=d['prioridade'])
+                              talhao=d['talhao'], area_estimada=d['area_estimada'], data_desejada=d['data_desejada'],
+                              hora_desejada=d['hora_desejada'], data_limite=d['data_limite'],
+                              observacoes=d['observacoes'], prioridade=d['prioridade'])
 
 
 # ─── Equipe: agenda e serviços ───────────────────────────────────────────────
@@ -59,14 +64,15 @@ def _solicitar(request, form, cooperado):
 def agenda(request):
     base = Servico.objects.select_related('cooperado', 'tipo', 'trator', 'implemento', 'operador', 'propriedade',
                                           'talhao')
-    agendados = base.filter(status__in=(Servico.AGENDADO, Servico.ANDAMENTO)).order_by('data_agendada', 'trator__nome')
+    agendados = base.filter(status__in=(Servico.AGENDADO, Servico.ANDAMENTO)).order_by('data_agendada', 'hora_agendada',
+                                                                                      'trator__nome')
     so_meus = not pode(request.user, 'trator.gerir') and request.GET.get('todos') != '1'
     if so_meus:
         agendados = agendados.filter(operador=request.user)
     equipamentos = list(Equipamento.objects.filter(ativo=True))
     return render(request, 'trator/agenda.html', {
         **AREA, 'aba': 'agenda', 'hoje': timezone.localdate(), 'so_meus': so_meus,
-        'solicitados': base.filter(status=Servico.SOLICITADO).order_by('-prioridade', 'solicitado_em'),
+        'solicitados': base.filter(status=Servico.SOLICITADO).order_by('-prioridade', 'data_desejada', 'hora_desejada'),
         'agendados': agendados,
         'a_conferir': base.filter(status__in=Servico.A_CONFERIR).order_by('executado_em'),
         'a_pagar': base.filter(cobranca=Servico.A_PARTE).order_by('conferido_em'),
@@ -116,8 +122,8 @@ def servico_novo_equipe(request):
 def _executar_acao(request, servico, acao, forms):
     if acao == 'agendar':
         d = _validar(forms['agendar'])
-        _avisos(request, servicos.agendar(servico, request.user, data=d['data'], trator=d['trator'],
-                                          implemento=d['implemento'], operador=d['operador']))
+        _avisos(request, servicos.agendar(servico, request.user, data=d['data'], hora=d['hora'],
+                                          trator=d['trator'], implemento=d['implemento'], operador=d['operador']))
         return f'agendado para {d["data"]:%d/%m/%Y}'
     if acao == 'recusar':
         servicos.recusar(servico, request.user, request.POST.get('motivo'))
@@ -146,7 +152,8 @@ def servico_detalhe(request, servico_id):
 
     forms = {
         'agendar': AgendarForm(request.POST if acao == 'agendar' else None, prefix='agenda', initial={
-            'data': servico.data_agendada or servico.periodo_inicio, 'trator': servico.trator,
+            'data': servico.data_agendada or servico.data_desejada,
+            'hora': _hhmm(servico.hora_agendada or servico.hora_desejada), 'trator': servico.trator,
             'implemento': servico.implemento, 'operador': servico.operador}),
         'conferir': ConferirForm(request.POST if acao == 'conferir' else None, prefix='conferir', initial={
             'horas_cobradas': servico.horas(), 'taxa_deslocamento': servico.taxa_deslocamento}),
@@ -440,6 +447,7 @@ def meus_servicos(request):
     lista = cooperado.servicos_trator.select_related('tipo', 'propriedade', 'talhao')
     return render(request, 'trator/meus.html', {
         'form': form, 'servicos': lista, 'taxa': Configuracao.atual().taxa_deslocamento,
+        'expediente': Configuracao.atual().descricao_expediente(),
         'abrir': request.method == 'POST' or request.GET.get('novo') == '1' or not lista.exists(),
     })
 

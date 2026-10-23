@@ -5,6 +5,16 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: data e horário nos pedidos do trator
+- O produtor escolhe a **data desejada** e o **horário de início** (de 30 em 30 minutos, das 08h às 19h, sem
+  atendimento das 12h às 14h) e, se tiver folga, até quando pode ser. Pode pedir com antecedência para qualquer
+  data futura. Expediente e intervalo configuráveis em Trator → Serviços e preços.
+- O agendamento da equipe passa a ter horário, com aviso quando fica fora da data pedida; a agenda segue a ordem
+  de data e horário, e os pedidos a agendar a ordem da data desejada.
+- As propriedades ganham latitude/longitude, preenchidas pelo GPS do operador no primeiro início de serviço no
+  local — base para a organização automática da agenda e das rotas no futuro.
+- Migração que faltava da lista de perfis (Operador de máquinas): some o aviso do `atualizar.sh`.
+
 ### Novo: app instalável no celular
 - O sistema pode ser instalado como app no Android (botão "Instalar") e no iPhone ("Adicionar à Tela de
   Início"), com ícone da COOPEMA e tela cheia. Atualiza sozinho.

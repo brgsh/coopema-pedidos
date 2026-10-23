@@ -8,7 +8,7 @@
   <h1 style="margin-bottom:.25rem;">Ordem de serviço {{ ordem.numero }}</h1>
   <p class="discreto" style="margin-bottom:1rem;">COOPEMA — Cooperativa dos Pequenos Produtores de Morungava · serviço de trator · dia {{ ordem.dia }}</p>
   <dl class="credenciais">
-    <dt>Data</dt><dd>{{ ordem.data|date:"l, d/m/Y" }}</dd>
+    <dt>Data</dt><dd>{{ ordem.data|date:"l, d/m/Y" }}{% if ordem.dia == 1 and servico.hora_agendada %} · agendado às {{ servico.hora_agendada|time:"H:i" }}{% endif %}</dd>
     <dt>Cooperado</dt><dd>{{ servico.cooperado }}{% if servico.cooperado.cpf %} · CPF {{ servico.cooperado.cpf_formatado }}{% endif %}</dd>
     <dt>Local</dt><dd>{{ servico.local|default:"—" }}</dd>
     <dt>Serviço</dt><dd>{{ servico.tipo }}{% if servico.implemento %} ({{ servico.implemento }}){% endif %}</dd>

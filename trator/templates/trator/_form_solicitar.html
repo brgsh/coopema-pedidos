@@ -7,8 +7,9 @@
     {% include 'pedidos/cadastros/_campo.html' with campo=form.propriedade %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.talhao %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.area_estimada %}
-    {% include 'pedidos/cadastros/_campo.html' with campo=form.periodo_inicio %}
-    {% include 'pedidos/cadastros/_campo.html' with campo=form.periodo_fim %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.data_desejada %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.hora_desejada %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.data_limite %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
   </div>
   <button type="submit" class="btn btn-primary">Enviar pedido</button>

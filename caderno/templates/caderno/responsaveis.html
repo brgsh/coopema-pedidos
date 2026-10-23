@@ -1,0 +1,18 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Responsáveis técnicos{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Caderno de campo</h1><p>Quem responde tecnicamente pelos cadernos. Primeiro crie o acesso em Cadastros → Equipe com o perfil "Responsável técnico"; depois cadastre aqui o registro profissional.</p></div>
+  {% if 'caderno.configurar' in permissoes %}<a href="{% url 'responsavel_novo' %}" class="btn btn-primary">+ Responsável técnico</a>{% endif %}
+</div>
+{% include 'caderno/_abas.html' %}
+<div class="lista">
+  {% for r in responsaveis %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo">{% if 'caderno.configurar' in permissoes %}<a href="{% url 'responsavel_editar' r.pk %}">{{ r }}</a>{% else %}{{ r }}{% endif %}{% if not r.ativo %} <span class="selo selo-cancelado">inativo</span>{% endif %}</div>
+    <div class="discreto">{% if r.padrao %}Responde por todos os cooperados{% else %}{{ r.cooperados.count }} cooperado(s){% endif %}{% if r.telefone %} · {{ r.telefone }}{% endif %}{% if r.email %} · {{ r.email }}{% endif %}</div>
+  </div></div>
+  {% empty %}<div class="card"><p class="vazio">Nenhum responsável técnico cadastrado.</p></div>{% endfor %}
+</div>
+{% endblock %}

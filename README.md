@@ -154,6 +154,27 @@ obrigatória; as demais (CPF, MATRICULA, CODIGO_MS2, TELEFONE, EMAIL, NASCIMENTO
 CAF_VALIDADE, OBSERVACOES) são opcionais. Com qualquer erro nada é gravado. Quem já existe (mesmo CPF ou, sem CPF,
 mesmo nome) é mantido. O acesso ao portal é criado depois, na ficha de cada cooperado.
 
+### Caderno de campo (menu Caderno de campo)
+Atende o mínimo da rastreabilidade de vegetais frescos (INC MAPA/Anvisa 02/2018, alterada pela INC 01/2019) e,
+para orgânicos, a Portaria MAPA 52/2021. Nada é apagado (guarda de 18 meses / 3 anos).
+
+0. **Culturas** (responsável técnico ou administrador): modelo de cada cultura — sigla (vai no lote), dias até a
+   colheita, dias de colheita, produtividade por ha, produto vendido e as **operações de trator** com quantos dias
+   antes do plantio e a folga.
+1. **Reunião de planejamento**: cada produtor assume cultura, talhão, área e data de plantio. Cada **compromisso**
+   abre um **ciclo** no caderno do produtor e já pede o trator conforme o modelo da cultura (janela de datas).
+   Reprogramar o plantio leva junto os pedidos ainda não agendados; cancelar o compromisso cancela os pedidos.
+2. O produtor (pelo portal) ou o responsável técnico/equipe registra: **plantio** (data, forma, origem das
+   sementes/mudas, se orgânicas), **aplicações de insumos** (produto, tipo, dose, área, alvo, carência — só
+   registro —, receituário obrigatório para agrotóxico), **tratos culturais**, **colheitas** (geram o **lote**:
+   produtor-cultura-talhão-data) e **ocorrências**. Os serviços do trator executados entram sozinhos.
+3. **Previsão de colheita** por semana e cultura, pelos ciclos ativos.
+4. **Caderno para fiscalização**: versão para imprimir por produtor e período (padrão: últimos 18 meses), com
+   identificação, responsável técnico, ciclos, registros, lotes e notas de compra de insumos.
+
+Perfil **Responsável técnico** (Cadastros → Equipe): só vê o caderno de campo, onde é administrador. O registro
+profissional (CREA/CFTA) e quem ele atende ficam em Caderno de campo → Responsáveis técnicos.
+
 ## App no celular
 O sistema pode ser instalado como app (sem loja), para todos os perfis:
 - **Android (Chrome):** aparece a faixa "Instale o app da COOPEMA" → **Instalar** (ou menu ⋮ → Instalar app).
@@ -180,6 +201,7 @@ config/            configurações do Django
 cooperados/        cadastro de cooperados, unidades produtivas, documentos e o Portal do Cooperado
   importacao.py    planilha de cooperados
 atendimento/       solicitações à direção (protocolo, mensagens) e avisos com confirmação de ciência
+caderno/           caderno de campo: culturas, reuniões, ciclos, insumos, colheitas/lotes, previsão
 trator/            serviços de trator: pedido, agenda, horímetro, conferência/cobrança, equipamentos e custos
 fornecimentos/     pedidos aos cooperados, tabelas de preço, notas fiscais, extrato e limites PNAE/PAA
   servicos.py      regras: preço de tabela, limites, ciclo do pedido, extrato

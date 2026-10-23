@@ -1,0 +1,45 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Caderno de campo{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Caderno de campo</h1><p>O que é feito em cada talhão, ciclo a ciclo: do compromisso da reunião à colheita.</p></div>
+  {% if 'caderno.editar' in permissoes %}<a href="{% url 'ciclo_novo' %}" class="btn btn-primary">+ Compromisso de plantio</a>{% endif %}
+</div>
+{% include 'caderno/_abas.html' %}
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ n_planejados }}</div><div class="rotulo-ind">planejados</div></div>
+  <div class="indicador"><div class="valor" {% if n_atrasados %}style="color:var(--perigo);"{% endif %}>{{ n_atrasados }}</div><div class="rotulo-ind">com plantio previsto vencido</div></div>
+  <div class="indicador"><div class="valor" style="color:var(--verde);">{{ n_plantados }}</div><div class="rotulo-ind">plantados / em colheita</div></div>
+  <div class="indicador"><div class="valor">{{ n_produtores }}</div><div class="rotulo-ind">produtores com ciclo ativo</div></div>
+</div>
+
+<form method="get" class="filtros">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    <option value="ativos" {% if situacao == 'ativos' %}selected{% endif %}>Ativos</option>
+    {% for valor, rotulo in status %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+    <option value="todos" {% if situacao == 'todos' %}selected{% endif %}>Todos</option>
+  </select>
+  <select name="cultura" aria-label="Cultura" onchange="this.form.submit()">
+    <option value="">Todas as culturas</option>
+    {% for c in culturas %}<option value="{{ c.pk }}" {% if cultura == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}
+  </select>
+  <input type="search" name="q" value="{{ busca }}" placeholder="Cooperado ou propriedade" aria-label="Buscar">
+  <button type="submit" class="btn btn-secondary btn-sm">Buscar</button>
+</form>
+
+<div class="lista">
+  {% for c in ciclos %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'ciclo' c.pk %}">{{ c.cultura }}{% if c.variedade %} {{ c.variedade }}{% endif %} — {{ c.cooperado }}</a> {% include 'caderno/_status.html' %}
+        {% if c.status == 'planejado' and c.plantio_previsto < hoje %}<span class="selo selo-cancelado">plantio atrasado</span>{% endif %}</div>
+      <div class="discreto">{{ c.talhao.propriedade }} · {{ c.talhao.nome }} · {{ c.area|qtd }} ha · {% if c.plantio %}plantado em {{ c.plantio|date:"d/m/Y" }}{% else %}plantio previsto {{ c.plantio_previsto|date:"d/m/Y" }}{% endif %}</div>
+    </div>
+    <div class="botoes"><a href="{% url 'caderno_cooperado' c.cooperado.pk %}" class="btn btn-secondary btn-sm">Caderno do produtor</a></div>
+  </div>
+  {% empty %}<div class="card"><p class="vazio">Nenhum ciclo nesta situação.</p></div>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Caderno de campo — {{ cooperado }}{% endblock %}
+
+{% block content %}
+<form method="get" class="filtros botoes" style="margin-bottom:1rem;">
+  <label>De <input type="date" name="inicio" value="{{ inicio|date:'Y-m-d' }}"></label>
+  <label>até <input type="date" name="fim" value="{{ fim|date:'Y-m-d' }}"></label>
+  <button type="submit" class="btn btn-secondary btn-sm">Ver período</button>
+  <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">🖨 Imprimir</button>
+</form>
+
+<div class="card" style="margin-bottom:1rem;">
+  <h1 style="margin-bottom:.25rem;">Caderno de campo</h1>
+  <p class="discreto" style="margin-bottom:.75rem;">COOPEMA — Cooperativa dos Pequenos Produtores de Morungava · período de {{ inicio|date:"d/m/Y" }} a {{ fim|date:"d/m/Y" }} · emitido em {{ agora|date:"d/m/Y H:i" }}</p>
+  {% include 'caderno/_identificacao.html' %}
+</div>
+
+{% for item in ciclos %}{% with c=item.ciclo %}
+<div class="card" style="margin-bottom:1rem;break-inside:avoid;">
+  <h2 style="margin-bottom:.25rem;">{{ c.cultura }}{% if c.variedade %} — {{ c.variedade }}{% endif %}</h2>
+  <dl class="credenciais" style="margin-bottom:.5rem;">
+    <dt>Talhão</dt><dd>{{ c.talhao.propriedade }} · {{ c.talhao.nome }} · {{ c.area|qtd }} ha</dd>
+    <dt>Plantio</dt><dd>{% if c.plantio %}{{ c.plantio|date:"d/m/Y" }} ({{ c.get_forma_plantio_display|lower }}) · origem: {{ c.origem_material }}{% if c.material_organico %} (orgânica){% endif %}{% else %}previsto {{ c.plantio_previsto|date:"d/m/Y" }}{% endif %}</dd>
+    <dt>Situação</dt><dd>{{ c.get_status_display }}{% if c.responsavel_tecnico %} · RT: {{ c.responsavel_tecnico }}{% endif %}</dd>
+  </dl>
+  {% if item.eventos %}
+  <div class="card-tabela tabela"><table>
+    <thead><tr><th>Data</th><th>Registro</th><th>Detalhes</th></tr></thead>
+    <tbody>{% for e in item.eventos %}{% if e.tipo != 'plantio' %}<tr>
+      <td>{{ e.data|date:"d/m/Y" }}</td>
+      <td>{% if e.tipo == 'aplicacao' %}Insumo — {{ e.obj.get_tipo_display }}{% elif e.tipo == 'operacao' %}{{ e.obj.get_tipo_display }}{% elif e.tipo == 'colheita' %}Colheita{% else %}Ocorrência{% endif %}</td>
+      <td>{% if e.tipo == 'aplicacao' %}{{ e.obj.produto }}{% if e.obj.principio_ativo %} ({{ e.obj.principio_ativo }}){% endif %} · dose {{ e.obj.dose }} · {{ e.obj.area|qtd }} ha{% if e.obj.alvo %} · alvo {{ e.obj.alvo }}{% endif %}{% if e.obj.carencia is not None %} · carência {{ e.obj.carencia }} d{% endif %}{% if e.obj.receituario %} · receituário {{ e.obj.receituario }}{% endif %}{% if e.obj.aplicador %} · aplicador {{ e.obj.aplicador }}{% endif %}
+        {% elif e.tipo == 'operacao' %}{{ e.obj.descricao }}
+        {% elif e.tipo == 'colheita' %}lote <strong>{{ e.obj.lote }}</strong> · {{ e.obj.quantidade|qtd }} {{ c.cultura.unidade }} · destino {{ e.obj.destino }}
+        {% else %}{{ e.obj.get_tipo_display }}: {{ e.obj.descricao }}{% endif %}</td>
+    </tr>{% endif %}{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</div>
+{% endwith %}{% empty %}<div class="card"><p class="vazio">Nenhum ciclo no período.</p></div>{% endfor %}
+
+{% if notas %}
+<div class="card" style="break-inside:avoid;">
+  <h2 style="margin-bottom:.5rem;">Notas de compra de insumos</h2>
+  <div class="card-tabela tabela"><table><tbody>{% for n in notas %}<tr><td>{{ n.data|date:"d/m/Y" }}</td><td>{{ n.fornecedor }}{% if n.numero %} nº {{ n.numero }}{% endif %}</td><td>{{ n.descricao }}</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,7 @@
+<nav class="abas" aria-label="Caderno de campo">
+  <a href="{% url 'caderno' %}" {% if aba == 'ciclos' %}class="ativo" aria-current="page"{% endif %}>Ciclos</a>
+  <a href="{% url 'reunioes' %}" {% if aba == 'reunioes' %}class="ativo" aria-current="page"{% endif %}>Reuniões de planejamento</a>
+  <a href="{% url 'previsao_colheita' %}" {% if aba == 'previsao' %}class="ativo" aria-current="page"{% endif %}>Previsão de colheita</a>
+  <a href="{% url 'culturas' %}" {% if aba == 'culturas' %}class="ativo" aria-current="page"{% endif %}>Culturas</a>
+  <a href="{% url 'responsaveis' %}" {% if aba == 'responsaveis' %}class="ativo" aria-current="page"{% endif %}>Responsáveis técnicos</a>
+</nav>

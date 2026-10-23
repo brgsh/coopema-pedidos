@@ -75,7 +75,9 @@ class TrocarSenhaView(auth_views.PasswordChangeView):
 @login_required
 def inicio(request):
     if request.user.is_staff:
-        return redirect('admin_painel' if pode(request.user, 'pedidos') else 'trator')
+        if pode(request.user, 'pedidos'):
+            return redirect('admin_painel')
+        return redirect('trator' if pode(request.user, 'trator.ver') else 'caderno')
     if hasattr(request.user, 'cooperado'):
         return redirect('portal')
     return redirect('painel')

@@ -1,0 +1,74 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ ciclo.cultura }} — {{ ciclo.cooperado }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% if como_equipe %}{% url 'caderno_cooperado' ciclo.cooperado.pk %}{% else %}{% url 'meu_caderno' %}{% endif %}">← Caderno {% if como_equipe %}de {{ ciclo.cooperado }}{% else %}de campo{% endif %}</a>
+    <h1>{{ ciclo.cultura }}{% if ciclo.variedade %} {{ ciclo.variedade }}{% endif %}</h1>
+    <p>{{ ciclo.talhao.propriedade }} · {{ ciclo.talhao.nome }} · {{ ciclo.area|qtd }} ha{% if ciclo.reuniao %} · compromisso na {{ ciclo.reuniao }}{% endif %}</p>
+  </div>
+  {% include 'caderno/_status.html' with c=ciclo %}
+</div>
+
+<div class="card" style="margin-bottom:1.25rem;">
+  <dl class="credenciais">
+    <dt>Plantio</dt><dd>{% if ciclo.plantio %}{{ ciclo.plantio|date:"d/m/Y" }} ({{ ciclo.get_forma_plantio_display|lower }}){% else %}previsto para <strong>{{ ciclo.plantio_previsto|date:"d/m/Y" }}</strong>{% endif %}</dd>
+    <dt>Colheita prevista</dt><dd>{{ colheita_inicio|date:"d/m" }} a {{ colheita_fim|date:"d/m/Y" }}{% if ciclo.producao_prevista %} · cerca de {{ ciclo.producao_prevista|qtd }} {{ ciclo.cultura.unidade }}{% endif %}</dd>
+    {% if ciclo.colheitas.exists %}<dt>Colhido</dt><dd>{{ ciclo.colhido|qtd }} {{ ciclo.cultura.unidade }}</dd>{% endif %}
+    <dt>Responsável técnico</dt><dd>{{ ciclo.responsavel_tecnico|default:"não definido" }}</dd>
+    {% if ciclo.observacoes %}<dt>Observações</dt><dd>{{ ciclo.observacoes|linebreaksbr }}</dd>{% endif %}
+  </dl>
+</div>
+
+{% if servicos_trator %}
+<h2 class="secao">Trator</h2>
+<div class="lista" style="margin-bottom:1.25rem;">{% for s in servicos_trator %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo">{% if como_equipe %}<a href="{% url 'servico_trator' s.pk %}">{% else %}<a href="{% url 'meu_servico' s.pk %}">{% endif %}{{ s.tipo }}</a> {% include 'trator/_status.html' %}</div>
+    <div class="discreto">{% if s.data_agendada %}agendado {{ s.data_agendada|date:"d/m" }}{% if s.hora_agendada %} às {{ s.hora_agendada|time:"H:i" }}{% endif %}{% elif s.data_desejada %}entre {{ s.data_desejada|date:"d/m" }} e {{ s.data_limite|default:s.data_desejada|date:"d/m" }}{% endif %}{% if s.executado_em %} · feito em {{ s.executado_em|date:"d/m" }}{% endif %}</div>
+  </div></div>
+{% endfor %}</div>
+{% endif %}
+
+{% if pode_registrar %}
+<h2 class="secao">Registrar</h2>
+{% if ciclo.status == 'planejado' %}{% include 'caderno/_registrar.html' with titulo='🌱 Plantio' acao='plantio' form=forms.plantio aberto=forms.plantio.errors %}{% endif %}
+{% include 'caderno/_registrar.html' with titulo='🧪 Aplicação de insumo (agrotóxico, biológico, adubo, calcário)' acao='aplicacao' form=forms.aplicacao aberto=forms.aplicacao.errors %}
+{% include 'caderno/_registrar.html' with titulo='🔧 Trato cultural (capina, irrigação, condução...)' acao='operacao' form=forms.operacao aberto=forms.operacao.errors %}
+{% if ciclo.plantio %}{% include 'caderno/_registrar.html' with titulo='🧺 Colheita (gera o lote)' acao='colheita' form=forms.colheita aberto=forms.colheita.errors %}{% endif %}
+{% include 'caderno/_registrar.html' with titulo='🐛 Ocorrência (praga, doença, clima)' acao='ocorrencia' form=forms.ocorrencia aberto=forms.ocorrencia.errors %}
+{% endif %}
+
+<h2 class="secao">Registros do ciclo</h2>
+{% for e in eventos %}{% include 'caderno/_evento.html' with link_trator=como_equipe %}{% empty %}<p class="discreto">Nada registrado ainda.</p>{% endfor %}
+
+{% if como_equipe and 'caderno.editar' in permissoes and ativo %}
+<h2 class="secao">Plano</h2>
+<div class="card">
+  {% if ciclo.status == 'planejado' %}
+  <form method="post" class="grade-form" style="margin-bottom:1rem;">
+    {% csrf_token %}<input type="hidden" name="acao" value="reprogramar">
+    <div class="campo"><label for="nova-data">Nova data do plantio</label><input id="nova-data" type="date" name="data" required></div>
+    <div class="campo"><label for="motivo-r">Motivo</label><input id="motivo-r" name="motivo" maxlength="200" required></div>
+    <div class="campo"><button type="submit" class="btn btn-secondary">Reprogramar (leva os pedidos de trator junto)</button></div>
+  </form>
+  {% endif %}
+  <div class="botoes">
+    {% if ciclo.status != 'planejado' %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="encerrar"><button type="submit" class="btn btn-secondary btn-sm" onclick="return confirm('Encerrar o ciclo? Ele não recebe mais registros.');">Encerrar ciclo</button></form>{% endif %}
+    <details><summary class="btn btn-danger btn-sm">Cancelar compromisso</summary>
+      <form method="post" style="margin-top:.5rem;">{% csrf_token %}<input type="hidden" name="acao" value="cancelar">
+        <div class="campo"><label for="motivo-c">Motivo</label><input id="motivo-c" name="motivo" maxlength="200" required></div>
+        <button type="submit" class="btn btn-danger btn-sm">Cancelar ciclo e pedidos de trator</button></form></details>
+  </div>
+</div>
+{% endif %}
+
+{% if historico %}
+<h2 class="secao">Histórico do plano</h2>
+<div class="card card-tabela tabela"><table><tbody>
+  {% for h in historico %}<tr><td>{{ h.history_date|date:"d/m/Y H:i" }}</td><td>{% if h.history_user %}{{ h.history_user.get_full_name|default:h.history_user.username }}{% else %}sistema{% endif %}</td><td>{{ h.history_change_reason|default:h.get_status_display }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

@@ -32,6 +32,7 @@
         {% if 'fornecimentos.ver' in permissoes %}<a href="{% url 'distribuir' %}" {% if area == 'fornecimentos' %}class="ativo"{% endif %}>Fornecimentos</a>{% endif %}
         {% if 'atendimento.ver' in permissoes %}<a href="{% url 'solicitacoes' %}" {% if area == 'atendimento' %}class="ativo"{% endif %}>Atendimento{% if novidades_atendimento %} ({{ novidades_atendimento }}){% endif %}</a>{% endif %}
         {% if 'cooperados.ver' in permissoes %}<a href="{% url 'cooperados_lista' %}" {% if area == 'cooperados' %}class="ativo"{% endif %}>Cooperados</a>{% endif %}
+        {% if 'caderno.ver' in permissoes %}<a href="{% url 'caderno' %}" {% if area == 'caderno' %}class="ativo"{% endif %}>Caderno de campo</a>{% endif %}
         {% if 'trator.ver' in permissoes %}<a href="{% url 'trator' %}" {% if area == 'trator' %}class="ativo"{% endif %}>Trator{% if trator_novidades %} ({{ trator_novidades }}){% endif %}</a>{% endif %}
         {% if 'pedidos' in permissoes %}<a href="{% url 'clientes_lista' %}" {% if aba and not area %}class="ativo"{% endif %}>Cadastros</a>{% endif %}
         {% if 'auditoria' in permissoes %}<a href="{% url 'auditoria' %}" {% if nome == 'auditoria' %}class="ativo"{% endif %}>Auditoria</a>{% endif %}
@@ -41,6 +42,7 @@
         <a href="{% url 'minhas_notas' %}" {% if nome == 'minhas_notas' %}class="ativo"{% endif %}>Notas fiscais</a>
         <a href="{% url 'meu_extrato' %}" {% if nome == 'meu_extrato' %}class="ativo"{% endif %}>Extrato</a>
         <a href="{% url 'minhas_solicitacoes' %}" {% if nome == 'minhas_solicitacoes' or nome == 'minha_solicitacao' %}class="ativo"{% endif %}>Solicitações{% if novas_respostas %} ({{ novas_respostas }}){% endif %}</a>
+        <a href="{% url 'meu_caderno' %}" {% if nome == 'meu_caderno' or nome == 'meu_ciclo' %}class="ativo"{% endif %}>Caderno de campo</a>
         <a href="{% url 'meus_servicos' %}" {% if nome == 'meus_servicos' or nome == 'meu_servico' %}class="ativo"{% endif %}>Trator{% if trator_novidades %} ({{ trator_novidades }}){% endif %}</a>
         <a href="{% url 'meus_avisos' %}" {% if nome == 'meus_avisos' %}class="ativo"{% endif %}>Avisos{% if avisos_a_confirmar %} ({{ avisos_a_confirmar }}){% endif %}</a>
         <a href="{% url 'meu_cadastro' %}" {% if nome == 'meu_cadastro' %}class="ativo"{% endif %}>Meu cadastro</a>

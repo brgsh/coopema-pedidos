@@ -1,0 +1,9 @@
+<dl class="credenciais">
+  <dt>Produtor</dt><dd>{{ cooperado }}{% if cooperado.cpf %} · CPF {{ cooperado.cpf_formatado }}{% endif %}{% if cooperado.matricula %} · matrícula {{ cooperado.matricula }}{% endif %}</dd>
+  {% for u in unidades %}
+  <dt>Unidade produtiva</dt><dd>{{ u }}{% if u.caf_numero %} · CAF {{ u.caf_numero }}{% endif %}{% if u.municipio %} · {{ u.municipio }}{% endif %}</dd>
+  {% for p in u.propriedades.all %}<dt>Propriedade</dt><dd>{{ p }}{% if p.localidade %}, {{ p.localidade }}{% endif %}{% if p.municipio %} — {{ p.municipio }}{% endif %}
+    {% if p.latitude is not None %} · coordenadas {{ p.latitude }}, {{ p.longitude }}{% endif %}{% if p.ccir %} · CCIR {{ p.ccir }}{% endif %}{% if p.car %} · CAR {{ p.car }}{% endif %}</dd>{% endfor %}
+  {% endfor %}
+  <dt>Responsável técnico</dt><dd>{% if responsavel %}{{ responsavel }}{% if responsavel.telefone %} · {{ responsavel.telefone }}{% endif %}{% else %}<span class="discreto">não definido</span>{% endif %}</dd>
+</dl>

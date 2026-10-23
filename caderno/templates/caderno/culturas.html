@@ -1,0 +1,20 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Culturas{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Caderno de campo</h1><p>Modelo de cada cultura: ciclo, colheita, produtividade e as operações de trator, com quantos dias antes do plantio. Feito pela COOPEMA.</p></div>
+  {% if 'caderno.configurar' in permissoes %}<a href="{% url 'cultura_nova' %}" class="btn btn-primary">+ Cultura</a>{% endif %}
+</div>
+{% include 'caderno/_abas.html' %}
+<div class="lista">
+  {% for c in culturas %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo">{% if 'caderno.configurar' in permissoes %}<a href="{% url 'cultura_editar' c.pk %}">{{ c }}</a>{% else %}{{ c }}{% endif %} <span class="selo selo-neutro">{{ c.sigla }}</span>{% if not c.ativa %} <span class="selo selo-cancelado">inativa</span>{% endif %}</div>
+    <div class="discreto">Colheita a partir de {{ c.dias_ate_colheita }} dias, por {{ c.dias_de_colheita }} dias{% if c.produtividade %} · {{ c.produtividade|qtd }} {{ c.unidade }}/ha{% endif %}{% if c.produto %} · produto: {{ c.produto }}{% endif %}
+      {% for o in c.operacoes.all %}{% if forloop.first %}<br>Trator: {% endif %}{{ o.servico }} ({{ o.dias_antes }} d antes){% if not forloop.last %}, {% endif %}{% endfor %}</div>
+  </div></div>
+  {% empty %}<div class="card"><p class="vazio">Nenhuma cultura cadastrada.</p></div>{% endfor %}
+</div>
+{% endblock %}

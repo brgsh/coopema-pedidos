@@ -1,0 +1,19 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Compromisso de plantio{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div>
+  <a class="voltar" href="{% if reuniao %}{% url 'reuniao' reuniao.pk %}{% else %}{% url 'caderno' %}{% endif %}">← {% if reuniao %}{{ reuniao }}{% else %}Caderno de campo{% endif %}</a>
+  <h1>Compromisso de plantio</h1>
+  <p>O que o produtor assumiu na reunião. Abre o ciclo no caderno dele e pede o trator conforme o modelo da cultura.</p></div></div>
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}
+  </div>
+  <div class="botoes">
+    <button type="submit" class="btn btn-primary">Registrar compromisso</button>
+    {% if reuniao %}<button type="submit" name="mais" value="1" class="btn btn-secondary">Registrar e lançar outro</button>{% endif %}
+  </div>
+</form>
+{% endblock %}

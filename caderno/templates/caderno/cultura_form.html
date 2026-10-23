@@ -1,0 +1,29 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{% if cultura %}{{ cultura }}{% else %}Nova cultura{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'culturas' %}">← Culturas</a>
+  <h1>{% if cultura %}{{ cultura }}{% else %}Nova cultura{% endif %}</h1></div></div>
+<form method="post" class="card" style="margin-bottom:1.25rem;">
+  {% csrf_token %}<input type="hidden" name="form" value="cultura">
+  <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  <button type="submit" class="btn btn-primary">Salvar</button>
+</form>
+
+{% if cultura %}
+<h2 class="secao">Operações de trator do modelo</h2>
+<p class="discreto" style="margin:-.25rem 0 .75rem;">A cada compromisso de plantio, o sistema pede estes serviços ao trator na data certa. Mudanças valem para os próximos compromissos.</p>
+{% if operacoes %}
+<div class="card card-tabela tabela" style="margin-bottom:1rem;"><table>
+  <thead><tr><th>Serviço</th><th class="num">Dias antes do plantio</th><th class="num">Folga</th><th></th></tr></thead>
+  <tbody>{% for o in operacoes %}<tr><td>{{ o.servico }}</td><td class="num">{{ o.dias_antes }}</td><td class="num">{{ o.folga }} dias</td>
+    <td class="acoes-celula"><form method="post">{% csrf_token %}<input type="hidden" name="remover" value="{{ o.pk }}"><button type="submit" class="btn btn-secondary btn-sm">Retirar</button></form></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+<form method="post" class="card">
+  {% csrf_token %}<input type="hidden" name="form" value="operacao">
+  <div class="grade-form">{% for campo in operacao_form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  <button type="submit" class="btn btn-secondary">+ Incluir operação</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{% load pedidos_extras %}
+<div class="card" style="margin-bottom:.6rem;">
+  <div class="discreto" style="margin-bottom:.25rem;"><strong>{{ e.data|date:"d/m/Y" }}</strong> ·
+    {% if e.tipo == 'plantio' %}Plantio{% elif e.tipo == 'aplicacao' %}Aplicação — {{ e.obj.get_tipo_display }}{% elif e.tipo == 'operacao' %}{{ e.obj.get_tipo_display }}{% elif e.tipo == 'colheita' %}Colheita{% else %}Ocorrência — {{ e.obj.get_tipo_display }}{% endif %}
+    {% if e.tipo != 'plantio' %} · {{ e.obj.registrado_por.get_full_name|default:e.obj.registrado_por.username }}{% endif %}</div>
+  {% if e.tipo == 'plantio' %}
+    {{ e.obj.get_forma_plantio_display }} de {{ e.obj.area|qtd }} ha{% if e.obj.variedade %} · {{ e.obj.variedade }}{% endif %} · origem: {{ e.obj.origem_material }}{% if e.obj.material_organico %} (orgânica){% endif %}
+  {% elif e.tipo == 'aplicacao' %}
+    <strong>{{ e.obj.produto }}</strong>{% if e.obj.principio_ativo %} ({{ e.obj.principio_ativo }}){% endif %} · {{ e.obj.dose }} · {{ e.obj.area|qtd }} ha
+    {% if e.obj.alvo %} · alvo: {{ e.obj.alvo }}{% endif %}{% if e.obj.carencia is not None %} · carência {{ e.obj.carencia }} dias{% endif %}
+    {% if e.obj.receituario %} · receituário {{ e.obj.receituario }}{% endif %}{% if e.obj.receituario_arquivo %} · <a href="{% url 'caderno_arquivo' 'receituario' e.obj.pk %}" target="_blank">📄 receituário</a>{% endif %}
+    {% if e.obj.aplicador %} · aplicou: {{ e.obj.aplicador }}{% endif %}
+  {% elif e.tipo == 'operacao' %}
+    {{ e.obj.descricao }}{% if e.obj.horas and not e.obj.servico_trator %} · {{ e.obj.horas|qtd }} h{% endif %}
+    {% if e.obj.servico_trator and link_trator %} · <a href="{% url 'servico_trator' e.obj.servico_trator.pk %}">ver serviço</a>{% endif %}
+  {% elif e.tipo == 'colheita' %}
+    <strong>{{ e.obj.quantidade|qtd }} {{ ciclo.cultura.unidade }}</strong> · lote <strong>{{ e.obj.lote }}</strong> · destino: {{ e.obj.destino }}
+  {% else %}
+    {{ e.obj.descricao }}{% if e.obj.intensidade %} · intensidade {{ e.obj.get_intensidade_display|lower }}{% endif %}{% if e.obj.foto %} · <a href="{% url 'caderno_arquivo' 'ocorrencia' e.obj.pk %}" target="_blank">📷 foto</a>{% endif %}
+  {% endif %}
+  {% if e.tipo != 'plantio' and e.obj.observacoes %}<div class="discreto" style="margin-top:.25rem;">{{ e.obj.observacoes|linebreaksbr }}</div>{% endif %}
+</div>

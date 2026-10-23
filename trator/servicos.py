@@ -407,6 +407,8 @@ def _concluir(servico, usuario, area_atendida):
         servico.taxa_deslocamento = Configuracao.atual().taxa_deslocamento
     servico.status, servico.respondido_em, servico.divergencia = Servico.EXECUTADO, None, ''
     _gravar(servico, f'executado: {servico.horas_trabalhadas:g} h em {servico.dias} dia(s)')
+    from caderno.servicos import lancar_servico_trator  # o caderno depende do trator; aqui só na hora de usar
+    lancar_servico_trator(servico)
 
 
 def responder_cooperado(servico, acao, texto=''):

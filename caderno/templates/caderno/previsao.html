@@ -1,0 +1,25 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Previsão de colheita{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Caderno de campo</h1>
+  <p>Quanto deve ser colhido por semana, pelos ciclos ativos e pelo modelo de cada cultura (produtividade × área, dividida pelos dias de colheita).</p></div></div>
+{% include 'caderno/_abas.html' %}
+<div class="botoes" style="margin-bottom:1rem;">
+  <a href="?inicio={{ anterior|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">← 8 semanas antes</a>
+  <a href="?inicio={{ proxima|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">8 semanas depois →</a>
+</div>
+{% if linhas %}
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Cultura</th>{% for s in semanas %}<th class="num">{{ s|date:"d/m" }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for l in linhas %}<tr>
+      <td><strong>{{ l.cultura }}</strong><br><span class="discreto">{{ l.cultura.unidade }} · {{ l.produtores|length }} produtor{{ l.produtores|length|pluralize:"es" }}</span></td>
+      {% for v in l.semanas %}<td class="num">{% if v %}{{ v|qtd }}{% else %}<span class="discreto">—</span>{% endif %}</td>{% endfor %}
+    </tr>{% endfor %}</tbody>
+  </table>
+</div>
+<p class="discreto" style="margin-top:.5rem;">Semanas começando na segunda-feira. Só entram culturas com produtividade cadastrada.</p>
+{% else %}<div class="card"><p class="vazio">Nenhuma colheita prevista nestas semanas (ou as culturas não têm produtividade cadastrada).</p></div>{% endif %}
+{% endblock %}

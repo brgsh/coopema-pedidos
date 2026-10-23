@@ -1,0 +1,18 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Reuniões de planejamento{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Caderno de campo</h1><p>Na reunião, cada produtor assume o que vai plantar. Cada compromisso abre um ciclo no caderno dele.</p></div>
+  {% if 'caderno.editar' in permissoes %}<a href="{% url 'reuniao_nova' %}" class="btn btn-primary">+ Reunião</a>{% endif %}
+</div>
+{% include 'caderno/_abas.html' %}
+<div class="lista">
+  {% for r in reunioes %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo"><a href="{% url 'reuniao' r.pk %}">{{ r.titulo }}</a></div>
+    <div class="discreto">{{ r.data|date:"d/m/Y" }} · {{ r.n }} compromisso{{ r.n|pluralize }} de {{ r.produtores }} produtor{{ r.produtores|pluralize:"es" }}</div>
+  </div><div class="botoes"><a href="{% url 'reuniao' r.pk %}" class="btn btn-secondary btn-sm">Abrir</a></div></div>
+  {% empty %}<div class="card"><p class="vazio">Nenhuma reunião registrada.</p></div>{% endfor %}
+</div>
+{% endblock %}

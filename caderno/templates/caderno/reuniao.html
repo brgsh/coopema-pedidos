@@ -1,0 +1,32 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ reuniao }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><a class="voltar" href="{% url 'reunioes' %}">← Reuniões</a>
+    <h1>{{ reuniao.titulo }}</h1>
+    <p>{{ reuniao.data|date:"l, d/m/Y" }}{% if reuniao.ata %} · <a href="{% url 'caderno_arquivo' 'ata' reuniao.pk %}" target="_blank">📄 ata</a>{% endif %}</p></div>
+  {% if 'caderno.editar' in permissoes %}<div class="botoes">
+    <a href="{% url 'ciclo_novo' %}?reuniao={{ reuniao.pk }}" class="btn btn-primary">+ Compromisso</a>
+    <a href="{% url 'reuniao_editar' reuniao.pk %}" class="btn btn-secondary">Editar</a></div>{% endif %}
+</div>
+{% if reuniao.observacoes %}<div class="card" style="margin-bottom:1.25rem;">{{ reuniao.observacoes|linebreaksbr }}</div>{% endif %}
+
+{% if totais %}
+<h2 class="secao" style="margin-top:0;">Total por cultura</h2>
+<div class="card card-tabela tabela" style="margin-bottom:1.25rem;">
+  <table><thead><tr><th>Cultura</th><th class="num">Produtores</th><th class="num">Área</th><th class="num">Produção prevista</th></tr></thead>
+  <tbody>{% for t in totais %}<tr><td>{{ t.cultura }}</td><td class="num">{{ t.produtores }}</td><td class="num">{{ t.area|qtd }} ha</td><td class="num">{% if t.producao %}{{ t.producao|qtd }} {{ t.cultura.unidade }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endif %}
+
+<h2 class="secao">Compromissos</h2>
+<div class="card card-tabela tabela">
+  <table><thead><tr><th>Produtor</th><th>Cultura</th><th class="so-largo">Talhão</th><th class="num">Área</th><th>Plantio</th><th></th></tr></thead>
+  <tbody>{% for c in ciclos %}<tr>
+    <td>{{ c.cooperado }}</td><td>{{ c.cultura }}{% if c.variedade %} {{ c.variedade }}{% endif %}</td><td class="so-largo">{{ c.talhao.propriedade }} · {{ c.talhao.nome }}</td>
+    <td class="num">{{ c.area|qtd }} ha</td><td>{{ c.plantio_previsto|date:"d/m" }}</td><td>{% include 'caderno/_status.html' %} <a href="{% url 'ciclo' c.pk %}">abrir</a></td>
+  </tr>{% empty %}<tr><td colspan="6" class="vazio">Nenhum compromisso lançado.</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock %}

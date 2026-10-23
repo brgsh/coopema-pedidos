@@ -225,6 +225,8 @@ class Propriedade(models.Model):
     area_ha = models.DecimalField('área total (ha)', max_digits=10, decimal_places=2, null=True, blank=True)
     condicao = models.CharField('condição de posse', max_length=20, choices=CONDICOES, blank=True)
     car = models.CharField('nº do CAR', max_length=60, blank=True, help_text='Cadastro Ambiental Rural.')
+    ccir = models.CharField('nº do CCIR', max_length=60, blank=True,
+                            help_text='Certificado de Cadastro de Imóvel Rural (INCRA).')
     # Localização da sede/entrada. Preenchida sozinha pelo GPS do operador do trator no primeiro serviço;
     # base para, no futuro, organizar rotas do trator.
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)

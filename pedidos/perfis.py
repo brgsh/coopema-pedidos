@@ -15,6 +15,7 @@ ADMINISTRADOR = 'administrador'
 DIRECAO = 'direcao'
 ADMINISTRATIVO = 'administrativo'
 OPERADOR = 'operador'
+TECNICO = 'tecnico'
 COOPERADO = 'cooperado'
 CLIENTE = 'cliente'
 
@@ -23,6 +24,7 @@ PERFIS_EQUIPE = [
     (DIRECAO, 'Direção'),
     (ADMINISTRATIVO, 'Administrativo'),
     (OPERADOR, 'Operador de máquinas'),
+    (TECNICO, 'Responsável técnico'),
 ]
 NOMES = dict(PERFIS_EQUIPE, **{COOPERADO: 'Cooperado', CLIENTE: 'Cliente'})
 
@@ -45,6 +47,11 @@ PERMISSOES = {
     'trator.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO, OPERADOR},
     'trator.operar': {ADMINISTRADOR, ADMINISTRATIVO, OPERADOR},
     'trator.gerir': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    # Caderno de campo: o responsável técnico só enxerga o caderno, onde é administrador (culturas, reuniões de
+    # planejamento, ciclos e registros de todos os cooperados).
+    'caderno.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO, TECNICO},
+    'caderno.editar': {ADMINISTRADOR, ADMINISTRATIVO, TECNICO},
+    'caderno.configurar': {ADMINISTRADOR, TECNICO},
     # Tabelas de preços, grupos de cooperados, programas e limites PNAE/PAA.
     'configuracao': {ADMINISTRADOR},
 }

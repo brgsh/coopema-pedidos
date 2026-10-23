@@ -1,0 +1,43 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Caderno de campo — {{ cooperado }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>{% if como_equipe %}<a class="voltar" href="{% url 'caderno' %}">← Caderno de campo</a>{% endif %}
+    <h1>Caderno de campo{% if como_equipe %} — {{ cooperado }}{% endif %}</h1>
+    <p>{% if como_equipe %}Identificação, ciclos e notas de compra de insumos do produtor.{% else %}Registre aqui o plantio, os insumos aplicados, os tratos, as colheitas e as ocorrências de cada lavoura. É o que a fiscalização pede.{% endif %}</p></div>
+  <div class="botoes">
+    {% if como_equipe and 'caderno.editar' in permissoes %}<a href="{% url 'ciclo_novo' %}?cooperado={{ cooperado.pk }}" class="btn btn-primary">+ Compromisso</a>{% endif %}
+    <a href="{% if como_equipe %}{% url 'caderno_imprimir' cooperado.pk %}{% else %}{% url 'meu_caderno_imprimir' %}{% endif %}" class="btn btn-secondary" target="_blank">🖨 Caderno para fiscalização</a>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:1.25rem;">{% include 'caderno/_identificacao.html' %}</div>
+
+<h2 class="secao">Ciclos</h2>
+<div class="lista">
+  {% for c in ciclos %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo"><a href="{% if como_equipe %}{% url 'ciclo' c.pk %}{% else %}{% url 'meu_ciclo' c.pk %}{% endif %}">{{ c.cultura }}{% if c.variedade %} {{ c.variedade }}{% endif %}</a> {% include 'caderno/_status.html' %}</div>
+    <div class="discreto">{{ c.talhao.propriedade }} · {{ c.talhao.nome }} · {{ c.area|qtd }} ha · {% if c.plantio %}plantado em {{ c.plantio|date:"d/m/Y" }}{% else %}plantio previsto {{ c.plantio_previsto|date:"d/m/Y" }}{% endif %}</div>
+  </div><div class="botoes"><a href="{% if como_equipe %}{% url 'ciclo' c.pk %}{% else %}{% url 'meu_ciclo' c.pk %}{% endif %}" class="btn btn-secondary btn-sm">Abrir</a></div></div>
+  {% empty %}<div class="card"><p class="vazio">Nenhum ciclo. Os ciclos são abertos com o compromisso de plantio assumido na reunião.</p></div>{% endfor %}
+</div>
+
+<h2 class="secao">Notas de compra de insumos</h2>
+{% if notas %}
+<div class="card card-tabela tabela" style="margin-bottom:1rem;"><table><tbody>
+  {% for n in notas %}<tr><td>{{ n.data|date:"d/m/Y" }}</td><td>{{ n.fornecedor }}{% if n.numero %} nº {{ n.numero }}{% endif %}</td><td class="so-largo">{{ n.descricao }}</td><td><a href="{% url 'caderno_arquivo' 'nota' n.pk %}" target="_blank">📄 abrir</a></td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% if not como_equipe or 'caderno.editar' in permissoes %}
+<details class="card"><summary><strong>+ Guardar nota de compra (agrotóxico, adubo, semente...)</strong></summary>
+  <form method="post" enctype="multipart/form-data" style="margin-top:.75rem;">
+    {% csrf_token %}
+    <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+    <button type="submit" class="btn btn-primary">Guardar</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

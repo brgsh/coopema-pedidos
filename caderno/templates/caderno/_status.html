@@ -1,0 +1,1 @@
+<span class="selo {% if c.status == 'plantado' or c.status == 'colhendo' %}selo-ativo{% elif c.status == 'planejado' %}selo-atencao{% elif c.status == 'cancelado' %}selo-cancelado{% else %}selo-neutro{% endif %}">{{ c.get_status_display|lower }}</span>

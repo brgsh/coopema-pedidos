@@ -5,6 +5,18 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: caderno de campo (Fase 2)
+- Caderno por produtor e talhão, com o mínimo da rastreabilidade (INC 02/2018) e dos orgânicos (Portaria 52/2021):
+  identificação, ciclos, plantio e origem das sementes/mudas, aplicações de insumos (receituário obrigatório para
+  agrotóxico; carência só como registro), tratos culturais, colheitas com código de lote, ocorrências e notas de
+  compra de insumos. Versão para imprimir para a fiscalização.
+- Culturas com modelo da COOPEMA (ciclo, colheita, produtividade, operações de trator e dias antes do plantio).
+- Reuniões de planejamento: o compromisso de cada produtor abre o ciclo e pede o trator automaticamente; reprogramar
+  ou cancelar leva os pedidos junto. Serviços de trator executados entram sozinhos no caderno.
+- Previsão de colheita por semana e cultura.
+- Perfil **Responsável técnico**: só acessa o caderno de campo, como administrador dele.
+- Propriedade ganha o campo CCIR.
+
 ### Novo: vistoria da manhã do trator e dos implementos
 - Todo dia, ao chegar no trator e em cada implemento (mesmo sem serviço), o operador faz a vistoria: foto do
   equipamento, horímetro e foto do horímetro (trator), GPS e checklist. Uma por equipamento por dia.

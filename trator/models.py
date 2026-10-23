@@ -223,6 +223,9 @@ class Servico(models.Model):
     hora_desejada = models.TimeField('horário de início desejado', null=True, blank=True)
     data_limite = models.DateField('pode ser até', null=True, blank=True)
     observacoes = models.TextField('observações', blank=True)
+    # Pedido gerado pelo caderno de campo (operação do modelo da cultura para este ciclo).
+    ciclo = models.ForeignKey('caderno.Ciclo', on_delete=models.PROTECT, null=True, blank=True,
+                              related_name='servicos_trator')
     status = models.CharField('situação', max_length=20, choices=STATUS, default=SOLICITADO)
     motivo = models.CharField('motivo', max_length=500, blank=True, help_text='Da recusa ou do cancelamento.')
     solicitado_em = models.DateTimeField(auto_now_add=True)

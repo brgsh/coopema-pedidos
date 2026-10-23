@@ -15,16 +15,19 @@
   <div class="topo-interno">
     <a class="topo-logo" href="{% url 'inicio' %}"><img src="{% static 'pedidos/logo-topo.jpg' %}" alt="COOPEMA — início"></a>
     <div class="topo-usuario">
-      <strong>{% if user.cliente %}{{ user.cliente }}{% else %}{{ user.get_full_name|default:user.username }}{% endif %}</strong>
-      {% if user.is_staff %}Administração{% else %}Cliente{% endif %}
+      <strong>{% if user.cliente %}{{ user.cliente }}{% elif user.cooperado %}{{ user.cooperado }}{% else %}{{ user.get_full_name|default:user.username }}{% endif %}</strong>
+      {{ nome_perfil|default:"Cliente" }}
     </div>
     <button type="button" class="menu-botao" aria-expanded="false" aria-controls="menu">☰ Menu</button>
     <nav class="menu" id="menu">
       {% with nome=request.resolver_match.url_name %}
       {% if user.is_staff %}
         <a href="{% url 'admin_painel' %}" {% if nome == 'admin_painel' or nome == 'admin_pedidos_cliente' or nome == 'admin_novo_pedido' %}class="ativo"{% endif %}>Painel</a>
-        <a href="{% url 'clientes_lista' %}" {% if aba %}class="ativo"{% endif %}>Cadastros</a>
-        <a href="{% url 'auditoria' %}" {% if nome == 'auditoria' %}class="ativo"{% endif %}>Auditoria</a>
+        {% if 'cooperados.ver' in permissoes %}<a href="{% url 'cooperados_lista' %}" {% if area == 'cooperados' %}class="ativo"{% endif %}>Cooperados</a>{% endif %}
+        <a href="{% url 'clientes_lista' %}" {% if aba and area != 'cooperados' %}class="ativo"{% endif %}>Cadastros</a>
+        {% if 'auditoria' in permissoes %}<a href="{% url 'auditoria' %}" {% if nome == 'auditoria' %}class="ativo"{% endif %}>Auditoria</a>{% endif %}
+      {% elif perfil_usuario == 'cooperado' %}
+        <a href="{% url 'meu_cadastro' %}" {% if nome == 'meu_cadastro' %}class="ativo"{% endif %}>Meu cadastro</a>
       {% else %}
         <a href="{% url 'painel' %}" {% if nome == 'painel' %}class="ativo"{% endif %}>Fazer pedido</a>
         <a href="{% url 'historico' %}" {% if nome == 'historico' %}class="ativo"{% endif %}>Meus pedidos</a>

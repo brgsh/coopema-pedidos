@@ -1,11 +1,11 @@
 {% extends 'pedidos/base.html' %}
-{% block title %}{% if membro %}{{ membro.get_full_name|default:membro.username }}{% else %}Novo administrador{% endif %}{% endblock %}
+{% block title %}{% if membro %}{{ membro.get_full_name|default:membro.username }}{% else %}Novo membro da equipe{% endif %}{% endblock %}
 
 {% block content %}
 <div class="cabecalho">
   <div>
     <a class="voltar" href="{% url 'equipe_lista' %}">← Equipe</a>
-    <h1>{% if membro %}{{ membro.get_full_name|default:membro.username }}{% else %}Novo administrador{% endif %}</h1>
+    <h1>{% if membro %}{{ membro.get_full_name|default:membro.username }}{% else %}Novo membro da equipe{% endif %}</h1>
   </div>
 </div>
 
@@ -13,6 +13,7 @@
   {% csrf_token %}
   <div class="grade-form">
     {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.perfil largo=True %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.usuario %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.email %}
     {% if form.senha %}{% include 'pedidos/cadastros/_campo.html' with campo=form.senha largo=True %}{% endif %}

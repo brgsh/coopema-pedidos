@@ -6,5 +6,6 @@ admin.site.site_title = 'COOPEMA'
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('', include('cooperados.urls')),
     path('', include('pedidos.urls')),
 ]

@@ -1,0 +1,51 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Importar cooperados{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cooperados</h1></div>
+</div>
+{% include 'cooperados/_abas.html' %}
+
+{% if resultado %}
+<div class="card" style="margin-bottom:1.25rem;">
+  <h2 style="margin-bottom:.5rem;">Resultado</h2>
+  {% if resultado.criados %}
+  <p><strong>{{ resultado.criados|length }} cadastrado{{ resultado.criados|length|pluralize }}:</strong>
+    {% for c in resultado.criados %}<a href="{% url 'cooperado_editar' c.pk %}">{{ c }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if resultado.ignorados %}
+  <p class="discreto" style="margin-top:.5rem;"><strong>{{ resultado.ignorados|length }} já estava{{ resultado.ignorados|length|pluralize:"m" }} cadastrado{{ resultado.ignorados|length|pluralize }} e não {{ resultado.ignorados|length|pluralize:"foi,foram" }} alterado{{ resultado.ignorados|length|pluralize }}:</strong>
+    {{ resultado.ignorados|join:", " }}</p>
+  {% endif %}
+  <p style="margin-top:.75rem;"><a href="{% url 'cooperados_lista' %}?pendencias=1" class="btn btn-secondary btn-sm">Ver cooperados com pendências</a></p>
+</div>
+{% endif %}
+
+<div class="card" style="max-width:760px;">
+  <h2 style="margin-bottom:.5rem;">Importar planilha de cooperados</h2>
+  <ol style="margin:0 0 1rem 1.2rem;">
+    <li>Use uma planilha em Excel (.xlsx) ou CSV com os títulos na primeira linha.
+      <a href="{% url 'cooperados_modelo' %}">Baixe o modelo</a> se preferir.</li>
+    <li>Só a coluna <strong>NOME</strong> é obrigatória. As outras podem ficar em branco ou nem existir.</li>
+    <li>Se houver qualquer erro, <strong>nada é gravado</strong> e o sistema lista o que corrigir.</li>
+    <li>Quem já está cadastrado (mesmo CPF ou, sem CPF, mesmo nome) não é alterado. Pode enviar de novo depois.</li>
+    <li>O acesso ao portal não é criado na importação: crie na ficha de cada cooperado quando for entregar.</li>
+  </ol>
+  <form method="post" enctype="multipart/form-data" style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center;">
+    {% csrf_token %}
+    <input type="file" name="planilha" accept=".xlsx,.csv" required aria-label="Planilha de cooperados" style="font-size:14px; max-width:300px;">
+    <button type="submit" class="btn btn-primary">↑ Enviar planilha</button>
+  </form>
+</div>
+
+<h2 class="secao">Colunas aceitas</h2>
+<div class="card card-tabela tabela" style="max-width:760px;">
+  <table>
+    <thead><tr><th>Coluna</th><th>O que preencher</th></tr></thead>
+    <tbody>
+      {% for coluna, info in colunas.items %}<tr><td><strong>{{ coluna }}</strong></td><td>{{ info.1|default:"—" }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

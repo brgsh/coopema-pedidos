@@ -4,7 +4,8 @@ from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 
-from .models import UNIDADES, Chamada, Cliente, Contrato, Pedido, Produto
+from . import perfis
+from .models import UNIDADES, Chamada, Cliente, Contrato, MembroEquipe, Pedido, Produto
 
 USUARIO_VALIDO = re.compile(r'^[a-z0-9._-]{3,150}$')
 
@@ -56,8 +57,10 @@ class _ComUsuario(forms.ModelForm):
                 self.add_error('senha', erro)
         return dados
 
-    def salvar_usuario(self, nome, *, staff=False):
+    def salvar_usuario(self, nome, *, staff=False, superuser=None):
         user = self.user or User(is_staff=staff, is_superuser=staff)
+        if superuser is not None:
+            user.is_superuser = superuser
         user.username = self.cleaned_data['usuario']
         user.email = self.cleaned_data['email']
         partes = nome.split(' ', 1)
@@ -94,20 +97,38 @@ class ClienteForm(_ComUsuario):
 
 class EquipeForm(_ComUsuario):
     nome = forms.CharField(label='Nome', max_length=300)
+    perfil = forms.ChoiceField(
+        label='Perfil', choices=perfis.PERFIS_EQUIPE,
+        help_text='Administrador: tudo, inclusive a equipe. Direção: consulta os cooperados e a auditoria. '
+                  'Administrativo: pedidos e cadastros, sem equipe e auditoria.',
+    )
 
     class Meta:
         model = User
         fields = []
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, editor=None, **kwargs):
         instancia = kwargs.get('instance')
+        self.editor = editor
         super().__init__(*args, user=instancia, **kwargs)
-        self.order_fields(['nome', 'usuario', 'senha', 'email'])
+        self.order_fields(['nome', 'perfil', 'usuario', 'senha', 'email'])
         if instancia is not None:
             self.fields['nome'].initial = instancia.get_full_name()
+            self.fields['perfil'].initial = perfis.perfil(instancia)
+
+    def clean_perfil(self):
+        novo = self.cleaned_data['perfil']
+        if self.user is not None and self.user == self.editor and novo != perfis.ADMINISTRADOR:
+            raise forms.ValidationError('Você não pode tirar o próprio perfil de administrador.')
+        return novo
 
     def save(self, commit=True):
-        return self.salvar_usuario(self.cleaned_data['nome'].strip(), staff=True)
+        perfil = self.cleaned_data['perfil']
+        # Só o administrador entra no /admin/ do Django.
+        user = self.salvar_usuario(self.cleaned_data['nome'].strip(), staff=True,
+                                   superuser=perfil == perfis.ADMINISTRADOR)
+        MembroEquipe.objects.update_or_create(user=user, defaults={'perfil': perfil})
+        return user
 
 
 class ProdutoForm(forms.ModelForm):

@@ -5,6 +5,35 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: Portal do Cooperado — base da Fase 1
+- **Cooperados** (menu Cooperados): nome, CPF (com conferência dos dígitos), matrícula, código no MS2, contatos,
+  situação (ativo, afastado, desligado), datas de admissão e desligamento.
+- **Unidade produtiva** (a unidade familiar da CAF): nº e validade da CAF, município e localidade. Um cooperado pode
+  estar em mais de uma unidade e uma unidade pode ter vários cooperados (titular ou membro da família).
+  Uma CAF não pode estar em duas unidades.
+- **Propriedades** de cada unidade (área, condição de posse, CAR) e os seus **talhões**. Talhão desativado continua
+  no histórico.
+- **Documentos** do cooperado (extrato da CAF, identidade, comprovante de residência, certificações, outros) com
+  validade. Um documento novo do mesmo tipo substitui o anterior, que continua guardado. Ficam fora de pasta pública:
+  só a equipe e o próprio cooperado abrem. Entram no backup diário.
+- **Representantes autorizados** do cooperado.
+- **Pendências** calculadas na hora: sem CPF, sem unidade, CAF não informada, vencida ou vencendo em 30 dias,
+  documento vencido ou vencendo. Filtro "Só com pendências" na lista.
+- **Importar planilha** de cooperados (Excel ou CSV; só a coluna NOME é obrigatória). Tudo ou nada: com qualquer
+  erro, nada é gravado e o sistema lista o que corrigir. Pode enviar de novo sem duplicar (mesmo CPF ou, sem CPF,
+  mesmo nome). Cria as unidades produtivas pela coluna UNIDADE ou CAF. Planilha modelo para baixar.
+- **Acesso ao portal**: criado na ficha do cooperado, com senha provisória que ele troca no primeiro acesso e
+  mensagem pronta para o WhatsApp. Na tela **Meu cadastro** o cooperado vê os próprios dados, unidade, propriedades,
+  talhões e documentos, e nada de outros cooperados.
+
+### Novo: perfis da equipe
+- Cada membro da equipe tem um perfil (Cadastros → Equipe):
+  **Administrador** (tudo, inclusive equipe e /admin/), **Direção** (consulta cooperados e auditoria, sem editar
+  cooperados) e **Administrativo** (cadastra cooperados; sem equipe e auditoria).
+  Pedidos, colégios, contratos e produtos continuam abertos a toda a equipe, como antes.
+- Quem já era da equipe virou Administrador. Ninguém consegue tirar o próprio perfil de administrador.
+- A auditoria passa a registrar também contratos, chamadas públicas, perfis da equipe e todo o cadastro de cooperados.
+
 ### Mudou: um contrato por colégio
 - Cada colégio tem o seu contrato: número, vigência, PDF do contrato assinado (opcional) e as suas cotas.
   Um colégio não pode ter dois contratos com datas sobrepostas.

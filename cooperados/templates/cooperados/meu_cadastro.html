@@ -1,0 +1,77 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Meu cadastro{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <h1>Olá, {{ cooperado.nome }}</h1>
+    <p>Estes são os seus dados na COOPEMA. Se algo estiver errado, avise a administração.</p>
+  </div>
+</div>
+
+{% if pendencias %}
+<div class="aviso aviso-atencao">
+  <strong>Falta resolver</strong>
+  {% for p in pendencias %}{{ p|capfirst }}{% if not forloop.last %} · {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+<h2 class="secao" style="margin-top:0;">Meus dados</h2>
+<div class="card">
+  <dl class="credenciais">
+    <dt>Situação</dt><dd>{{ cooperado.get_situacao_display }}{% if cooperado.admissao %}, desde {{ cooperado.admissao|date:"d/m/Y" }}{% endif %}</dd>
+    {% if cooperado.matricula %}<dt>Matrícula</dt><dd>{{ cooperado.matricula }}</dd>{% endif %}
+    <dt>CPF</dt><dd>{{ cooperado.cpf_formatado|default:"não informado" }}</dd>
+    <dt>Telefone</dt><dd>{{ cooperado.telefone|default:"não informado" }}</dd>
+    <dt>E-mail</dt><dd>{{ cooperado.email|default:"não informado" }}</dd>
+    {% if cooperado.endereco %}<dt>Endereço</dt><dd>{{ cooperado.endereco|linebreaksbr }}</dd>{% endif %}
+  </dl>
+</div>
+
+{% for v in vinculos %}
+<h2 class="secao">{{ v.unidade }}</h2>
+<div class="card">
+  <p style="margin-bottom:.75rem;">
+    {% with s=v.unidade.situacao_caf %}
+    {% if s == 'sem_caf' %}<span class="selo selo-atencao">CAF não informada</span>
+    {% else %}CAF <strong>{{ v.unidade.caf_numero }}</strong>{% if v.unidade.caf_validade %}, válida até {{ v.unidade.caf_validade|date:"d/m/Y" }}{% endif %}
+      {% if s == 'vencida' %}<span class="selo selo-cancelado">vencida</span>{% elif s == 'a_vencer' %}<span class="selo selo-atencao">vence em breve</span>{% endif %}
+    {% endif %}
+    {% endwith %}
+  </p>
+  {% for p in v.unidade.propriedades.all %}
+  <div style="margin-top:.75rem;">
+    <strong>{{ p }}</strong>{% if p.area_ha is not None %} · {{ p.area_ha|qtd }} ha{% endif %}{% if p.localidade or p.municipio %} · {{ p.localidade }}{% if p.localidade and p.municipio %}, {% endif %}{{ p.municipio }}{% endif %}
+    {% if p.talhoes.all %}<div class="fichas" style="margin-top:.4rem;">{% for t in p.talhoes.all %}{% if t.ativo %}<span class="ficha">{{ t.nome }}{% if t.area_ha is not None %} · {{ t.area_ha|qtd }} ha{% endif %}</span>{% endif %}{% endfor %}</div>{% endif %}
+  </div>
+  {% empty %}
+  <p class="discreto">Nenhuma propriedade cadastrada.</p>
+  {% endfor %}
+</div>
+{% endfor %}
+
+<h2 class="secao">Meus documentos</h2>
+{% if documentos %}
+<div class="lista">
+  {% for d in documentos %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'documento_arquivo' d.pk %}" target="_blank">📄 {{ d.get_tipo_display }}</a>
+        {% with s=d.situacao %}{% if s == 'vencido' %}<span class="selo selo-cancelado">vencido</span>{% elif s == 'a_vencer' %}<span class="selo selo-atencao">vence em breve</span>{% endif %}{% endwith %}</div>
+      <div class="discreto">{% if d.descricao %}{{ d.descricao }} · {% endif %}{% if d.validade %}validade {{ d.validade|date:"d/m/Y" }}{% else %}sem validade{% endif %}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><p class="vazio">Nenhum documento guardado.</p></div>
+{% endif %}
+
+{% if representantes %}
+<h2 class="secao">Pessoas autorizadas a me representar</h2>
+<div class="card">
+  {% for r in representantes %}<p>{{ r }}{% if r.relacao %} ({{ r.relacao }}){% endif %}</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

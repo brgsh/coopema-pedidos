@@ -4,8 +4,13 @@ from django.shortcuts import redirect
 LIBERADAS = ('trocar_senha', 'logout', 'login')
 
 
+def cadastro_com_senha(user):
+    """O cadastro (colégio ou cooperado) que guarda a marca de senha provisória deste usuário."""
+    return getattr(user, 'cliente', None) or getattr(user, 'cooperado', None)
+
+
 class TrocaDeSenhaObrigatoria:
-    """Cliente com senha provisória só consegue usar a tela de trocar a senha."""
+    """Colégio ou cooperado com senha provisória só consegue usar a tela de trocar a senha."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -17,7 +22,7 @@ class TrocaDeSenhaObrigatoria:
         user = request.user
         if not user.is_authenticated or request.resolver_match.url_name in LIBERADAS:
             return None
-        cliente = getattr(user, 'cliente', None)
-        if cliente is not None and cliente.trocar_senha:
+        cadastro = cadastro_com_senha(user)
+        if cadastro is not None and cadastro.trocar_senha:
             return redirect('trocar_senha')
         return None

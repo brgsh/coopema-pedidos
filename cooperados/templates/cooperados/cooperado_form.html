@@ -1,0 +1,192 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{% if cooperado %}{{ cooperado }}{% else %}Novo cooperado{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'cooperados_lista' %}">← Cooperados</a>
+    <h1>{% if cooperado %}{{ cooperado }}{% else %}Novo cooperado{% endif %}</h1>
+    {% if cooperado %}<p>
+      {{ cooperado.get_situacao_display }}{% if cooperado.admissao %} · cooperado desde {{ cooperado.admissao|date:"d/m/Y" }}{% endif %}
+      {% if cooperado.user.last_login %} · último acesso ao portal {{ cooperado.user.last_login|date:"d/m/Y H:i" }}{% endif %}
+    </p>{% endif %}
+  </div>
+</div>
+
+{% if pendencias %}
+<div class="aviso aviso-atencao">
+  <strong>Pendências do cadastro</strong>
+  {% for p in pendencias %}{{ p|capfirst }}{% if not forloop.last %} · {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+<form method="post">
+  {% csrf_token %}
+  {% for erro in form.non_field_errors %}<div class="msg msg-error">{{ erro }}</div>{% endfor %}
+  <h2 class="secao" style="margin-top:0;">Dados</h2>
+  <div class="card">
+    <div class="grade-form">
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.cpf %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.nascimento %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.telefone %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.email %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.endereco largo=True %}
+    </div>
+  </div>
+
+  <h2 class="secao">Situação na cooperativa</h2>
+  <div class="card">
+    <div class="grade-form">
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.matricula %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.codigo_ms2 %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.situacao %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.admissao %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.desligamento %}
+      {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+    </div>
+  </div>
+
+  {% if pode_editar %}
+  <div class="acoes">
+    <a href="{% url 'cooperados_lista' %}" class="btn btn-secondary">Voltar</a>
+    <button type="submit" class="btn btn-primary btn-grande">{% if cooperado %}Salvar{% else %}Cadastrar cooperado{% endif %}</button>
+  </div>
+  {% endif %}
+</form>
+
+{% if cooperado %}
+<h2 class="secao" id="unidades">Unidade produtiva (CAF)</h2>
+{% if vinculos %}
+<div class="card card-tabela tabela" style="margin-bottom:1rem;">
+  <table>
+    <thead><tr><th>Unidade</th><th>CAF</th><th class="so-largo">Papel</th><th></th></tr></thead>
+    <tbody>
+      {% for v in vinculos %}
+      <tr>
+        <td><a href="{% url 'unidade_editar' v.unidade.pk %}"><strong>{{ v.unidade }}</strong></a></td>
+        <td>{% with s=v.unidade.situacao_caf %}
+          {% if s == 'sem_caf' %}<span class="selo selo-atencao">não informada</span>
+          {% else %}{{ v.unidade.caf_numero }}
+            {% if v.unidade.caf_validade %}<br><span class="discreto">validade {{ v.unidade.caf_validade|date:"d/m/Y" }}</span>{% endif %}
+            {% if s == 'vencida' %}<span class="selo selo-cancelado">vencida</span>{% elif s == 'a_vencer' %}<span class="selo selo-atencao">vence em breve</span>{% endif %}
+          {% endif %}{% endwith %}</td>
+        <td class="so-largo">{{ v.get_papel_display }}</td>
+        <td class="acoes-celula">{% if pode_editar %}
+          <form method="post" action="{% url 'vinculo_remover' v.pk %}" onsubmit="return confirm('Desligar {{ cooperado|escapejs }} da unidade {{ v.unidade|escapejs }}?');">
+            {% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">Desligar</button>
+          </form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="aviso aviso-atencao"><strong>Sem unidade produtiva.</strong> Ligue o cooperado à unidade familiar dele, onde fica a CAF.</div>
+{% endif %}
+{% if pode_editar %}
+<form method="post" action="{% url 'cooperado_vincular' cooperado.pk %}" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=vinculo_form.unidade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=vinculo_form.nome_nova %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=vinculo_form.papel %}
+  </div>
+  <button type="submit" class="btn btn-secondary">Ligar à unidade</button>
+</form>
+{% endif %}
+
+<h2 class="secao" id="documentos">Documentos</h2>
+{% if documentos %}
+<div class="card card-tabela tabela" style="margin-bottom:1rem;">
+  <table>
+    <thead><tr><th>Documento</th><th>Validade</th><th class="so-largo">Enviado</th></tr></thead>
+    <tbody>
+      {% for d in documentos %}
+      <tr {% if d.substituido_em %}class="discreto"{% endif %}>
+        <td><a href="{% url 'documento_arquivo' d.pk %}" target="_blank">📄 {{ d.get_tipo_display }}</a>{% if d.descricao %}<br><span class="discreto">{{ d.descricao }}</span>{% endif %}</td>
+        <td>{{ d.validade|date:"d/m/Y"|default:"—" }}
+          {% with s=d.situacao %}{% if s == 'substituido' %}<span class="selo selo-neutro">substituído</span>
+          {% elif s == 'vencido' %}<span class="selo selo-cancelado">vencido</span>
+          {% elif s == 'a_vencer' %}<span class="selo selo-atencao">vence em breve</span>{% endif %}{% endwith %}</td>
+        <td class="so-largo discreto">{{ d.enviado_em|date:"d/m/Y" }}{% if d.enviado_por %} por {{ d.enviado_por.get_full_name|default:d.enviado_por.username }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="discreto" style="margin-bottom:1rem;">Nenhum documento guardado.</p>{% endif %}
+{% if pode_editar %}
+<form method="post" action="{% url 'documento_novo' cooperado.pk %}" enctype="multipart/form-data" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=documento_form.tipo %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=documento_form.descricao %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=documento_form.validade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=documento_form.arquivo %}
+  </div>
+  <p class="discreto" style="margin-bottom:.75rem;">Um documento novo de CAF, identidade ou comprovante de residência substitui o anterior, que continua guardado.</p>
+  <button type="submit" class="btn btn-secondary">↑ Guardar documento</button>
+</form>
+{% endif %}
+
+<h2 class="secao" id="representantes">Representantes autorizados</h2>
+{% if representantes %}
+<div class="lista" style="margin-bottom:1rem;">
+  {% for r in representantes %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo">{{ r }}{% if r.relacao %} <span class="discreto">({{ r.relacao }})</span>{% endif %}</div>
+      <div class="discreto">{% if r.cpf %}CPF {{ r.cpf_formatado }}{% endif %}{% if r.cpf and r.telefone %} · {% endif %}{{ r.telefone }}</div>
+    </div>
+    {% if pode_editar %}<div class="botoes">
+      <form method="post" action="{% url 'representante_remover' r.pk %}" onsubmit="return confirm('Retirar {{ r|escapejs }} dos representantes?');">
+        {% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">Retirar</button>
+      </form>
+    </div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}<p class="discreto" style="margin-bottom:1rem;">Nenhum representante cadastrado.</p>{% endif %}
+{% if pode_editar %}
+<form method="post" action="{% url 'representante_novo' cooperado.pk %}" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=representante_form.nome %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=representante_form.relacao %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=representante_form.cpf %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=representante_form.telefone %}
+  </div>
+  <button type="submit" class="btn btn-secondary">+ Adicionar representante</button>
+</form>
+{% endif %}
+
+<h2 class="secao">Acesso ao Portal do Cooperado</h2>
+<div class="card">
+  {% if cooperado.user %}
+  <p style="margin-bottom:.75rem;">
+    Usuário <strong>{{ cooperado.user.username }}</strong> ·
+    {% if cooperado.user.is_active %}<span class="selo selo-ativo">pode entrar</span>{% else %}<span class="selo selo-bloqueado">bloqueado</span>{% endif %}
+    {% if cooperado.trocar_senha %}<span class="selo selo-neutro">ainda usa a senha provisória</span>{% endif %}
+  </p>
+  {% if pode_editar %}
+  <div class="botoes" style="margin:0;">
+    <form method="post" action="{% url 'cooperado_nova_senha' cooperado.pk %}" onsubmit="return confirm('Gerar uma nova senha para {{ cooperado|escapejs }}? A senha atual deixa de funcionar.');">
+      {% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">Gerar nova senha</button>
+    </form>
+    <form method="post" action="{% url 'cooperado_acesso' cooperado.pk %}" onsubmit="return confirm('{% if cooperado.user.is_active %}Bloquear{% else %}Liberar{% endif %} o acesso de {{ cooperado|escapejs }}?');">
+      {% csrf_token %}<button type="submit" class="btn {% if cooperado.user.is_active %}btn-danger{% else %}btn-success{% endif %} btn-sm">{% if cooperado.user.is_active %}Bloquear acesso{% else %}Liberar acesso{% endif %}</button>
+    </form>
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="discreto" style="margin-bottom:.75rem;">Ainda sem acesso. O usuário é criado a partir do nome, com senha provisória que o cooperado troca no primeiro acesso.</p>
+  {% if pode_editar %}
+  <form method="post" action="{% url 'cooperado_criar_acesso' cooperado.pk %}">
+    {% csrf_token %}<button type="submit" class="btn btn-primary btn-sm">Criar acesso</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

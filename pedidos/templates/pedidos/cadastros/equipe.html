@@ -4,11 +4,15 @@
 {% block content %}
 <div class="cabecalho">
   <div><h1>Cadastros</h1></div>
-  <a href="{% url 'equipe_novo' %}" class="btn btn-primary">+ Novo administrador</a>
+  <a href="{% url 'equipe_novo' %}" class="btn btn-primary">+ Novo membro</a>
 </div>
 {% include 'pedidos/cadastros/_abas.html' %}
 
-<p class="discreto" style="margin-bottom:1rem;">Administradores veem todos os pedidos, fazem cadastros e não têm prazo para pedidos.</p>
+<p class="discreto" style="margin-bottom:1rem;">
+  A equipe vê todos os pedidos, faz cadastros e não tem prazo para pedidos. O perfil define o resto:
+  <strong>Administrador</strong> faz tudo, inclusive cuidar da equipe; <strong>Direção</strong> consulta os cooperados
+  e a auditoria; <strong>Administrativo</strong> cadastra cooperados, sem acesso à equipe e à auditoria.
+</p>
 
 <div class="lista">
   {% for m in equipe %}
@@ -16,6 +20,7 @@
     <div class="info">
       <div class="titulo">
         <a href="{% url 'equipe_editar' m.pk %}">{{ m.get_full_name|default:m.username }}</a>
+        <span class="selo selo-neutro">{% if m.equipe %}{{ m.equipe.get_perfil_display }}{% elif m.is_superuser %}Administrador{% else %}Administrativo{% endif %}</span>
         {% if m == user %}<span class="selo selo-neutro">você</span>{% endif %}
         {% if not m.is_active %}<span class="selo selo-bloqueado">sem acesso</span>{% endif %}
       </div>

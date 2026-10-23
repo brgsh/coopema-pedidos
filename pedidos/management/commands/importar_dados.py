@@ -9,7 +9,6 @@ Clientes novos recebem a senha provisória e precisam trocá-la no primeiro aces
 
 import csv
 import re
-import unicodedata
 from pathlib import Path
 
 from django.contrib.auth.models import User
@@ -17,10 +16,10 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from pedidos.models import Cliente, Produto
+from pedidos.servicos import PALAVRAS_LIGACAO, sem_acento, usuario_livre
 
 SENHA_PADRAO = 'pedidos0000'
 DDD_PADRAO = '51'
-PALAVRAS_LIGACAO = {'de', 'da', 'do', 'das', 'dos', 'e'}
 
 
 def _ler_tsv(caminho):
@@ -29,25 +28,14 @@ def _ler_tsv(caminho):
             yield {k.strip().upper(): (v or '').strip() for k, v in linha.items() if k}
 
 
-def _sem_acento(texto):
-    return ''.join(c for c in unicodedata.normalize('NFKD', texto) if not unicodedata.combining(c))
-
-
 def sugerir_usuario(nome):
     """'E.E.E.M. DR. LUÍZ BASTOS DO PRADO' → 'luiz.bastos.prado'."""
     partes = nome.split()
     while partes and '.' in partes[0]:  # siglas do início: C.E., E.E.E.M., DR.
         partes.pop(0)
-    palavras = re.findall(r'[a-z0-9]+', _sem_acento(' '.join(partes)).lower())
+    palavras = re.findall(r'[a-z0-9]+', sem_acento(' '.join(partes)).lower())
     palavras = [p for p in palavras if p not in PALAVRAS_LIGACAO]
     return '.'.join(palavras)[:150] or 'cliente'
-
-
-def _usuario_livre(base):
-    usuario, n = base, 2
-    while User.objects.filter(username__iexact=usuario).exists():
-        usuario, n = f'{base}{n}', n + 1
-    return usuario
 
 
 def formatar_telefone(ddd, numero):
@@ -98,7 +86,7 @@ class Command(BaseCommand):
             nome = ' '.join(linha['FANTASIA'].split())
             if not nome or Cliente.objects.filter(nome__iexact=nome).exists():
                 continue
-            user = User(username=_usuario_livre(sugerir_usuario(nome)))
+            user = User(username=usuario_livre(sugerir_usuario(nome)))
             user.set_password(senha)
             user.save()
             Cliente.objects.create(

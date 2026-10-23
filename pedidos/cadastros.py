@@ -17,15 +17,17 @@ from django.views.decorators.http import require_POST
 from . import planilha_cotas, servicos
 from .forms import ChamadaForm, ClienteForm, ContratoForm, EquipeForm, ProdutoForm
 from .models import UNIDADES, Chamada, Cliente, ClienteProduto, Contrato, Produto
+from .perfis import requer
 from .views import XLSX, staff_required
 
 
 # ─── Credenciais (mostradas uma única vez, depois de criar ou trocar a senha) ──
 
-def _guardar_credenciais(request, *, nome, usuario, senha, telefone='', voltar, provisoria=False):
+def guardar_credenciais(request, *, nome, usuario, senha, telefone='', voltar, provisoria=False, portal=False):
+    """`portal=True`: o acesso é de um cooperado (muda o texto da mensagem pronta)."""
     request.session['credenciais'] = {
         'nome': nome, 'usuario': usuario, 'senha': senha, 'telefone': telefone, 'voltar': voltar,
-        'provisoria': provisoria,
+        'provisoria': provisoria, 'portal': portal,
     }
 
 
@@ -35,12 +37,18 @@ def credenciais(request):
     if not dados:
         return redirect('clientes_lista')
     endereco = request.build_absolute_uri(reverse('login'))
+    if dados.get('portal'):
+        sistema = 'Portal do Cooperado da COOPEMA'
+        uso = 'No portal você confere o seu cadastro, a sua unidade produtiva e os seus documentos. '
+    else:
+        sistema = 'sistema de pedidos da COOPEMA'
+        uso = 'Os pedidos são feitos de segunda-feira até quarta-feira às 22h, para entrega na segunda seguinte. '
     texto = (
-        f'Olá, {dados["nome"]}! Este é o seu acesso ao sistema de pedidos da COOPEMA.\n\n'
+        f'Olá, {dados["nome"]}! Este é o seu acesso ao {sistema}.\n\n'
         f'Endereço: {endereco}\n'
         f'Usuário: {dados["usuario"]}\n'
         f'Senha: {dados["senha"]}\n\n'
-        'Os pedidos são feitos de segunda-feira até quarta-feira às 22h, para entrega na segunda seguinte. '
+        + uso
         + ('No primeiro acesso, o sistema vai pedir para você criar uma senha nova.' if dados.get('provisoria')
            else 'Depois de entrar, você pode trocar a senha em "Minha senha".')
     )
@@ -138,7 +146,7 @@ def cliente_form(request, cliente_id=None):
                 messages.error(request, texto)
         else:
             if cliente is None:
-                _guardar_credenciais(
+                guardar_credenciais(
                     request, nome=salvo.nome, usuario=salvo.user.username, senha=form.cleaned_data['senha'],
                     telefone=salvo.whatsapp(), voltar=reverse('clientes_lista'), provisoria=True,
                 )
@@ -162,7 +170,7 @@ def cliente_nova_senha(request, cliente_id):
     cliente.user.save()
     cliente.trocar_senha = True
     cliente.save(update_fields=['trocar_senha'])
-    _guardar_credenciais(
+    guardar_credenciais(
         request, nome=cliente.nome, usuario=cliente.user.username, senha=senha,
         telefone=cliente.whatsapp(), voltar=reverse('cliente_editar', args=[cliente.pk]), provisoria=True,
     )
@@ -215,23 +223,23 @@ def produto_form(request, produto_id=None):
     })
 
 
-# ─── Equipe (administradores) ────────────────────────────────────────────────
+# ─── Equipe (administradores, direção, administrativo) ────────────────────────────────────────────────
 
-@staff_required
+@requer('equipe')
 def equipe_lista(request):
-    equipe = User.objects.filter(is_staff=True).order_by('-is_active', 'first_name', 'username')
+    equipe = User.objects.filter(is_staff=True).select_related('equipe').order_by('-is_active', 'first_name', 'username')
     return render(request, 'pedidos/cadastros/equipe.html', {'equipe': equipe, 'aba': 'equipe'})
 
 
-@staff_required
+@requer('equipe')
 def equipe_form(request, user_id=None):
     membro = get_object_or_404(User, pk=user_id, is_staff=True) if user_id else None
-    form = EquipeForm(request.POST or None, instance=membro,
+    form = EquipeForm(request.POST or None, instance=membro, editor=request.user,
                       initial={} if membro else {'senha': servicos.gerar_senha()})
     if request.method == 'POST' and form.is_valid():
         salvo = form.save()
         if membro is None:
-            _guardar_credenciais(
+            guardar_credenciais(
                 request, nome=salvo.get_full_name() or salvo.username, usuario=salvo.username,
                 senha=form.cleaned_data['senha'], voltar=reverse('equipe_lista'),
             )
@@ -241,21 +249,21 @@ def equipe_form(request, user_id=None):
     return render(request, 'pedidos/cadastros/equipe_form.html', {'form': form, 'membro': membro, 'aba': 'equipe'})
 
 
-@staff_required
+@requer('equipe')
 @require_POST
 def equipe_nova_senha(request, user_id):
     membro = get_object_or_404(User, pk=user_id, is_staff=True)
     senha = servicos.gerar_senha()
     membro.set_password(senha)
     membro.save()
-    _guardar_credenciais(
+    guardar_credenciais(
         request, nome=membro.get_full_name() or membro.username, usuario=membro.username,
         senha=senha, voltar=reverse('equipe_editar', args=[membro.pk]),
     )
     return redirect('credenciais')
 
 
-@staff_required
+@requer('equipe')
 @require_POST
 def equipe_acesso(request, user_id):
     membro = get_object_or_404(User, pk=user_id, is_staff=True)

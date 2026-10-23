@@ -55,6 +55,26 @@ e precisam criar a própria no primeiro acesso. O comando lista o usuário criad
 
 O `/admin/` do Django continua disponível para casos especiais, mas não é necessário no dia a dia.
 
+## Portal do Cooperado
+
+Base do Portal do Cooperado (Fase 1): cadastro dos cooperados e das
+unidades produtivas, para depois distribuir os pedidos dos colégios entre os produtores.
+
+| Quem | O que faz |
+|---|---|
+| Cooperado | Em **Meu cadastro**, vê os próprios dados, a unidade produtiva (CAF), propriedades, talhões e documentos. Nunca vê dados de outro cooperado. |
+| Administrador | Tudo, inclusive a equipe e o `/admin/`. |
+| Direção | Consulta cooperados e a auditoria; não altera o cadastro de cooperados. |
+| Administrativo | Cadastra e altera cooperados; não mexe na equipe nem vê a auditoria. |
+
+As permissões ficam todas em `pedidos/perfis.py` e são conferidas no servidor em cada tela.
+
+### Importar os cooperados
+Cooperados → **Importar planilha**: Excel (.xlsx) ou CSV com os títulos na primeira linha. Só **NOME** é
+obrigatória; as demais (CPF, MATRICULA, CODIGO_MS2, TELEFONE, EMAIL, NASCIMENTO, ADMISSAO, ENDERECO, UNIDADE, CAF,
+CAF_VALIDADE, OBSERVACOES) são opcionais. Com qualquer erro nada é gravado. Quem já existe (mesmo CPF ou, sem CPF,
+mesmo nome) é mantido. O acesso ao portal é criado depois, na ficha de cada cooperado.
+
 ## Registro de alterações
 
 - **No código:** cada mudança é um commit no GitHub. As que vão para o ar entram no [CHANGELOG.md](CHANGELOG.md).
@@ -67,6 +87,8 @@ O `/admin/` do Django continua disponível para casos especiais, mas não é nec
 
 ```
 config/            configurações do Django
+cooperados/        cadastro de cooperados, unidades produtivas, documentos e o Portal do Cooperado
+  importacao.py    planilha de cooperados
 pedidos/
   models.py        Cliente, Produto, ClienteProduto (cota), Pedido, ItemPedido
   prazo.py         regras de calendário (prazo e data de entrega)
@@ -77,6 +99,7 @@ pedidos/
   recibo.py        PDF do recibo
   relatorios.py    planilhas Excel
   auditoria.py     linha do tempo da auditoria
+  perfis.py        perfis de acesso e o que cada um pode fazer
   tests.py         testes automáticos
 deploy/            arquivos do servidor (systemd, backup, Cloudflare Tunnel)
 ```
@@ -90,7 +113,7 @@ echo "DJANGO_DEBUG=1" > .env
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py createsuperuser
 .venv/bin/python manage.py runserver
-.venv/bin/python manage.py test pedidos     # rodar os testes
+.venv/bin/python manage.py test              # rodar os testes
 ```
 
 ## Servidor
@@ -102,7 +125,7 @@ Não há portas abertas nem certificado para renovar; o Cloudflare cuida do HTTP
 |---|---|
 | Código | `/opt/coopema-pedidos` (usuário `coopema`) |
 | Banco | `/var/lib/coopema-pedidos/db.sqlite3` |
-| Contratos assinados e AFs | `/var/lib/coopema-pedidos/arquivos/` |
+| Contratos assinados, AFs e documentos dos cooperados | `/var/lib/coopema-pedidos/arquivos/` |
 | Configuração e segredos | `/etc/coopema-pedidos/env` |
 | Backups (30 dias, todo dia às 3h) | `/var/backups/coopema-pedidos/` |
 

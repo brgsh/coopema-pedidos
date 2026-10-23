@@ -5,9 +5,13 @@ from itertools import islice
 
 from django.contrib.auth.models import User
 
-from .models import Cliente, ClienteProduto, ItemPedido, Pedido, Produto
+from cooperados.models import (Cooperado, DocumentoCooperado, Propriedade, Representante, Talhao, UnidadeProdutiva,
+                                VinculoUnidade)
 
-MODELOS = [Pedido, ItemPedido, ClienteProduto, Cliente, Produto, User]
+from .models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, MembroEquipe, Pedido, Produto
+
+MODELOS = [Pedido, ItemPedido, ClienteProduto, Contrato, Chamada, Cliente, Produto, User, MembroEquipe,
+           Cooperado, UnidadeProdutiva, VinculoUnidade, Propriedade, Talhao, Representante, DocumentoCooperado]
 ACOES = {'+': 'Criou', '~': 'Alterou', '-': 'Removeu'}
 LIMITE = 2000
 # Campos que mudam sozinhos ou que não convém mostrar.

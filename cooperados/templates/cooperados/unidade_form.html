@@ -1,0 +1,89 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ unidade }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'unidades_lista' %}">← Unidades produtivas</a>
+    <h1>{{ unidade }}</h1>
+    <p>Unidade produtiva (unidade familiar da CAF)</p>
+  </div>
+</div>
+
+{% if situacao_caf == 'sem_caf' %}
+<div class="aviso aviso-atencao"><strong>CAF não informada.</strong> Sem CAF a unidade não pode vender para o PNAE e o PAA.</div>
+{% elif situacao_caf == 'vencida' %}
+<div class="aviso aviso-perigo"><strong>CAF vencida em {{ unidade.caf_validade|date:"d/m/Y" }}.</strong> Peça a renovação ao cooperado.</div>
+{% elif situacao_caf == 'a_vencer' %}
+<div class="aviso aviso-atencao"><strong>A CAF vence em {{ unidade.caf_validade|date:"d/m/Y" }}.</strong></div>
+{% endif %}
+
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.caf_numero %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.caf_validade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.municipio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.localidade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+  </div>
+  {% if pode_editar %}<div class="acoes"><button type="submit" class="btn btn-primary">Salvar</button></div>{% endif %}
+</form>
+
+<h2 class="secao">Cooperados da unidade</h2>
+<div class="lista">
+  {% for v in vinculos %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'cooperado_editar' v.cooperado.pk %}">{{ v.cooperado }}</a></div>
+      <div class="discreto">{{ v.get_papel_display }}{% if v.cooperado.situacao != 'ativo' %} · {{ v.cooperado.get_situacao_display|lower }}{% endif %}</div>
+    </div>
+    {% if pode_editar %}<div class="botoes">
+      <form method="post" action="{% url 'vinculo_remover' v.pk %}" onsubmit="return confirm('Desligar {{ v.cooperado|escapejs }} desta unidade?');">
+        {% csrf_token %}<input type="hidden" name="voltar" value="unidade">
+        <button type="submit" class="btn btn-secondary btn-sm">Desligar</button>
+      </form>
+    </div>{% endif %}
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhum cooperado ligado a esta unidade.</p></div>
+  {% endfor %}
+</div>
+
+<h2 class="secao" id="propriedades">Propriedades</h2>
+{% if propriedades %}
+<div class="card card-tabela tabela" style="margin-bottom:1rem;">
+  <table>
+    <thead><tr><th>Propriedade</th><th class="num">Área (ha)</th><th class="so-largo">Posse</th><th class="num">Talhões</th></tr></thead>
+    <tbody>
+      {% for p in propriedades %}
+      <tr>
+        <td><a href="{% url 'propriedade_editar' p.pk %}"><strong>{{ p }}</strong></a>{% if p.localidade or p.municipio %}<br><span class="discreto">{{ p.localidade }}{% if p.localidade and p.municipio %} — {% endif %}{{ p.municipio }}</span>{% endif %}</td>
+        <td class="num">{% if p.area_ha is not None %}{{ p.area_ha|qtd }}{% else %}—{% endif %}</td>
+        <td class="so-largo">{{ p.get_condicao_display|default:"—" }}</td>
+        <td class="num">{{ p.n_talhoes }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="discreto" style="margin-bottom:1rem;">Nenhuma propriedade cadastrada.</p>{% endif %}
+
+{% if pode_editar %}
+<form method="post" action="{% url 'propriedade_nova' unidade.pk %}" class="card">
+  {% csrf_token %}
+  <h3 style="margin-bottom:.75rem;">Nova propriedade</h3>
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=propriedade_form.nome %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=propriedade_form.area_ha %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=propriedade_form.municipio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=propriedade_form.localidade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=propriedade_form.condicao %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=propriedade_form.car %}
+  </div>
+  <button type="submit" class="btn btn-secondary">+ Cadastrar propriedade</button>
+</form>
+{% endif %}
+{% endblock %}

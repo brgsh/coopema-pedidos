@@ -20,6 +20,8 @@ from .auditoria import descrever, eventos_recentes
 from .forms import AFForm
 from .models import Cliente, Contrato, ItemPedido, Pedido
 from .guias import gerar_guias_pdf
+from .middleware import cadastro_com_senha
+from .perfis import requer
 from .recibo import gerar_recibo_pdf
 from .relatorios import gerar_relatorio_xlsx
 
@@ -58,22 +60,24 @@ class TrocarSenhaView(auth_views.PasswordChangeView):
 
     def form_valid(self, form):
         resposta = super().form_valid(form)
-        cliente = getattr(self.request.user, 'cliente', None)
-        if cliente is not None and cliente.trocar_senha:
-            cliente.trocar_senha = False
-            cliente.save(update_fields=['trocar_senha'])
+        cadastro = cadastro_com_senha(self.request.user)
+        if cadastro is not None and cadastro.trocar_senha:
+            cadastro.trocar_senha = False
+            cadastro.save(update_fields=['trocar_senha'])
         messages.success(self.request, 'Senha alterada.')
         return resposta
 
     def get_context_data(self, **kwargs):
-        cliente = getattr(self.request.user, 'cliente', None)
-        return super().get_context_data(obrigatoria=bool(cliente and cliente.trocar_senha), **kwargs)
+        cadastro = cadastro_com_senha(self.request.user)
+        return super().get_context_data(obrigatoria=bool(cadastro and cadastro.trocar_senha), **kwargs)
 
 
 @login_required
 def inicio(request):
     if request.user.is_staff:
         return redirect('admin_painel')
+    if hasattr(request.user, 'cooperado'):
+        return redirect('meu_cadastro')
     return redirect('painel')
 
 
@@ -148,6 +152,8 @@ def _formulario_pedido(request, cliente, *, como_admin):
 def painel(request):
     if request.user.is_staff and not hasattr(request.user, 'cliente'):
         return redirect('admin_painel')
+    if hasattr(request.user, 'cooperado'):
+        return redirect('meu_cadastro')
     return _formulario_pedido(request, _cliente_do_usuario(request), como_admin=False)
 
 
@@ -254,7 +260,7 @@ def admin_pedidos_cliente(request, cliente_id):
     return render(request, 'pedidos/admin_pedidos_cliente.html', {'cliente': cliente, 'pedidos': pedidos})
 
 
-@staff_required
+@requer('auditoria')
 def auditoria(request):
     pagina = Paginator(eventos_recentes(), 50).get_page(request.GET.get('pagina'))
     eventos = [descrever(r) for r in pagina]

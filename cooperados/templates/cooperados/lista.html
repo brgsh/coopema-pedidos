@@ -1,0 +1,53 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Cooperados{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cooperados</h1></div>
+  {% if 'cooperados.editar' in permissoes %}<a href="{% url 'cooperado_novo' %}" class="btn btn-primary">+ Novo cooperado</a>{% endif %}
+</div>
+{% include 'cooperados/_abas.html' %}
+
+<form method="get" class="filtros">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Buscar por nome, CPF, matrícula, telefone ou CAF" aria-label="Buscar cooperado">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    {% for valor, rotulo in situacoes %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}s</option>{% endfor %}
+    <option value="todos" {% if situacao == 'todos' %}selected{% endif %}>Todos</option>
+  </select>
+  <label class="caixa"><input type="checkbox" name="pendencias" value="1" {% if so_pendencias %}checked{% endif %} onchange="this.form.submit()"> Só com pendências</label>
+  <button type="submit" class="btn btn-secondary">Buscar</button>
+</form>
+
+<p class="discreto" style="margin-bottom:.75rem;">{{ cooperados|length }} cooperado{{ cooperados|length|pluralize }}</p>
+
+<div class="lista">
+  {% for c in cooperados %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo">
+        <a href="{% url 'cooperado_editar' c.pk %}">{{ c }}</a>
+        {% if c.situacao != 'ativo' %}<span class="selo selo-cancelado">{{ c.get_situacao_display|lower }}</span>{% endif %}
+        {% if not c.user %}<span class="selo selo-neutro">sem acesso ao portal</span>
+        {% elif not c.user.is_active %}<span class="selo selo-bloqueado">acesso bloqueado</span>{% endif %}
+      </div>
+      <div class="discreto">
+        {% if c.matricula %}Matrícula {{ c.matricula }} · {% endif %}
+        {% if c.cpf %}CPF {{ c.cpf_formatado }}{% endif %}
+        {% for u in c.unidades.all %}{% if forloop.first %}{% if c.cpf %} · {% endif %}{% endif %}{{ u }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        {% if c.telefone %} · {{ c.telefone }}{% endif %}
+      </div>
+      {% if c.lista_pendencias %}
+      <div style="margin-top:.3rem;">{% for p in c.lista_pendencias %}<span class="selo selo-atencao">{{ p }}</span> {% endfor %}</div>
+      {% endif %}
+    </div>
+    <div class="botoes"><a href="{% url 'cooperado_editar' c.pk %}" class="btn btn-secondary btn-sm">{% if 'cooperados.editar' in permissoes %}Editar{% else %}Ver{% endif %}</a></div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">
+    {% if busca or so_pendencias %}Nenhum cooperado encontrado com estes filtros.
+    {% elif 'cooperados.editar' in permissoes %}Nenhum cooperado aqui. <a href="{% url 'cooperados_importar' %}">Importe a planilha</a> ou <a href="{% url 'cooperado_novo' %}">cadastre o primeiro</a>.
+    {% else %}Nenhum cooperado cadastrado.{% endif %}
+  </p></div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -9,9 +9,9 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from . import prazo, servicos
+from . import perfis, prazo, servicos
 from .auditoria import descrever, eventos_recentes
-from .models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, Pedido, Produto
+from .models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, MembroEquipe, Pedido, Produto
 
 SP = ZoneInfo('America/Sao_Paulo')
 SEGUNDA = datetime(2026, 10, 19, 9, 0, tzinfo=SP)
@@ -336,16 +336,41 @@ class CadastrosTests(Base):
 
     def test_equipe(self):
         resposta = self.client.post(reverse('equipe_novo'), {
-            'nome': 'Ana Gestora', 'usuario': 'ana', 'senha': 'Morango7781', 'email': 'ana@exemplo.com',
+            'nome': 'Ana Gestora', 'perfil': 'direcao', 'usuario': 'ana', 'senha': 'Morango7781',
+            'email': 'ana@exemplo.com',
         })
         self.assertRedirects(resposta, reverse('credenciais'))
         ana = User.objects.get(username='ana')
         self.assertTrue(ana.is_staff)
+        self.assertFalse(ana.is_superuser, 'só o administrador entra no /admin/')
+        self.assertEqual(ana.equipe.perfil, 'direcao')
         self.assertEqual(ana.get_full_name(), 'Ana Gestora')
 
         self.client.post(reverse('equipe_acesso', args=[self.admin.pk]))
         self.admin.refresh_from_db()
         self.assertTrue(self.admin.is_active, 'ninguém pode bloquear o próprio acesso')
+
+    def test_administrador_nao_tira_o_proprio_perfil(self):
+        resposta = self.client.post(reverse('equipe_editar', args=[self.admin.pk]), {
+            'nome': 'Admin', 'perfil': 'administrativo', 'usuario': 'admin', 'email': '',
+        })
+        self.assertContains(resposta, 'Você não pode tirar o próprio perfil de administrador')
+        self.assertTrue(perfis.pode(User.objects.get(pk=self.admin.pk), 'equipe'))
+
+    def test_perfis_da_equipe(self):
+        direcao = User.objects.create_user('dir', password='senha-de-teste-4', is_staff=True)
+        MembroEquipe.objects.create(user=direcao, perfil='direcao')
+        administrativo = User.objects.create_user('adm', password='senha-de-teste-5', is_staff=True)
+        MembroEquipe.objects.create(user=administrativo, perfil='administrativo')
+
+        self.client.force_login(direcao)
+        self.assertEqual(self.client.get(reverse('auditoria')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('equipe_lista')).status_code, 403)
+        self.client.force_login(administrativo)
+        self.assertEqual(self.client.get(reverse('auditoria')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('equipe_lista')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('clientes_lista')).status_code, 200)
+        self.assertNotContains(self.client.get(reverse('clientes_lista')), reverse('equipe_lista'))
 
     def test_painel_resume_a_semana(self):
         outro = novo_colegio('joao', 'João', contrato_de=self.contrato)

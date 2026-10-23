@@ -1,0 +1,5 @@
+<nav class="abas" aria-label="Cooperados">
+  <a href="{% url 'cooperados_lista' %}" {% if aba == 'cooperados' %}class="ativo" aria-current="page"{% endif %}>Cooperados</a>
+  <a href="{% url 'unidades_lista' %}" {% if aba == 'unidades' %}class="ativo" aria-current="page"{% endif %}>Unidades produtivas</a>
+  {% if 'cooperados.editar' in permissoes %}<a href="{% url 'cooperados_importar' %}" {% if aba == 'importar' %}class="ativo" aria-current="page"{% endif %}>Importar planilha</a>{% endif %}
+</nav>

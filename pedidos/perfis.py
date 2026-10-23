@@ -1,0 +1,77 @@
+"""
+Perfis de acesso e o que cada um pode fazer.
+
+Quem é da equipe da COOPEMA (is_staff) tem um perfil gravado em MembroEquipe.
+Colégios (Cliente) e cooperados (Cooperado) são identificados pelo próprio cadastro
+e só enxergam os seus dados: essa checagem fica em cada view, filtrando pelo dono.
+"""
+
+from functools import wraps
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+
+ADMINISTRADOR = 'administrador'
+DIRECAO = 'direcao'
+ADMINISTRATIVO = 'administrativo'
+COOPERADO = 'cooperado'
+CLIENTE = 'cliente'
+
+PERFIS_EQUIPE = [
+    (ADMINISTRADOR, 'Administrador'),
+    (DIRECAO, 'Direção'),
+    (ADMINISTRATIVO, 'Administrativo'),
+]
+NOMES = dict(PERFIS_EQUIPE, **{COOPERADO: 'Cooperado', CLIENTE: 'Cliente'})
+
+# Ação → perfis que podem. Ações novas entram aqui, nunca espalhadas pelas views.
+PERMISSOES = {
+    'equipe': {ADMINISTRADOR},
+    'auditoria': {ADMINISTRADOR, DIRECAO},
+    'cooperados.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    'cooperados.editar': {ADMINISTRADOR, ADMINISTRATIVO},
+}
+
+
+def perfil(user):
+    if not user.is_authenticated or not user.is_active:
+        return None
+    if user.is_staff:
+        membro = getattr(user, 'equipe', None)
+        if membro is not None:
+            return membro.perfil
+        # Sem perfil gravado: superusuário é administrador; o resto fica com o perfil mais restrito.
+        return ADMINISTRADOR if user.is_superuser else ADMINISTRATIVO
+    if hasattr(user, 'cooperado'):
+        return COOPERADO
+    if hasattr(user, 'cliente'):
+        return CLIENTE
+    return None
+
+
+def pode(user, acao):
+    return perfil(user) in PERMISSOES[acao]
+
+
+def requer(acao):
+    """Decorator de view: exige login e a permissão `acao` (senão, 403)."""
+    PERMISSOES[acao]  # erro já na importação se a ação não existir
+
+    def decorador(view):
+        @wraps(view)
+        def _view(request, *args, **kwargs):
+            if not pode(request.user, acao):
+                raise PermissionDenied
+            return view(request, *args, **kwargs)
+        return login_required(_view)
+    return decorador
+
+
+def contexto(request):
+    """Context processor: `perfil_usuario`, `nome_perfil` e `permissoes` nos templates."""
+    atual = perfil(request.user) if hasattr(request, 'user') else None
+    return {
+        'perfil_usuario': atual,
+        'nome_perfil': NOMES.get(atual, ''),
+        'permissoes': {acao for acao, perfis in PERMISSOES.items() if atual in perfis},
+    }

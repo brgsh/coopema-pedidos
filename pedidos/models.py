@@ -8,11 +8,28 @@ from django.utils import timezone
 from simple_history import register
 from simple_history.models import HistoricalRecords
 
+from . import perfis
+
 # Toda alteração nestes modelos fica registrada (quem, quando, o quê) nas
 # tabelas históricas criadas pelo django-simple-history.
 
 # Usuários também: quem criou, desativou ou virou admin. A senha fica de fora.
 register(User, app='pedidos', excluded_fields=['password', 'last_login'])
+
+
+class MembroEquipe(models.Model):
+    """Perfil de quem é da equipe da COOPEMA (veja perfis.py)."""
+
+    user = models.OneToOneField(User, on_delete=models.PROTECT, related_name='equipe')
+    perfil = models.CharField(max_length=20, choices=perfis.PERFIS_EQUIPE, default=perfis.ADMINISTRADOR)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Membro da equipe'
+        verbose_name_plural = 'Equipe'
+
+    def __str__(self):
+        return f'{self.user.get_full_name() or self.user.username} ({self.get_perfil_display()})'
 
 
 class Cliente(models.Model):

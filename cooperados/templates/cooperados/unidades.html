@@ -1,0 +1,43 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Unidades produtivas{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cooperados</h1></div>
+</div>
+{% include 'cooperados/_abas.html' %}
+
+<p class="discreto" style="margin-bottom:1rem;">
+  A unidade produtiva é a unidade familiar da CAF. Para criar uma, abra o cooperado e use "Ligar à unidade".
+</p>
+
+<form method="get" class="filtros">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Buscar por nome da unidade, CAF ou cooperado" aria-label="Buscar unidade">
+  <button type="submit" class="btn btn-secondary">Buscar</button>
+</form>
+
+<div class="lista">
+  {% for u in unidades %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo">
+        <a href="{% url 'unidade_editar' u.pk %}">{{ u }}</a>
+        {% with s=u.situacao_caf %}
+        {% if s == 'sem_caf' %}<span class="selo selo-atencao">sem CAF</span>
+        {% elif s == 'vencida' %}<span class="selo selo-cancelado">CAF vencida</span>
+        {% elif s == 'a_vencer' %}<span class="selo selo-atencao">CAF vence em breve</span>{% endif %}
+        {% endwith %}
+      </div>
+      <div class="discreto">
+        {% if u.caf_numero %}CAF {{ u.caf_numero }}{% if u.caf_validade %} até {{ u.caf_validade|date:"d/m/Y" }}{% endif %} · {% endif %}
+        {% for c in u.cooperados.all %}{{ c }}{% if not forloop.last %}, {% endif %}{% empty %}sem cooperados{% endfor %} ·
+        {{ u.n_propriedades }} propriedade{{ u.n_propriedades|pluralize }}
+      </div>
+    </div>
+    <div class="botoes"><a href="{% url 'unidade_editar' u.pk %}" class="btn btn-secondary btn-sm">Abrir</a></div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhuma unidade produtiva{% if busca %} encontrada para "{{ busca }}"{% endif %}.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

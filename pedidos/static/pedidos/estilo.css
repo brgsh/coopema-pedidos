@@ -133,6 +133,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--marrom); v
 .selo-ativo, .selo-aberto { background: var(--verde-claro); color: var(--verde); }
 .selo-cancelado, .selo-fechado, .selo-bloqueado { background: var(--perigo-claro); color: var(--perigo); }
 .selo-neutro { background: var(--marrom-claro); color: var(--marrom); }
+.selo-atencao { background: var(--amarelo-claro); color: var(--amarelo); }
 
 .saldo-ok   { color: var(--verde); font-weight: 600; }
 .saldo-zero { color: var(--perigo); font-weight: 600; }

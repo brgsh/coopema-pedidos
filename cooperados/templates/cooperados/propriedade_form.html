@@ -1,0 +1,62 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ propriedade }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'unidade_editar' propriedade.unidade.pk %}">← {{ propriedade.unidade }}</a>
+    <h1>{{ propriedade }}</h1>
+    <p>Propriedade da unidade {{ propriedade.unidade }}</p>
+  </div>
+</div>
+
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.municipio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.localidade %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.area_ha %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.condicao %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.car %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+  </div>
+  {% if pode_editar %}<div class="acoes"><button type="submit" class="btn btn-primary">Salvar</button></div>{% endif %}
+</form>
+
+<h2 class="secao" id="talhoes">Talhões</h2>
+{% if talhoes %}
+<div class="card card-tabela tabela" style="margin-bottom:1rem;">
+  <table>
+    <thead><tr><th>Talhão</th><th class="num">Área (ha)</th><th class="so-largo">Observações</th><th></th></tr></thead>
+    <tbody>
+      {% for t in talhoes %}
+      <tr {% if not t.ativo %}class="discreto"{% endif %}>
+        <td><strong>{{ t.nome }}</strong>{% if not t.ativo %} <span class="selo selo-neutro">desativado</span>{% endif %}</td>
+        <td class="num">{% if t.area_ha is not None %}{{ t.area_ha|qtd }}{% else %}—{% endif %}</td>
+        <td class="so-largo">{{ t.observacoes|default:"—" }}</td>
+        <td class="acoes-celula">{% if pode_editar %}
+          <form method="post" action="{% url 'talhao_ativo' t.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">{% if t.ativo %}Desativar{% else %}Reativar{% endif %}</button>
+          </form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="discreto" style="margin-bottom:1rem;">Nenhum talhão cadastrado.</p>{% endif %}
+
+{% if pode_editar %}
+<form method="post" action="{% url 'talhao_novo' propriedade.pk %}" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=talhao_form.nome %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=talhao_form.area_ha %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=talhao_form.observacoes largo=True %}
+  </div>
+  <p class="discreto" style="margin-bottom:.75rem;">Talhão desativado sai das escolhas futuras, mas continua no histórico.</p>
+  <button type="submit" class="btn btn-secondary">+ Cadastrar talhão</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,8 +1,10 @@
 """Operações que mudam pedidos. As views só chamam estas funções."""
 
 import secrets
+import unicodedata
 from decimal import Decimal, InvalidOperation
 
+from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -21,6 +23,21 @@ PALAVRAS_SENHA = [
 def gerar_senha():
     """Senha fácil de ditar por telefone: palavra + 4 dígitos (ex.: Tomate4821)."""
     return secrets.choice(PALAVRAS_SENHA) + f'{secrets.randbelow(9000) + 1000}'
+
+
+PALAVRAS_LIGACAO = {'de', 'da', 'do', 'das', 'dos', 'e'}
+
+
+def sem_acento(texto):
+    return ''.join(c for c in unicodedata.normalize('NFKD', texto) if not unicodedata.combining(c))
+
+
+def usuario_livre(base):
+    """`base`, ou `base2`, `base3`... o primeiro que ainda não existe."""
+    usuario, n = base, 2
+    while User.objects.filter(username__iexact=usuario).exists():
+        usuario, n = f'{base}{n}', n + 1
+    return usuario
 
 
 def ler_quantidade(texto):

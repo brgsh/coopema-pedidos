@@ -4,7 +4,7 @@ from cooperados.models import Cooperado, GrupoCooperado
 from pedidos.forms import DATA, _Vigencia
 from pedidos.models import Produto
 
-from .models import Fornecimento, Lancamento, NotaFiscal, Programa, RegraLimite, TabelaPreco
+from .models import Comprador, Empenho, Fornecimento, Lancamento, NotaFiscal, Programa, RegraLimite, TabelaPreco
 
 DECIMAL = forms.TextInput(attrs={'inputmode': 'decimal'})
 
@@ -20,16 +20,6 @@ class AtribuirForm(forms.Form):
     destino = forms.CharField(max_length=200, required=False, help_text='Se não for na COOPEMA.')
     observacoes = forms.CharField(label='Observações', required=False, widget=forms.Textarea(attrs={'rows': 2}))
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        pnae = Programa.objects.filter(sigla__iexact='PNAE').first()
-        if pnae and not self.is_bound:
-            self.fields['programa'].initial = pnae.pk
-
-
-class QuantidadeMotivoForm(forms.Form):
-    quantidade = forms.DecimalField(min_value=0, max_digits=10, decimal_places=2, localize=True, widget=DECIMAL)
-    motivo = forms.CharField(required=False, max_length=250, widget=forms.Textarea(attrs={'rows': 2}))
 
 
 class NotaFiscalForm(forms.ModelForm):
@@ -126,4 +116,33 @@ class RegraForm(forms.ModelForm):
         dados = super().clean()
         if dados.get('alerta_1') and dados.get('alerta_2') and dados['alerta_1'] > dados['alerta_2']:
             self.add_error('alerta_2', 'O segundo alerta deve ser maior que o primeiro.')
+        return dados
+
+
+class CompradorForm(forms.ModelForm):
+    class Meta:
+        model = Comprador
+        fields = ['nome', 'programa', 'documento', 'contato', 'observacoes', 'ativo']
+        widgets = {'observacoes': forms.Textarea(attrs={'rows': 2})}
+
+
+class EmpenhoForm(_Vigencia):
+    class Meta:
+        model = Empenho
+        fields = ['comprador', 'numero', 'inicio', 'fim', 'arquivo', 'observacoes']
+        widgets = {'inicio': DATA, 'fim': DATA, 'observacoes': forms.Textarea(attrs={'rows': 2}),
+                   'arquivo': forms.ClearableFileInput(attrs={'accept': '.pdf,.jpg,.jpeg,.png'})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['comprador'].queryset = Comprador.objects.filter(ativo=True)
+        if self.instance.pk:
+            self.fields['comprador'].disabled = True
+
+    def clean(self):
+        dados = super().clean()
+        if self.instance.pk and dados.get('inicio') and dados.get('fim'):
+            fora = self.instance.itens.filter(quantidade__gt=0).exclude(data_entrega__range=(dados['inicio'], dados['fim']))
+            if fora.exists():
+                raise forms.ValidationError('Há itens programados fora do novo período. Cancele-os no cronograma antes.')
         return dados

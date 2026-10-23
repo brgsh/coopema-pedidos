@@ -5,6 +5,25 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: quatro programas, produtos comprometidos, empenhos e rateio
+- **Programas da COOPEMA**: PNAE Estadual (colégios estaduais), PNAE Municipal (SMED Gravataí), GHC e CONAB PAA,
+  cada um com os seus limites por CAF. O antigo "PNAE" virou PNAE Estadual e o "PAA" virou CONAB PAA, com o que
+  já estava cadastrado neles. Todos os clientes atuais (colégios) ficaram no PNAE Estadual; o programa de cada
+  cliente aparece no cadastro dele.
+- **Produtos comprometidos** (botão na ficha do cooperado): grade produto × programa com caixas de seleção dos
+  produtos que o cooperado se compromete a entregar em cada programa. O cooperado vê os dele em "Meu cadastro".
+- **Compradores e empenhos** (Fornecimentos): SMED, GHC e CONAB não pedem pelo sistema; a equipe lança cada empenho
+  (nº, período, documento) e o cronograma semanal — uma linha por produto, uma coluna por segunda-feira.
+  Os ajustes e cancelamentos da quarta-feira são feitos no cronograma e exigem motivo; zero cancela o item. O
+  histórico de ajustes aparece na tela do empenho.
+- **Distribuir entrega por programa**: a demanda de cada programa soma os pedidos semanais dos colégios (PNAE
+  Estadual) e os cronogramas dos empenhos (demais programas).
+- **Rateio** ("Ratear o que falta"): divide cada produto em partes iguais entre os cooperados ativos que o
+  marcaram no programa. A sobra da divisão vai para quem recebeu menos daquele produto no ano; quem não tem preço
+  de tabela ou estouraria um limite que bloqueia fica de fora, com aviso. A equipe revisa as quantidades e envia;
+  tudo ou nada.
+- Pedido feito à mão a um cooperado que não marcou o produto no programa gera aviso.
+
 ### Novo: pedidos aos cooperados, notas fiscais, extrato e limites PNAE/PAA
 - **Painel do cooperado** (página inicial do portal): o que responder, próximas entregas, valor a receber,
   previsto, vendido no ano, consumo dos limites PNAE/PAA da CAF, notas a corrigir, entregas sem nota e

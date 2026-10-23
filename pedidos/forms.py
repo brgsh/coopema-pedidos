@@ -75,7 +75,7 @@ class _ComUsuario(forms.ModelForm):
 class ClienteForm(_ComUsuario):
     class Meta:
         model = Cliente
-        fields = ['nome', 'usuario', 'senha', 'telefone', 'email', 'documento', 'endereco', 'observacoes']
+        fields = ['nome', 'usuario', 'senha', 'telefone', 'email', 'documento', 'programa', 'endereco', 'observacoes']
         widgets = {
             'endereco': forms.Textarea(attrs={'rows': 2}),
             'observacoes': forms.Textarea(attrs={'rows': 2}),

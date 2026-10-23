@@ -1,5 +1,6 @@
 <nav class="abas" aria-label="Fornecimentos">
   <a href="{% url 'distribuir' %}" {% if aba == 'distribuir' %}class="ativo" aria-current="page"{% endif %}>Distribuir entrega</a>
+  <a href="{% url 'compradores' %}" {% if aba == 'compradores' %}class="ativo" aria-current="page"{% endif %}>Compradores e empenhos</a>
   <a href="{% url 'fornecimentos_lista' %}" {% if aba == 'fornecimentos' %}class="ativo" aria-current="page"{% endif %}>Pedidos aos cooperados</a>
   <a href="{% url 'notas_lista' %}" {% if aba == 'notas' %}class="ativo" aria-current="page"{% endif %}>Notas fiscais</a>
   <a href="{% url 'cotas' %}" {% if aba == 'cotas' %}class="ativo" aria-current="page"{% endif %}>Limites por CAF</a>

@@ -12,7 +12,8 @@ from cooperados.models import Cooperado, GrupoCooperado, UnidadeProdutiva, Vincu
 from pedidos.models import Chamada, Cliente, Contrato, ItemPedido, MembroEquipe, Pedido, Produto
 
 from . import servicos
-from .models import Fornecimento, Lancamento, NotaFiscal, PrecoProduto, Programa, RegraLimite, TabelaPreco
+from .models import (Comprador, Compromisso, Empenho, Fornecimento, ItemProgramado, Lancamento, NotaFiscal, PrecoProduto,
+                     Programa, RegraLimite, TabelaPreco)
 
 ENTREGA = date(2026, 10, 26)
 D = Decimal
@@ -34,7 +35,7 @@ class Base(TestCase):
 
         self.alface = Produto.objects.create(nome='Alface', unidade='maço')
         self.tomate = Produto.objects.create(nome='Tomate')
-        self.pnae = Programa.objects.get(sigla='PNAE')
+        self.pnae = Programa.objects.get(sigla='PNAE Estadual')
         self.geral = TabelaPreco.objects.create(nome='Geral 2026', inicio=date(2026, 1, 1), fim=date(2026, 12, 31),
                                                 taxa=D('10'))
         PrecoProduto.objects.create(tabela=self.geral, produto=self.alface, preco=D('3.00'))
@@ -156,7 +157,7 @@ class CicloTests(Base):
             self.pedir()
 
     def test_distribuicao_dos_pedidos_dos_colegios(self):
-        colegio = Cliente.objects.create(user=User.objects.create_user('colegio'), nome='Colégio')
+        colegio = Cliente.objects.create(user=User.objects.create_user('colegio'), nome='Colégio', programa=self.pnae)
         Contrato.objects.create(cliente=colegio, chamada=Chamada.objects.create(nome='C', inicio=date(2026, 1, 1),
                                 fim=date(2026, 12, 31)), inicio=date(2026, 1, 1), fim=date(2026, 12, 31))
         pedido = Pedido.objects.create(cliente=colegio, data_entrega=ENTREGA)
@@ -164,7 +165,7 @@ class CicloTests(Base):
         a, _ = self.pedir(quantidade='20')
         b, _ = self.pedir(cooperado=self.beto, quantidade='15')
         servicos.responder(b, 'recusar', justificativa='Não vou ter alface nesta semana')
-        linha = servicos.demanda_da_entrega(ENTREGA)[0]
+        linha = servicos.demanda_da_entrega(ENTREGA, self.pnae)[0]
         self.assertEqual((linha['pedido'], linha['distribuido'], linha['falta']), (D('30'), D('20'), D('10')))
 
 
@@ -195,7 +196,7 @@ class LimiteTests(Base):
             self.pedir(quantidade='1')
 
     def test_pnae_e_paa_nao_se_misturam(self):
-        paa = Programa.objects.get(sigla='PAA')
+        paa = Programa.objects.get(sigla='CONAB PAA')
         regra_paa = RegraLimite.objects.create(programa=paa, exercicio=2026, limite=D('50'))
         self.pedir(quantidade='10')
         unidade = self.ana.unidade_principal()
@@ -248,7 +249,7 @@ class TelasTests(Base):
             with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 10, 23)):
                 painel = self.client.get(reverse('portal'))
         self.assertContains(painel, 'R$ 27,00')           # a receber
-        self.assertContains(painel, 'PNAE 2026')          # medidor do limite
+        self.assertContains(painel, 'PNAE Estadual 2026')  # medidor do limite
         self.assertContains(painel, '1 entrega sem nota fiscal')
 
     def test_isolamento(self):
@@ -301,8 +302,8 @@ class TelasTests(Base):
         self.client.force_login(self.administrativo)
         resposta = self.client.post(reverse('distribuir'), {
             'cooperado': self.ana.pk, 'produto': self.alface.pk, 'quantidade': '12,5', 'programa': self.pnae.pk,
-            'origem': 'colegios', 'data_entrega': '2026-10-26'})
-        self.assertRedirects(resposta, reverse('distribuir') + '?entrega=2026-10-26')
+            'origem': 'pedidos', 'data_entrega': '2026-10-26'})
+        self.assertRedirects(resposta, reverse('distribuir') + f'?entrega=2026-10-26&programa={self.pnae.pk}')
         f = Fornecimento.objects.get()
         self.assertEqual(f.quantidade_solicitada, D('12.5'))
         self.client.post(reverse('fornecimento_acao', args=[f.pk, 'alterar']),
@@ -348,3 +349,126 @@ class TelasTests(Base):
         self.client.force_login(self.ana.user)
         for nome in ('portal', 'meus_fornecimentos', 'minhas_notas', 'meu_extrato', 'meu_cadastro'):
             self.assertEqual(self.client.get(reverse(nome)).status_code, 200, nome)
+
+
+class RateioTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.municipal = Programa.objects.get(sigla='PNAE Municipal')
+        self.carla = self._cooperado('Carla', 'carla', 'Família Rocha', 'CAF-3')
+        for c in (self.ana, self.beto, self.carla):
+            Compromisso.objects.create(cooperado=c, programa=self.municipal, produto=self.alface)
+        self.smed = Comprador.objects.create(nome='SMED Gravataí', programa=self.municipal)
+        self.empenho = Empenho.objects.create(comprador=self.smed, numero='123/2026', inicio=date(2026, 10, 1),
+                                              fim=date(2026, 12, 31), criado_por=self.admin)
+
+    def programar(self, quantidade, dia=ENTREGA, produto=None):
+        servicos.salvar_cronograma(self.empenho, {(dia, (produto or self.alface).pk): D(quantidade)})
+
+    def test_programas_da_coopema(self):
+        self.assertEqual(set(Programa.objects.values_list('sigla', flat=True)),
+                         {'PNAE Estadual', 'PNAE Municipal', 'GHC', 'CONAB PAA'})
+
+    def test_partes_iguais_e_sobra_para_quem_recebeu_menos(self):
+        anterior, _ = self.pedir(cooperado=self.carla, quantidade='5')
+        anterior.programa = self.municipal
+        anterior.data_entrega = date(2026, 10, 19)
+        anterior.save()
+        rateio, avisos = servicos.propor_rateio(ENTREGA, self.municipal, self.alface, D('11'))
+        partes = {r['cooperado'].nome: r['quantidade'] for r in rateio}
+        self.assertEqual(partes, {'Ana': D('4'), 'Beto': D('4'), 'Carla': D('3')})
+        self.assertEqual(avisos, [])
+
+    def test_fracao_e_menos_unidades_que_produtores(self):
+        rateio, _ = servicos.propor_rateio(ENTREGA, self.municipal, self.alface, D('2.5'))
+        self.assertEqual(sorted(r['quantidade'] for r in rateio), [D('0'), D('1'), D('1.5')])
+
+    def test_so_quem_marcou_o_produto_no_programa(self):
+        Compromisso.objects.filter(cooperado=self.beto).delete()
+        Compromisso.objects.create(cooperado=self.beto, programa=self.pnae, produto=self.alface)
+        rateio, _ = servicos.propor_rateio(ENTREGA, self.municipal, self.alface, D('10'))
+        self.assertEqual({r['cooperado'].nome for r in rateio}, {'Ana', 'Carla'})
+        _, avisos = servicos.propor_rateio(ENTREGA, self.municipal, self.tomate, D('10'))
+        self.assertIn('Nenhum cooperado ativo se comprometeu', avisos[0])
+
+    def test_quem_estouraria_limite_que_bloqueia_fica_de_fora(self):
+        RegraLimite.objects.create(programa=self.municipal, exercicio=2026, limite=D('20'), bloquear=True)
+        anterior, _ = servicos.atribuir(cooperado=self.ana, produto=self.alface, programa=self.municipal,
+                                        data_entrega=date(2026, 10, 19), quantidade=D('6'), usuario=self.admin)
+        rateio, avisos = servicos.propor_rateio(ENTREGA, self.municipal, self.alface, D('6'))
+        self.assertEqual({r['cooperado'].nome: r['quantidade'] for r in rateio}, {'Beto': D('3'), 'Carla': D('3')})
+        self.assertIn('Ana ficou de fora', avisos[0])
+
+    def test_cronograma_vira_demanda_e_rateio_pela_tela(self):
+        self.programar('9')
+        linha = servicos.demanda_da_entrega(ENTREGA, self.municipal)[0]
+        self.assertEqual((linha['pedido'], linha['falta']), (D('9'), D('9')))
+        self.assertEqual(servicos.demanda_da_entrega(ENTREGA, self.pnae), [], 'PNAE Estadual não vê a SMED')
+
+        self.client.force_login(self.administrativo)
+        url = f"{reverse('rateio')}?entrega=2026-10-26&programa={self.municipal.pk}"
+        tela = self.client.get(url)
+        self.assertEqual(tela.status_code, 200)
+        dados = {f'q_{self.alface.pk}_{c.pk}': '3' for c in (self.ana, self.beto, self.carla)}
+        dados[f'q_{self.alface.pk}_{self.carla.pk}'] = '0'
+        dados[f'q_{self.alface.pk}_{self.ana.pk}'] = '6'
+        resposta = self.client.post(url, dados)
+        self.assertRedirects(resposta, f"{reverse('distribuir')}?entrega=2026-10-26&programa={self.municipal.pk}")
+        self.assertEqual({f.cooperado.nome: f.quantidade_solicitada for f in Fornecimento.objects.all()},
+                         {'Ana': D('6'), 'Beto': D('3')})
+        self.assertEqual(servicos.demanda_da_entrega(ENTREGA, self.municipal)[0]['falta'], D('0'))
+        self.assertTrue(all(f.origem == Fornecimento.PEDIDOS for f in Fornecimento.objects.all()))
+
+    def test_ajuste_da_quarta_exige_motivo_e_fica_no_historico(self):
+        self.programar('9')
+        with self.assertRaises(ValidationError):
+            self.programar('6')
+        servicos.salvar_cronograma(self.empenho, {(ENTREGA, self.alface.pk): D('0')},
+                                   'Feriado municipal: SMED cancelou a semana')
+        item = ItemProgramado.objects.get()
+        self.assertEqual(item.quantidade, D('0'))
+        self.assertEqual(item.history.first().history_change_reason, 'Cancelado: Feriado municipal: SMED cancelou a semana')
+        self.assertEqual(servicos.demanda_da_entrega(ENTREGA, self.municipal), [])
+
+    def test_cronograma_pela_tela(self):
+        self.client.force_login(self.administrativo)
+        url = reverse('empenho_detalhe', args=[self.empenho.pk])
+        tela = self.client.get(url + f'?produto={self.alface.pk}')
+        self.assertEqual(len(tela.context['datas']), 13, 'segundas de 01/10 a 31/12')
+        self.client.post(url, {'produtos': [self.alface.pk], f'q_{self.alface.pk}_20261026': '12',
+                               f'q_{self.alface.pk}_20261102': '8,5'})
+        self.assertEqual(sorted(self.empenho.itens.values_list('quantidade', flat=True)), [D('8.5'), D('12')])
+        resposta = self.client.post(url, {'produtos': [self.alface.pk], f'q_{self.alface.pk}_20261026': '10',
+                                          f'q_{self.alface.pk}_20261102': '8,5'})
+        self.assertEqual(resposta.status_code, 200, 'sem motivo, não salva')
+        self.assertEqual(self.empenho.itens.get(data_entrega=ENTREGA).quantidade, D('12'))
+        self.client.post(url, {'produtos': [self.alface.pk], f'q_{self.alface.pk}_20261026': '10',
+                               f'q_{self.alface.pk}_20261102': '8,5', 'motivo': 'SMED ajustou na quarta-feira'})
+        self.assertEqual(self.empenho.itens.get(data_entrega=ENTREGA).quantidade, D('10'))
+        self.assertContains(self.client.get(url), 'SMED ajustou na quarta-feira')
+
+    def test_compromissos_pela_tela(self):
+        self.client.force_login(self.administrativo)
+        url = reverse('compromissos', args=[self.beto.pk])
+        self.client.post(url, {'c': [f'{self.pnae.pk}_{self.tomate.pk}', f'{self.municipal.pk}_{self.tomate.pk}',
+                                     '999_1', 'lixo']})
+        self.assertEqual(set(self.beto.compromissos.values_list('programa__sigla', 'produto__nome')),
+                         {('PNAE Estadual', 'Tomate'), ('PNAE Municipal', 'Tomate')})
+        self.client.force_login(self.direcao)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.post(url, {'c': []}).status_code, 403)
+        self.client.force_login(self.ana.user)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertContains(self.client.get(reverse('meu_cadastro')), 'Alface')
+
+    def test_telas_abrem(self):
+        self.programar('9')
+        self.client.force_login(self.admin)
+        urls = [reverse('compradores'), reverse('comprador_editar', args=[self.smed.pk]), reverse('empenho_novo'),
+                reverse('empenho_novo') + f'?comprador={self.smed.pk}', reverse('empenho_detalhe', args=[self.empenho.pk]),
+                reverse('empenho_editar', args=[self.empenho.pk]), reverse('compromissos', args=[self.ana.pk]),
+                reverse('rateio') + f'?entrega=2026-10-26&programa={self.municipal.pk}',
+                reverse('distribuir') + f'?entrega=2026-10-26&programa={self.municipal.pk}',
+                reverse('cliente_novo')]
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 200, url)

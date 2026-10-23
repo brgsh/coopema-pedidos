@@ -7,13 +7,15 @@ from django.contrib.auth.models import User
 
 from cooperados.models import (Cooperado, DocumentoCooperado, GrupoCooperado, Propriedade, Representante, Talhao,
                                 UnidadeProdutiva, VinculoUnidade)
-from fornecimentos.models import Fornecimento, Lancamento, NotaFiscal, PrecoProduto, Programa, RegraLimite, TabelaPreco
+from fornecimentos.models import (Comprador, Compromisso, Empenho, Fornecimento, ItemProgramado, Lancamento, NotaFiscal,
+                                  PrecoProduto, Programa, RegraLimite, TabelaPreco)
 
 from .models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, MembroEquipe, Pedido, Produto
 
 MODELOS = [Pedido, ItemPedido, ClienteProduto, Contrato, Chamada, Cliente, Produto, User, MembroEquipe,
            Cooperado, UnidadeProdutiva, VinculoUnidade, Propriedade, Talhao, Representante, DocumentoCooperado, GrupoCooperado,
-           Fornecimento, NotaFiscal, Lancamento, TabelaPreco, PrecoProduto, Programa, RegraLimite]
+           Fornecimento, NotaFiscal, Lancamento, TabelaPreco, PrecoProduto, Programa, RegraLimite,
+           Compromisso, Comprador, Empenho, ItemProgramado]
 ACOES = {'+': 'Criou', '~': 'Alterou', '-': 'Removeu'}
 LIMITE = 2000
 # Campos que mudam sozinhos ou que não convém mostrar.

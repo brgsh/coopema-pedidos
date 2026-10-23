@@ -43,6 +43,10 @@ class Cliente(models.Model):
         'precisa trocar a senha', default=False,
         help_text='Senha provisória: no próximo acesso o sistema exige uma senha nova.',
     )
+    programa = models.ForeignKey(
+        'fornecimentos.Programa', on_delete=models.PROTECT, related_name='clientes', null=True, blank=True,
+        help_text='Programa em que os pedidos deste cliente são rateados entre os cooperados.',
+    )
     history = HistoricalRecords()
 
     class Meta:

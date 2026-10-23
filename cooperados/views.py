@@ -107,6 +107,7 @@ def cooperado_form(request, cooperado_id=None):
             'vinculo_form': VinculoForm(cooperado=cooperado),
             'representantes': cooperado.representantes.all(),
             'representante_form': RepresentanteForm(),
+            'compromissos': cooperado.compromissos.select_related('programa', 'produto'),
             'documentos': cooperado.documentos.select_related('enviado_por'),
             'documento_form': DocumentoForm(),
         })
@@ -351,4 +352,5 @@ def meu_cadastro(request):
     return render(request, 'cooperados/meu_cadastro.html', {
         'cooperado': cooperado, 'vinculos': vinculos, 'pendencias': cooperado.pendencias(),
         'documentos': cooperado.documentos_atuais(), 'representantes': cooperado.representantes.all(),
+        'compromissos': cooperado.compromissos.select_related('programa', 'produto'),
     })

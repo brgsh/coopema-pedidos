@@ -80,6 +80,104 @@ class RegraLimite(models.Model):
         return f'{self.programa} {self.exercicio}{modalidade}'
 
 
+class Compromisso(models.Model):
+    """Produto que o cooperado se comprometeu a entregar num programa. É a base do rateio."""
+
+    cooperado = models.ForeignKey(Cooperado, on_delete=models.CASCADE, related_name='compromissos')
+    programa = models.ForeignKey(Programa, on_delete=models.PROTECT, related_name='compromissos')
+    produto = models.ForeignKey(Produto, on_delete=models.PROTECT, related_name='compromissos')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Produto comprometido'
+        verbose_name_plural = 'Produtos comprometidos'
+        ordering = ['programa__sigla', 'produto__nome']
+        constraints = [
+            models.UniqueConstraint(fields=['cooperado', 'programa', 'produto'], name='compromisso_unico'),
+        ]
+
+    def __str__(self):
+        return f'{self.cooperado} — {self.produto} ({self.programa})'
+
+
+# ─── Compradores que não usam o sistema (SMED, GHC, CONAB) ──────────────────
+
+class Comprador(models.Model):
+    """Quem compra por empenho e não faz o pedido pelo sistema: a equipe lança o cronograma."""
+
+    nome = models.CharField(max_length=200, help_text='Ex.: SMED Gravataí.')
+    programa = models.ForeignKey(Programa, on_delete=models.PROTECT, related_name='compradores')
+    documento = models.CharField('CNPJ', max_length=20, blank=True)
+    contato = models.CharField(max_length=200, blank=True, help_text='Nome, telefone ou e-mail de quem faz os pedidos.')
+    observacoes = models.TextField('observações', blank=True)
+    ativo = models.BooleanField(default=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Comprador'
+        verbose_name_plural = 'Compradores'
+        ordering = ['nome']
+
+    def __str__(self):
+        return self.nome
+
+
+class Empenho(models.Model):
+    """Pedido de um período (mês, trimestre) com o cronograma semanal de cada item."""
+
+    comprador = models.ForeignKey(Comprador, on_delete=models.PROTECT, related_name='empenhos')
+    numero = models.CharField('nº do empenho / pedido', max_length=50)
+    inicio = models.DateField('início do período')
+    fim = models.DateField('fim do período')
+    arquivo = models.FileField('documento do empenho', upload_to='empenhos/%Y/', blank=True, validators=[_validar_nf])
+    observacoes = models.TextField('observações', blank=True)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Empenho'
+        verbose_name_plural = 'Empenhos'
+        ordering = ['-inicio', 'comprador__nome']
+        constraints = [
+            models.CheckConstraint(condition=Q(fim__gte=F('inicio')), name='empenho_fim_depois_do_inicio'),
+        ]
+
+    def __str__(self):
+        return f'{self.comprador} — empenho {self.numero}'
+
+    def entregas(self):
+        """As segundas-feiras do período: as colunas do cronograma."""
+        from pedidos.prazo import proxima_segunda
+        dia = self.inicio if self.inicio.weekday() == 0 else proxima_segunda(self.inicio)
+        datas = []
+        while dia <= self.fim:
+            datas.append(dia)
+            dia = proxima_segunda(dia)
+        return datas
+
+
+class ItemProgramado(models.Model):
+    """Quantidade de um produto para uma data do cronograma. Ajuste e cancelamento ficam no histórico."""
+
+    empenho = models.ForeignKey(Empenho, on_delete=models.CASCADE, related_name='itens')
+    data_entrega = models.DateField('entrega')
+    produto = models.ForeignKey(Produto, on_delete=models.PROTECT, related_name='itens_programados')
+    quantidade = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)],
+                                     help_text='Zero = cancelado.')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Item do cronograma'
+        verbose_name_plural = 'Itens do cronograma'
+        ordering = ['data_entrega', 'produto__nome']
+        constraints = [
+            models.UniqueConstraint(fields=['empenho', 'data_entrega', 'produto'], name='item_programado_unico'),
+        ]
+
+    def __str__(self):
+        return f'{self.produto} {self.quantidade} em {self.data_entrega:%d/%m/%Y} ({self.empenho})'
+
+
 # ─── Tabelas de preço ────────────────────────────────────────────────────────
 
 class TabelaPreco(models.Model):
@@ -149,8 +247,8 @@ class Fornecimento(models.Model):
     # Ainda vão virar venda: contam como "comprometido" no limite.
     EM_ANDAMENTO = (ATRIBUIDO, AJUSTE, CONFIRMADO, ENTREGUE)
 
-    COLEGIOS, AVULSA = 'colegios', 'avulsa'
-    ORIGENS = [(COLEGIOS, 'Pedidos dos colégios'), (AVULSA, 'Demanda avulsa')]
+    PEDIDOS, AVULSA = 'pedidos', 'avulsa'
+    ORIGENS = [(PEDIDOS, 'Pedidos dos compradores'), (AVULSA, 'Demanda avulsa')]
 
     cooperado = models.ForeignKey(Cooperado, on_delete=models.PROTECT, related_name='fornecimentos')
     unidade = models.ForeignKey(UnidadeProdutiva, on_delete=models.PROTECT, related_name='fornecimentos',
@@ -158,7 +256,7 @@ class Fornecimento(models.Model):
     produto = models.ForeignKey(Produto, on_delete=models.PROTECT, related_name='fornecimentos')
     programa = models.ForeignKey(Programa, on_delete=models.PROTECT, related_name='fornecimentos')
     modalidade = models.CharField(max_length=100, blank=True)
-    origem = models.CharField(max_length=20, choices=ORIGENS, default=COLEGIOS)
+    origem = models.CharField(max_length=20, choices=ORIGENS, default=PEDIDOS)
     data_entrega = models.DateField('entrega')
     destino = models.CharField(max_length=200, blank=True, help_text='Onde entregar, se não for na COOPEMA.')
     status = models.CharField(max_length=20, choices=STATUS, default=ATRIBUIDO)

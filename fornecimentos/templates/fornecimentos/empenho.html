@@ -1,0 +1,75 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ empenho }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'compradores' %}">← Compradores e empenhos</a>
+    <h1>{{ empenho }}</h1>
+    <p>{{ empenho.comprador.programa }} · {{ empenho.inicio|date:"d/m/Y" }} a {{ empenho.fim|date:"d/m/Y" }}
+      {% if empenho.arquivo %} · <a href="{% url 'empenho_arquivo' empenho.pk %}" target="_blank">📄 documento</a>{% endif %}</p>
+  </div>
+  {% if pode_editar %}<a href="{% url 'empenho_editar' empenho.pk %}" class="btn btn-secondary btn-sm">Editar empenho</a>{% endif %}
+</div>
+
+{% if not datas %}
+<div class="aviso aviso-atencao"><strong>O período não tem nenhuma segunda-feira.</strong> As entregas são às segundas: ajuste o período.</div>
+{% else %}
+<form method="post">
+  {% csrf_token %}
+  {% for l in linhas %}<input type="hidden" name="produtos" value="{{ l.produto.pk }}">{% endfor %}
+  <div class="card card-tabela tabela">
+    <table>
+      <thead><tr><th>Produto</th>{% for d in datas %}<th class="num"><a href="{% url 'distribuir' %}?entrega={{ d|date:'Y-m-d' }}&programa={{ empenho.comprador.programa.pk }}">{{ d|date:"d/m" }}</a></th>{% endfor %}<th class="num">Total</th></tr></thead>
+      <tbody>
+        {% for l in linhas %}
+        <tr>
+          <td><strong>{{ l.produto }}</strong> <span class="discreto">{{ l.produto.unidade }}</span></td>
+          {% for c in l.celulas %}
+          <td class="num"><input name="q_{{ l.produto.pk }}_{{ c.dia|date:'Ymd' }}" value="{{ c.valor|qtd_campo }}" inputmode="decimal"
+            aria-label="{{ l.produto }} em {{ c.dia|date:'d/m' }}" {% if not pode_editar %}disabled{% endif %}
+            style="width:70px; text-align:right;{% if c.item and not c.item.quantidade %} text-decoration:line-through;{% endif %}"></td>
+          {% endfor %}
+          <td class="num"><strong>{{ l.total|qtd }}</strong></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="{{ datas|length|add:2 }}" class="vazio">Adicione os itens do empenho abaixo.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pode_editar and linhas %}
+  <div class="card" style="margin-top:1rem;">
+    <div class="campo"><label for="motivo">Motivo do ajuste ou cancelamento <span class="discreto">(obrigatório ao mudar o que já estava programado)</span></label>
+      <textarea id="motivo" name="motivo" rows="2" maxlength="250" placeholder="Ex.: SMED reduziu o pedido da semana de 03/11 por feriado escolar"></textarea></div>
+    <p class="discreto" style="margin-bottom:.75rem;">Zero cancela o item na semana. Se já houver rateio para a data, confira depois em Distribuir entrega: a diferença aparece como "falta" ou "a mais".</p>
+    <button type="submit" class="btn btn-primary">Salvar cronograma</button>
+  </div>
+  {% endif %}
+</form>
+
+{% if pode_editar %}
+<form method="get" class="filtros" style="margin-top:1rem;">
+  {% for l in linhas %}<input type="hidden" name="produto" value="{{ l.produto.pk }}">{% endfor %}
+  <select name="produto" aria-label="Produto para adicionar" required>
+    <option value="">— adicionar produto ao cronograma —</option>
+    {% for p in outros_produtos %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn-secondary">+ Adicionar linha</button>
+</form>
+{% endif %}
+{% endif %}
+
+{% if historico %}
+<h2 class="secao">Ajustes e cancelamentos</h2>
+<div class="card card-tabela tabela"><table>
+  <thead><tr><th>Quando</th><th>Quem</th><th>Item</th><th>Motivo</th></tr></thead>
+  <tbody>{% for h in historico %}
+    <tr><td>{{ h.history_date|date:"d/m/Y H:i" }}</td>
+      <td>{% if h.history_user %}{{ h.history_user.get_full_name|default:h.history_user.username }}{% else %}sistema{% endif %}</td>
+      <td>{{ h.produto }} em {{ h.data_entrega|date:"d/m" }} → {{ h.quantidade|qtd }}</td><td>{{ h.history_change_reason }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

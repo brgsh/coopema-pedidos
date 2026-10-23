@@ -1,0 +1,23 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{{ comprador }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'compradores' %}">← Compradores e empenhos</a><h1>{{ comprador }}</h1></div>
+  {% if 'fornecimentos.editar' in permissoes %}<a href="{% url 'empenho_novo' %}?comprador={{ comprador.pk }}" class="btn btn-primary">+ Empenho</a>{% endif %}</div>
+<form method="post" class="card" style="max-width:760px;">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.programa %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.documento %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.contato largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.ativo %}
+  </div>
+  {% if 'fornecimentos.editar' in permissoes %}<div class="acoes"><button type="submit" class="btn btn-primary">Salvar</button></div>{% endif %}
+</form>
+<h2 class="secao">Empenhos</h2>
+<div class="lista">{% for e in empenhos %}
+  <div class="linha-lista"><div class="info"><a href="{% url 'empenho_detalhe' e.pk %}">Empenho {{ e.numero }}</a> <span class="discreto">{{ e.inicio|date:"d/m/Y" }} a {{ e.fim|date:"d/m/Y" }}</span></div></div>
+{% empty %}<div class="card"><p class="vazio">Nenhum empenho.</p></div>{% endfor %}</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Produtos comprometidos — {{ cooperado }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'cooperado_editar' cooperado.pk %}">← {{ cooperado }}</a>
+    <h1>Produtos que {{ cooperado }} se compromete a entregar</h1>
+    <p>Marque, em cada programa, os produtos do cooperado. O rateio só divide um produto entre quem o marcou no programa.</p>
+  </div>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  <div class="card card-tabela tabela">
+    <table>
+      <thead><tr><th>Produto</th>{% for p in programas %}<th class="centro">{{ p }}{% if pode_editar %}<br><button type="button" class="btn btn-secondary btn-sm marcar-coluna" data-programa="{{ p.pk }}" style="margin-top:.3rem;">todos</button>{% endif %}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for l in linhas %}
+        <tr>
+          <td><strong>{{ l.produto }}</strong>{% if not l.produto.ativo %} <span class="selo selo-neutro">inativo</span>{% endif %}</td>
+          {% for c in l.caixas %}
+          <td class="centro"><input type="checkbox" name="c" value="{{ c.chave }}" data-programa="{{ c.programa.pk }}" {% if c.marcado %}checked{% endif %} {% if not pode_editar %}disabled{% endif %}
+            aria-label="{{ l.produto }} no {{ c.programa }}" style="width:22px; height:22px;"></td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><th>Total</th>{% for p in programas %}<th class="centro">{% for chave, total in totais.items %}{% if chave == p.pk %}{{ total }}{% endif %}{% endfor %}</th>{% endfor %}</tr></tfoot>
+    </table>
+  </div>
+  {% if pode_editar %}<div class="acoes"><button type="submit" class="btn btn-primary btn-grande">Salvar</button></div>{% endif %}
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.marcar-coluna').forEach(function (botao) {
+  botao.addEventListener('click', function () {
+    var caixas = document.querySelectorAll('input[type=checkbox][data-programa="' + botao.dataset.programa + '"]');
+    var marcar = Array.prototype.some.call(caixas, function (c) { return !c.checked; });
+    caixas.forEach(function (c) { c.checked = marcar; });
+  });
+});
+</script>
+{% endblock %}

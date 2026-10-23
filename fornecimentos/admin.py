@@ -3,7 +3,8 @@
 from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
 
-from .models import Fornecimento, Lancamento, NotaFiscal, PrecoProduto, Programa, RegraLimite, TabelaPreco
+from .models import (Comprador, Compromisso, Empenho, Fornecimento, ItemProgramado, Lancamento, NotaFiscal, PrecoProduto,
+                     Programa, RegraLimite, TabelaPreco)
 
 
 @admin.register(Fornecimento)
@@ -28,4 +29,5 @@ class TabelaAdmin(SimpleHistoryAdmin):
     inlines = [PrecoInline]
 
 
-admin.site.register([Programa, RegraLimite, NotaFiscal, Lancamento], SimpleHistoryAdmin)
+admin.site.register([Programa, RegraLimite, NotaFiscal, Lancamento, Compromisso, Comprador, Empenho, ItemProgramado],
+                    SimpleHistoryAdmin)

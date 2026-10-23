@@ -1,0 +1,23 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{% if empenho %}{{ empenho }}{% else %}Novo empenho{% endif %}{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div>
+  <a class="voltar" href="{% if empenho %}{% url 'empenho_detalhe' empenho.pk %}{% else %}{% url 'compradores' %}{% endif %}">← {% if empenho %}Cronograma{% else %}Compradores e empenhos{% endif %}</a>
+  <h1>{% if empenho %}{{ empenho }}{% else %}Novo empenho{% endif %}</h1>
+  <p>Período do pedido (mês ou trimestre). No passo seguinte você preenche a quantidade de cada item por semana.</p>
+</div></div>
+<form method="post" enctype="multipart/form-data" class="card" style="max-width:760px;">
+  {% csrf_token %}
+  {% for erro in form.non_field_errors %}<div class="msg msg-error">{{ erro }}</div>{% endfor %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.comprador %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.numero %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.inicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.fim %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.arquivo largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes largo=True %}
+  </div>
+  <div class="acoes"><button type="submit" class="btn btn-primary">{% if empenho %}Salvar{% else %}Criar e preencher o cronograma{% endif %}</button></div>
+</form>
+{% endblock %}

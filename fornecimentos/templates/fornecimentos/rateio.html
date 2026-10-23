@@ -1,0 +1,50 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Rateio — {{ programa }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'distribuir' %}?entrega={{ entrega|date:'Y-m-d' }}&programa={{ programa.pk }}">← Entrega de {{ entrega|date:"d/m/Y" }}</a>
+    <h1>Rateio — {{ programa }}, {{ entrega|date:"d/m/Y" }}</h1>
+    <p>Partes iguais entre os cooperados que marcaram o produto neste programa. A sobra vai para quem recebeu menos
+      no ano. Revise as quantidades e envie; cada cooperado confirma, propõe ajuste ou recusa pelo portal.</p>
+  </div>
+</div>
+
+{% if proposta %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="data_entrega" value="{{ entrega|date:'Y-m-d' }}">
+  <input type="hidden" name="programa_pagina" value="{{ programa.pk }}">
+  {% for linha in proposta %}
+  <h2 class="secao" {% if forloop.first %}style="margin-top:0;"{% endif %}>{{ linha.nome }} <span class="discreto" style="font-size:1rem;">falta {{ linha.falta|qtd }} {{ linha.unidade }}</span></h2>
+  {% for aviso in linha.avisos %}<div class="aviso aviso-atencao" style="margin-bottom:.6rem;">{{ aviso }}</div>{% endfor %}
+  {% if linha.rateio %}
+  <div class="card card-tabela tabela">
+    <table>
+      <thead><tr><th>Cooperado</th><th class="num so-largo">Já recebeu no ano</th><th class="num">Quantidade ({{ linha.unidade }})</th></tr></thead>
+      <tbody>
+        {% for r in linha.rateio %}
+        <tr>
+          <td><label for="q_{{ linha.produto_id }}_{{ r.cooperado.pk }}"><strong>{{ r.cooperado }}</strong></label>
+            {% for aviso in r.avisos %}<br><span class="discreto" style="color:var(--amarelo);">{{ aviso }}</span>{% endfor %}</td>
+          <td class="num so-largo discreto">{{ r.recebido|qtd }}</td>
+          <td class="num"><input id="q_{{ linha.produto_id }}_{{ r.cooperado.pk }}" name="q_{{ linha.produto_id }}_{{ r.cooperado.pk }}"
+            value="{% if r.digitado is not None %}{{ r.digitado }}{% else %}{{ r.quantidade|qtd_campo }}{% endif %}" inputmode="decimal" style="max-width:110px; text-align:right;"></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% endfor %}
+  {% if 'fornecimentos.editar' in permissoes %}
+  <div class="acoes"><button type="submit" class="btn btn-primary btn-grande">Enviar aos cooperados</button></div>
+  <p class="discreto" style="text-align:right;">Tudo ou nada: se algum pedido for recusado pelo limite, nada é enviado.</p>
+  {% endif %}
+</form>
+{% else %}
+<div class="card"><p class="vazio">Nada falta distribuir no {{ programa }} para esta entrega.</p></div>
+{% endif %}
+{% endblock %}

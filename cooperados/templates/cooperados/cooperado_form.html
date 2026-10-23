@@ -14,6 +14,7 @@
   {% if cooperado and 'fornecimentos.ver' in permissoes %}
   <div class="botoes" style="margin:0;">
     <a href="{% url 'extrato_cooperado' cooperado.pk %}" class="btn btn-secondary btn-sm">Extrato</a>
+    <a href="{% url 'compromissos' cooperado.pk %}" class="btn btn-secondary btn-sm">Produtos comprometidos</a>
     <a href="{% url 'fornecimentos_lista' %}?situacao=todos&q={{ cooperado.nome|urlencode }}" class="btn btn-secondary btn-sm">Pedidos</a>
   </div>
   {% endif %}
@@ -101,6 +102,17 @@
   </div>
   <button type="submit" class="btn btn-secondary">Ligar à unidade</button>
 </form>
+{% endif %}
+
+<h2 class="secao" id="compromissos">Produtos comprometidos
+  <a href="{% url 'compromissos' cooperado.pk %}" class="btn btn-secondary btn-sm">{% if pode_editar %}Marcar produtos{% else %}Ver{% endif %}</a></h2>
+{% if compromissos %}
+<div class="card" style="margin-bottom:1rem;">
+  {% regroup compromissos by programa as por_programa %}
+  {% for grupo in por_programa %}<p style="margin-bottom:.4rem;"><strong>{{ grupo.grouper }}:</strong> {% for c in grupo.list %}{{ c.produto }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endfor %}
+</div>
+{% else %}
+<div class="aviso aviso-atencao"><strong>Nenhum produto marcado.</strong> Sem isso o cooperado não entra no rateio de nenhum programa.</div>
 {% endif %}
 
 <h2 class="secao" id="documentos">Documentos</h2>

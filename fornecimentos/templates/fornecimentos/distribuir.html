@@ -6,16 +6,25 @@
 <div class="cabecalho">
   <div>
     <h1>Entrega de {{ entrega|date:"l, d/m/Y" }}</h1>
-    <p>Divida entre os cooperados o que os colégios pediram para esta data. O cooperado confirma, pede ajuste ou recusa pelo portal.</p>
+    <p>Divida entre os cooperados o que os compradores pediram para esta data. O cooperado confirma, pede ajuste ou recusa pelo portal.</p>
   </div>
   <div class="botoes" style="margin:0;">
-    <a href="?entrega={{ anterior|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">← {{ anterior|date:"d/m" }}</a>
-    <a href="?entrega={{ seguinte|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">{{ seguinte|date:"d/m" }} →</a>
+    <a href="?entrega={{ anterior|date:'Y-m-d' }}&programa={{ programa.pk }}" class="btn btn-secondary btn-sm">← {{ anterior|date:"d/m" }}</a>
+    <a href="?entrega={{ seguinte|date:'Y-m-d' }}&programa={{ programa.pk }}" class="btn btn-secondary btn-sm">{{ seguinte|date:"d/m" }} →</a>
   </div>
 </div>
 {% include 'fornecimentos/_abas.html' %}
 
-<h2 class="secao" style="margin-top:0;">Pedido pelos colégios</h2>
+<div class="fichas" style="margin-bottom:1rem;" aria-label="Programa">
+  {% for a in abas_programa %}
+  <a href="?entrega={{ entrega|date:'Y-m-d' }}&programa={{ a.programa.pk }}" class="ficha" {% if a.programa == programa %}style="border-color:var(--marrom); font-weight:700;" aria-current="page"{% endif %}>
+    {{ a.programa }}{% if a.falta %} <span class="selo selo-atencao">{{ a.falta }} a distribuir</span>{% endif %}</a>
+  {% endfor %}
+</div>
+
+<h2 class="secao" style="margin-top:0;">Pedido no {{ programa }}
+  {% if falta_algo and 'fornecimentos.editar' in permissoes %}<a href="{% url 'rateio' %}?entrega={{ entrega|date:'Y-m-d' }}&programa={{ programa.pk }}" class="btn btn-primary btn-sm">Ratear o que falta</a>{% endif %}
+</h2>
 {% if demanda %}
 <div class="card card-tabela tabela">
   <table>
@@ -27,17 +36,17 @@
         <td class="num">{{ d.pedido|qtd }} {{ d.unidade }}</td>
         <td class="num">{{ d.distribuido|qtd }}</td>
         <td class="num">{% if d.falta > 0 %}<span class="saldo-zero">{{ d.falta|qtd }}</span>{% elif d.falta < 0 %}<span class="selo selo-atencao">{{ d.falta|absoluto|qtd }} a mais</span>{% else %}<span class="saldo-ok">ok</span>{% endif %}</td>
-        <td class="acoes-celula">{% if d.falta > 0 and 'fornecimentos.editar' in permissoes %}<a href="?entrega={{ entrega|date:'Y-m-d' }}&produto={{ d.produto_id }}&quantidade={{ d.falta|qtd }}#atribuir" class="btn btn-secondary btn-sm">Distribuir</a>{% endif %}</td>
+        <td class="acoes-celula">{% if d.falta > 0 and 'fornecimentos.editar' in permissoes %}<a href="?entrega={{ entrega|date:'Y-m-d' }}&programa={{ programa.pk }}&produto={{ d.produto_id }}&quantidade={{ d.falta|qtd }}#atribuir" class="btn btn-secondary btn-sm">A um cooperado</a>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 {% else %}
-<div class="card"><p class="vazio">Nenhum colégio pediu para esta entrega. Use a demanda avulsa abaixo para PAA, feira etc.</p></div>
+<div class="card"><p class="vazio">Nada pedido no {{ programa }} para esta entrega. Os colégios pedem pelo sistema; SMED, GHC e CONAB entram pelo cronograma do empenho, em <a href="{% url 'compradores' %}">Compradores e empenhos</a>.</p></div>
 {% endif %}
 
-<h2 class="secao">Pedidos aos cooperados nesta entrega</h2>
+<h2 class="secao">Pedidos aos cooperados nesta entrega ({{ programa }})</h2>
 {% if fornecimentos %}
 <div class="card card-tabela tabela">
   <table>
@@ -66,6 +75,7 @@
 <h2 class="secao" id="atribuir">Pedir a um cooperado</h2>
 <form method="post" class="card">
   {% csrf_token %}
+  <input type="hidden" name="programa_pagina" value="{{ programa.pk }}">
   <div class="grade-form">
     {% include 'pedidos/cadastros/_campo.html' with campo=form.cooperado %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.produto %}

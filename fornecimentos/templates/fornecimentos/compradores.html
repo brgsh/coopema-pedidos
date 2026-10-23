@@ -1,0 +1,66 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Compradores e empenhos{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Fornecimentos</h1></div>
+  {% if 'fornecimentos.editar' in permissoes %}<a href="{% url 'empenho_novo' %}" class="btn btn-primary">+ Empenho</a>{% endif %}
+</div>
+{% include 'fornecimentos/_abas.html' %}
+
+<p class="discreto" style="margin-bottom:1rem;">
+  SMED, GHC e CONAB não fazem o pedido pelo sistema: a equipe lança cada empenho com o cronograma semanal dos itens.
+  Os ajustes e cancelamentos da quarta-feira são feitos no cronograma, com o motivo. Os colégios estaduais continuam
+  pedindo pelo sistema toda semana.
+</p>
+
+<h2 class="secao" style="margin-top:0;">Empenhos em andamento</h2>
+<div class="lista">
+  {% for e in empenhos %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'empenho_detalhe' e.pk %}">{{ e }}</a></div>
+      <div class="discreto">{{ e.inicio|date:"d/m/Y" }} a {{ e.fim|date:"d/m/Y" }} · {{ e.n_itens }} item{{ e.n_itens|pluralize:"ns" }} no cronograma</div>
+    </div>
+    <div class="botoes"><a href="{% url 'empenho_detalhe' e.pk %}" class="btn btn-secondary btn-sm">Cronograma</a></div>
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhum empenho em andamento.</p></div>
+  {% endfor %}
+</div>
+
+{% if encerrados %}
+<details style="margin-top:1rem;"><summary class="discreto">Empenhos encerrados</summary>
+  <div class="lista" style="margin-top:.5rem;">{% for e in encerrados %}<div class="linha-lista"><div class="info"><a href="{% url 'empenho_detalhe' e.pk %}">{{ e }}</a> <span class="discreto">{{ e.inicio|date:"d/m/Y" }} a {{ e.fim|date:"d/m/Y" }}</span></div></div>{% endfor %}</div>
+</details>
+{% endif %}
+
+<h2 class="secao">Compradores</h2>
+<div class="lista" style="margin-bottom:1rem;">
+  {% for c in compradores %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'comprador_editar' c.pk %}">{{ c }}</a> <span class="selo selo-neutro">{{ c.programa }}</span>{% if not c.ativo %} <span class="selo selo-cancelado">inativo</span>{% endif %}</div>
+      <div class="discreto">{{ c.contato|default:"" }}{% if c.contato %} · {% endif %}{{ c.n_vigentes }} empenho{{ c.n_vigentes|pluralize }} vigente{{ c.n_vigentes|pluralize }}</div>
+    </div>
+    {% if 'fornecimentos.editar' in permissoes %}<div class="botoes"><a href="{% url 'empenho_novo' %}?comprador={{ c.pk }}" class="btn btn-secondary btn-sm">+ Empenho</a></div>{% endif %}
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhum comprador. Cadastre a SMED Gravataí, o GHC e a CONAB abaixo.</p></div>
+  {% endfor %}
+</div>
+
+{% if 'fornecimentos.editar' in permissoes %}
+<form method="post" action="{% url 'comprador_novo' %}" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.nome %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.programa %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.documento %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.contato %}
+  </div>
+  <input type="hidden" name="ativo" value="on">
+  <button type="submit" class="btn btn-secondary">+ Cadastrar comprador</button>
+</form>
+{% endif %}
+{% endblock %}

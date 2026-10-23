@@ -70,14 +70,21 @@ unidades produtivas, para depois distribuir os pedidos dos colégios entre os pr
 As permissões ficam todas em `pedidos/perfis.py` e são conferidas no servidor em cada tela.
 
 ### Pedidos aos cooperados (menu Fornecimentos)
+Programas: **PNAE Estadual** (colégios estaduais, pedido semanal pelo sistema), **PNAE Municipal** (SMED Gravataí),
+**GHC** e **CONAB PAA** (pedido por empenho, lançado pela equipe com o cronograma semanal).
+
+0. Na ficha de cada cooperado, **Produtos comprometidos**: marque o que ele entrega em cada programa.
 1. **Preços e grupos**: crie a tabela geral (vigência, taxa da COOPEMA e preço de venda de cada produto). Grupos de
    cooperados podem ter tabela própria; o grupo de cada um é escolhido na ficha dele.
 2. **Programas e limites**: cadastre o limite por CAF de cada programa e exercício (sem valores prontos).
-3. **Distribuir entrega**: divida entre os cooperados o que os colégios pediram para a data.
-4. O cooperado confirma, propõe outra quantidade ou recusa no portal. Depois de confirmado, só a equipe altera, com motivo.
-5. Na tela de cada pedido: registrar a entrega (pode ser parcial) e conferir. Conferido, o valor entra no extrato.
-6. **Notas fiscais**: conferir as notas que os cooperados enviaram.
-7. **Extrato** (botão na ficha do cooperado): lançar repasses, adiantamentos, descontos e ajustes.
+3. **Compradores e empenhos**: lance o empenho da SMED, GHC ou CONAB e o cronograma. Ajustes e cancelamentos
+   da quarta-feira: mude a quantidade no cronograma (zero cancela) e informe o motivo.
+4. **Distribuir entrega**: escolha a data e o programa e use **Ratear o que falta** (partes iguais entre quem
+   marcou o produto; a sobra vai para quem recebeu menos no ano). Revise e envie.
+5. O cooperado confirma, propõe outra quantidade ou recusa no portal. Depois de confirmado, só a equipe altera, com motivo.
+6. Na tela de cada pedido: registrar a entrega (pode ser parcial) e conferir. Conferido, o valor entra no extrato.
+7. **Notas fiscais**: conferir as notas que os cooperados enviaram.
+8. **Extrato** (botão na ficha do cooperado): lançar repasses, adiantamentos, descontos e ajustes.
 
 ### Importar os cooperados
 Cooperados → **Importar planilha**: Excel (.xlsx) ou CSV com os títulos na primeira linha. Só **NOME** é

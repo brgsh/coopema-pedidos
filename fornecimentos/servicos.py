@@ -10,7 +10,7 @@ from django.db.models import Q, Sum
 from pedidos.models import ItemPedido, Pedido
 from pedidos.servicos import MOTIVO_MAX, MOTIVO_MIN, validar_motivo
 
-from .models import Fornecimento, Lancamento, PrecoProduto, RegraLimite
+from .models import Compromisso, Fornecimento, ItemProgramado, Lancamento, PrecoProduto, RegraLimite
 
 ZERO = Decimal('0')
 
@@ -120,7 +120,7 @@ def _salvar(fornecimento, motivo=''):
     return fornecimento
 
 
-def atribuir(*, cooperado, produto, programa, data_entrega, quantidade, usuario, origem=Fornecimento.COLEGIOS,
+def atribuir(*, cooperado, produto, programa, data_entrega, quantidade, usuario, origem=Fornecimento.PEDIDOS,
              modalidade='', destino='', observacoes=''):
     """Pede ao cooperado. Retorna (fornecimento, avisos)."""
     if quantidade <= 0:
@@ -244,26 +244,181 @@ def _anotar(texto, linha):
     return f'{texto}\n{linha}'.strip()
 
 
-# ─── Distribuição dos pedidos dos colégios ───────────────────────────────────
+# ─── Demanda: pedidos dos colégios e cronogramas dos empenhos ───────────────
 
-def demanda_da_entrega(entrega):
+def _distribuido(f):
+    """Quanto um fornecimento já cobre da demanda (no ajuste, o que o cooperado propôs)."""
+    return f.quantidade_proposta if f.status == Fornecimento.AJUSTE else f.quantidade()
+
+
+def demanda_da_entrega(entrega, programa):
     """
-    Uma linha por produto pedido pelos colégios para a entrega: total pedido, já distribuído
-    entre os cooperados (sem contar recusados e cancelados) e o que falta.
+    Uma linha por produto pedido no programa para a entrega: pedidos dos colégios (clientes do programa)
+    mais os cronogramas dos empenhos (SMED, GHC, CONAB), o já distribuído entre os cooperados
+    (sem recusados e cancelados) e o que falta.
     """
-    pedidos = (ItemPedido.objects.filter(pedido__data_entrega=entrega, pedido__status=Pedido.ATIVO)
-               .values('produto', 'produto__nome', 'produto__unidade').annotate(total=Sum('quantidade')))
+    pedido = defaultdict(lambda: ZERO)
+    produtos = {}
+    colegios = (ItemPedido.objects.filter(pedido__data_entrega=entrega, pedido__status=Pedido.ATIVO,
+                                          pedido__cliente__programa=programa).select_related('produto'))
+    programados = (ItemProgramado.objects.filter(data_entrega=entrega, empenho__comprador__programa=programa,
+                                                 quantidade__gt=0).select_related('produto'))
+    for item in list(colegios) + list(programados):
+        pedido[item.produto_id] += item.quantidade
+        produtos[item.produto_id] = item.produto
+
     distribuido = defaultdict(lambda: ZERO)
-    fornecimentos = (Fornecimento.objects.filter(data_entrega=entrega, origem=Fornecimento.COLEGIOS)
-                     .exclude(status__in=(Fornecimento.RECUSADO, Fornecimento.CANCELADO)))
+    fornecimentos = (Fornecimento.objects.filter(data_entrega=entrega, programa=programa, origem=Fornecimento.PEDIDOS)
+                     .exclude(status__in=(Fornecimento.RECUSADO, Fornecimento.CANCELADO)).select_related('produto'))
     for f in fornecimentos:
-        distribuido[f.produto_id] += f.quantidade_proposta if f.status == Fornecimento.AJUSTE else f.quantidade()
-    linhas = []
-    for p in pedidos.order_by('produto__nome'):
-        feito = distribuido.get(p['produto'], ZERO)
-        linhas.append({'produto_id': p['produto'], 'nome': p['produto__nome'], 'unidade': p['produto__unidade'],
-                       'pedido': p['total'], 'distribuido': feito, 'falta': p['total'] - feito})
-    return linhas
+        distribuido[f.produto_id] += _distribuido(f)
+        produtos.setdefault(f.produto_id, f.produto)  # distribuído de um produto que saiu do pedido
+
+    return [{'produto_id': pk, 'produto': produtos[pk], 'nome': produtos[pk].nome, 'unidade': produtos[pk].unidade,
+             'pedido': pedido[pk], 'distribuido': distribuido[pk], 'falta': pedido[pk] - distribuido[pk]}
+            for pk in sorted(produtos, key=lambda pk: produtos[pk].nome)]
+
+
+# ─── Rateio entre os produtores comprometidos ───────────────────────────────
+
+def _recebido_no_ano(cooperado, produto, programa, ano):
+    fornecimentos = (cooperado.fornecimentos.filter(produto=produto, programa=programa, data_entrega__year=ano)
+                     .exclude(status__in=(Fornecimento.RECUSADO, Fornecimento.CANCELADO)))
+    return sum((f.quantidade() for f in fornecimentos), ZERO)
+
+
+def _partes_iguais(quantidade, n):
+    """Divide em `n` partes inteiras o mais iguais possível; a fração (ex.: 0,5 kg) vai na primeira."""
+    inteiro = int(quantidade)
+    base, resto = divmod(inteiro, n)
+    partes = [Decimal(base + (1 if i < resto else 0)) for i in range(n)]
+    partes[0] += quantidade - inteiro
+    return partes
+
+
+def propor_rateio(entrega, programa, produto, quantidade):
+    """
+    Divide `quantidade` em partes iguais entre os cooperados ativos que se comprometeram com o produto
+    no programa. A sobra da divisão vai para quem recebeu menos deste produto no ano. Quem não tem preço
+    de tabela ou estouraria um limite que bloqueia fica de fora.
+    Retorna (linhas [{cooperado, quantidade, avisos}], avisos gerais).
+    """
+    avisos = []
+    candidatos = []
+    compromissos = (Compromisso.objects.filter(programa=programa, produto=produto, cooperado__situacao='ativo')
+                    .select_related('cooperado'))
+    for c in compromissos:
+        try:
+            preco = preco_para(c.cooperado, produto, entrega)
+        except ValidationError:
+            avisos.append(f'{c.cooperado} ficou de fora: sem preço de {produto} na tabela.')
+            continue
+        candidatos.append({'cooperado': c.cooperado, 'preco': preco, 'unidade': c.cooperado.unidade_principal(),
+                           'recebido': _recebido_no_ano(c.cooperado, produto, programa, entrega.year)})
+    if not candidatos:
+        return [], avisos + [f'Nenhum cooperado ativo se comprometeu a entregar {produto} no {programa}.']
+    candidatos.sort(key=lambda c: (c['recebido'], c['cooperado'].nome))
+
+    while candidatos:
+        linhas = []
+        bloqueado = None
+        for candidato, parte in zip(candidatos, _partes_iguais(quantidade, len(candidatos))):
+            linha = {'cooperado': candidato['cooperado'], 'quantidade': parte, 'avisos': [],
+                     'recebido': candidato['recebido']}
+            if parte > 0:
+                simulado = Fornecimento(cooperado=candidato['cooperado'], unidade=candidato['unidade'], produto=produto,
+                                        programa=programa, data_entrega=entrega, quantidade_solicitada=parte,
+                                        preco=candidato['preco'].preco, taxa=candidato['preco'].tabela.taxa)
+                try:
+                    linha['avisos'] = conferir_limite(simulado)
+                except ValidationError as erro:
+                    bloqueado = candidato
+                    avisos.append(f'{candidato["cooperado"]} ficou de fora: {erro.messages[0]}')
+                    break
+            linhas.append(linha)
+        if bloqueado is None:
+            return linhas, avisos
+        candidatos.remove(bloqueado)
+    return [], avisos + ['Todos os comprometidos passariam do limite.']
+
+
+def proposta_da_entrega(entrega, programa):
+    """Rateio proposto para tudo o que falta distribuir na entrega do programa."""
+    proposta = []
+    for linha in demanda_da_entrega(entrega, programa):
+        if linha['falta'] <= 0:
+            continue
+        rateio, avisos = propor_rateio(entrega, programa, linha['produto'], linha['falta'])
+        proposta.append({**linha, 'rateio': rateio, 'avisos': avisos})
+    return proposta
+
+
+def aplicar_rateio(entrega, programa, quantidades, usuario):
+    """
+    Cria os pedidos aos cooperados: `quantidades` é {(produto, cooperado): Decimal}. Tudo ou nada.
+    Retorna (criados, avisos).
+    """
+    criados, avisos, erros = [], [], []
+    with transaction.atomic():
+        for (produto, cooperado), quantidade in quantidades.items():
+            if quantidade <= 0:
+                continue
+            try:
+                fornecimento, aviso = atribuir(cooperado=cooperado, produto=produto, programa=programa,
+                                               data_entrega=entrega, quantidade=quantidade, usuario=usuario)
+            except ValidationError as erro:
+                erros.extend(f'{cooperado}, {produto}: {texto}' for texto in erro.messages)
+                continue
+            criados.append(fornecimento)
+            avisos.extend(aviso)
+        if erros:
+            transaction.set_rollback(True)
+            raise ValidationError(erros)
+    return criados, avisos
+
+
+# ─── Compromissos e cronogramas ─────────────────────────────────────────────
+
+def salvar_compromissos(cooperado, marcados):
+    """`marcados` é um conjunto de (programa_id, produto_id). Retorna (incluídos, retirados)."""
+    atuais = {(c.programa_id, c.produto_id): c for c in cooperado.compromissos.all()}
+    with transaction.atomic():
+        retirados = [c for chave, c in atuais.items() if chave not in marcados]
+        for c in retirados:  # um a um, para ficar na auditoria
+            c.delete()
+        novos = [Compromisso.objects.create(cooperado=cooperado, programa_id=programa, produto_id=produto)
+                 for programa, produto in marcados - atuais.keys()]
+    return len(novos), len(retirados)
+
+
+def salvar_cronograma(empenho, quantidades, motivo=''):
+    """
+    Grava o cronograma: `quantidades` é {(data, produto_id): Decimal}. Zero cancela o item.
+    Mudar ou cancelar o que já estava programado exige motivo (ajustes da quarta-feira).
+    Retorna (incluídos, ajustados).
+    """
+    atuais = {(i.data_entrega, i.produto_id): i for i in empenho.itens.all()}
+    incluir, ajustar = [], []
+    for (dia, produto), quantidade in quantidades.items():
+        if not empenho.inicio <= dia <= empenho.fim:
+            raise ValidationError(f'{dia:%d/%m/%Y} está fora do período do empenho.')
+        item = atuais.get((dia, produto))
+        if item is None:
+            if quantidade > 0:
+                incluir.append(ItemProgramado(empenho=empenho, data_entrega=dia, produto_id=produto, quantidade=quantidade))
+        elif item.quantidade != quantidade:
+            item.quantidade = quantidade
+            ajustar.append(item)
+    if ajustar:
+        motivo = validar_motivo(motivo)
+    with transaction.atomic():
+        for item in incluir:
+            item._change_reason = 'Cronograma do empenho'
+            item.save()
+        for item in ajustar:
+            item._change_reason = motivo[:100] if item.quantidade else f'Cancelado: {motivo}'[:100]
+            item.save()
+    return len(incluir), len(ajustar)
 
 
 # ─── Extrato ─────────────────────────────────────────────────────────────────

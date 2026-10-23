@@ -7,6 +7,7 @@ Cooperado: tudo é buscado a partir de request.user.cooperado; nada de outro coo
 """
 
 from datetime import date
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -28,11 +29,13 @@ from pedidos.servicos import ler_quantidade
 from pedidos.views import _arquivo
 
 from . import servicos
-from .forms import (AtribuirForm, GrupoForm, LancamentoForm, NotaFiscalForm, ProgramaForm, QuantidadeMotivoForm,
+from .forms import (AtribuirForm, CompradorForm, EmpenhoForm, GrupoForm, LancamentoForm, NotaFiscalForm, ProgramaForm,
                     RegraForm, TabelaForm)
-from .models import Fornecimento, Lancamento, NotaFiscal, PrecoProduto, Programa, RegraLimite, TabelaPreco
+from .models import (Comprador, Empenho, Fornecimento, ItemProgramado, Lancamento, NotaFiscal, PrecoProduto, Programa,
+                     RegraLimite, TabelaPreco)
 
 AREA = {'area': 'fornecimentos'}
+ZERO_DECIMAL = Decimal('0')
 
 
 def _data(texto, padrao=None):
@@ -63,12 +66,25 @@ def _historico(objeto):
 
 # ─── Equipe: distribuição da entrega ─────────────────────────────────────────
 
+def _programa_escolhido(request):
+    programas = list(Programa.objects.filter(ativo=True))
+    if not programas:
+        raise Http404('Nenhum programa cadastrado.')
+    escolhido = request.GET.get('programa') or request.POST.get('programa_pagina') or ''
+    return next((p for p in programas if str(p.pk) == escolhido), programas[0]), programas
+
+
+def _url_distribuir(entrega, programa):
+    return f'{reverse("distribuir")}?entrega={entrega:%Y-%m-%d}&programa={programa.pk}'
+
+
 @requer('fornecimentos.ver')
 def distribuir(request):
     entrega = _data(request.GET.get('entrega') or request.POST.get('data_entrega'), prazo.entrega_atual())
+    programa, programas = _programa_escolhido(request)
     form = AtribuirForm(request.POST or None, initial={
         'data_entrega': entrega, 'produto': request.GET.get('produto'), 'quantidade': request.GET.get('quantidade'),
-        'origem': Fornecimento.COLEGIOS,
+        'origem': Fornecimento.PEDIDOS, 'programa': programa.pk,
     })
     if request.method == 'POST':
         if not pode(request.user, 'fornecimentos.editar'):
@@ -82,18 +98,66 @@ def distribuir(request):
             else:
                 messages.success(request, f'Pedido de {fornecimento.quantidade_solicitada:g} {fornecimento.produto.unidade} '
                                           f'de {fornecimento.produto} feito a {fornecimento.cooperado}.')
+                if not fornecimento.cooperado.compromissos.filter(programa=fornecimento.programa,
+                                                                  produto=fornecimento.produto).exists():
+                    avisos.append(f'{fornecimento.cooperado} não marcou {fornecimento.produto} no {fornecimento.programa}.')
                 for aviso in avisos:
                     messages.warning(request, aviso)
-                return redirect(f'{reverse("distribuir")}?entrega={dados["data_entrega"]:%Y-%m-%d}')
+                return redirect(_url_distribuir(dados['data_entrega'], dados['programa']))
         else:
             _erros(request, form)
 
-    fornecimentos = (Fornecimento.objects.filter(data_entrega=entrega)
+    demanda = servicos.demanda_da_entrega(entrega, programa)
+    abas = [{'programa': p, 'falta': sum(1 for l in servicos.demanda_da_entrega(entrega, p) if l['falta'] > 0)}
+            for p in programas]
+    fornecimentos = (Fornecimento.objects.filter(data_entrega=entrega, programa=programa)
                      .select_related('cooperado', 'produto', 'programa').order_by('produto__nome', 'cooperado__nome'))
     return render(request, 'fornecimentos/distribuir.html', {
-        **AREA, 'aba': 'distribuir', 'entrega': entrega, 'form': form,
-        'demanda': servicos.demanda_da_entrega(entrega), 'fornecimentos': fornecimentos,
+        **AREA, 'aba': 'distribuir', 'entrega': entrega, 'form': form, 'programa': programa, 'abas_programa': abas,
+        'demanda': demanda, 'falta_algo': any(l['falta'] > 0 for l in demanda), 'fornecimentos': fornecimentos,
         'anterior': entrega.fromordinal(entrega.toordinal() - 7), 'seguinte': entrega.fromordinal(entrega.toordinal() + 7),
+    })
+
+
+@requer('fornecimentos.ver')
+def rateio(request):
+    """Proposta de rateio, em partes iguais, de tudo o que falta na entrega do programa. A equipe revisa e envia."""
+    entrega = _data(request.GET.get('entrega') or request.POST.get('data_entrega'), prazo.entrega_atual())
+    programa, _ = _programa_escolhido(request)
+    proposta = servicos.proposta_da_entrega(entrega, programa)
+
+    if request.method == 'POST':
+        if not pode(request.user, 'fornecimentos.editar'):
+            raise PermissionDenied
+        quantidades, erros = {}, []
+        for linha in proposta:
+            for r in linha['rateio']:
+                texto = request.POST.get(f'q_{linha["produto_id"]}_{r["cooperado"].pk}', '')
+                try:
+                    quantidades[(linha['produto'], r['cooperado'])] = ler_quantidade(texto)
+                except ValidationError:
+                    erros.append(f'{r["cooperado"]}, {linha["nome"]}: quantidade inválida ({texto}).')
+                r['digitado'] = texto
+        if erros:
+            for texto in erros:
+                messages.error(request, texto)
+        else:
+            try:
+                criados, avisos = servicos.aplicar_rateio(entrega, programa, quantidades, request.user)
+            except ValidationError as erro:
+                messages.error(request, 'Nada foi enviado. Resolva antes:')
+                _mensagens(request, erro)
+            else:
+                messages.success(request, f'{len(criados)} pedido(s) enviado(s) aos cooperados.')
+                for aviso in avisos:
+                    messages.warning(request, aviso)
+                return redirect(_url_distribuir(entrega, programa))
+
+    for linha in proposta:
+        for r in linha['rateio']:
+            r.setdefault('digitado', None)
+    return render(request, 'fornecimentos/rateio.html', {
+        **AREA, 'aba': 'distribuir', 'entrega': entrega, 'programa': programa, 'proposta': proposta,
     })
 
 
@@ -154,7 +218,7 @@ def fornecimento_acao(request, fornecimento_id, acao):
                 messages.warning(request, aviso)
     voltar = request.POST.get('voltar')
     if voltar == 'distribuir':
-        return redirect(f'{reverse("distribuir")}?entrega={fornecimento.data_entrega:%Y-%m-%d}')
+        return redirect(_url_distribuir(fornecimento.data_entrega, fornecimento.programa))
     return redirect('fornecimento_detalhe', fornecimento_id=fornecimento.pk)
 
 
@@ -385,6 +449,147 @@ def cotas(request):
     return render(request, 'fornecimentos/cotas.html', {
         **AREA, 'aba': 'cotas', 'ano': ano, 'regras': regras, 'linhas': linhas, 'todas': bool(request.GET.get('todas')),
     })
+
+
+# ─── Produtos comprometidos de cada cooperado ───────────────────────────────
+
+@requer('cooperados.ver')
+def compromissos(request, cooperado_id):
+    """Grade produto × programa com as caixas que o cooperado se comprometeu a entregar."""
+    cooperado = get_object_or_404(Cooperado, pk=cooperado_id)
+    programas = list(Programa.objects.filter(ativo=True))
+    produtos = Produto.objects.filter(Q(ativo=True) | Q(compromissos__cooperado=cooperado)).distinct()
+    if request.method == 'POST':
+        if not pode(request.user, 'cooperados.editar'):
+            raise PermissionDenied
+        validos = {(p.pk, pr.pk) for p in programas for pr in produtos}
+        marcados = set()
+        for chave in request.POST.getlist('c'):
+            programa_id, _, produto_id = chave.partition('_')
+            if programa_id.isdigit() and produto_id.isdigit() and (int(programa_id), int(produto_id)) in validos:
+                marcados.add((int(programa_id), int(produto_id)))
+        # Programas inativos não aparecem na grade: os compromissos deles ficam como estão.
+        marcados |= {(c.programa_id, c.produto_id) for c in cooperado.compromissos.exclude(programa__in=programas)}
+        novos, retirados = servicos.salvar_compromissos(cooperado, marcados)
+        messages.success(request, f'Produtos comprometidos salvos: {novos} incluído(s), {retirados} retirado(s).')
+        return redirect('compromissos', cooperado_id=cooperado.pk)
+    atuais = {f'{c.programa_id}_{c.produto_id}' for c in cooperado.compromissos.all()}
+    linhas = [{'produto': p, 'caixas': [{'chave': f'{pr.pk}_{p.pk}', 'marcado': f'{pr.pk}_{p.pk}' in atuais,
+                                          'programa': pr} for pr in programas]} for p in produtos]
+    return render(request, 'fornecimentos/compromissos.html', {
+        'area': 'cooperados', 'aba': 'cooperados', 'cooperado': cooperado, 'programas': programas, 'linhas': linhas,
+        'pode_editar': pode(request.user, 'cooperados.editar'),
+        'totais': {pr.pk: sum(1 for c in atuais if c.startswith(f'{pr.pk}_')) for pr in programas},
+    })
+
+
+# ─── Compradores e empenhos (SMED, GHC, CONAB) ──────────────────────────────
+
+@requer('fornecimentos.ver')
+def compradores(request):
+    hoje = timezone.localdate()
+    lista = Comprador.objects.select_related('programa').annotate(
+        n_vigentes=Count('empenhos', filter=Q(empenhos__inicio__lte=hoje, empenhos__fim__gte=hoje)))
+    empenhos = (Empenho.objects.select_related('comprador').filter(fim__gte=hoje)
+                .annotate(n_itens=Count('itens', filter=Q(itens__quantidade__gt=0))).order_by('inicio'))
+    return render(request, 'fornecimentos/compradores.html', {
+        **AREA, 'aba': 'compradores', 'compradores': lista, 'empenhos': empenhos, 'form': CompradorForm(),
+        'encerrados': Empenho.objects.filter(fim__lt=hoje).select_related('comprador')[:30],
+    })
+
+
+@requer('fornecimentos.ver')
+def comprador_form(request, comprador_id=None):
+    comprador = get_object_or_404(Comprador, pk=comprador_id) if comprador_id else None
+    form = CompradorForm(request.POST or None, instance=comprador)
+    if request.method == 'POST':
+        if not pode(request.user, 'fornecimentos.editar'):
+            raise PermissionDenied
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'Comprador "{form.instance}" salvo.')
+            return redirect('compradores')
+        if comprador is None:
+            _erros(request, form)
+            return redirect('compradores')
+    return render(request, 'fornecimentos/comprador_form.html', {
+        **AREA, 'aba': 'compradores', 'form': form, 'comprador': comprador,
+        'empenhos': comprador.empenhos.all() if comprador else [],
+    })
+
+
+@requer('fornecimentos.editar')
+def empenho_form(request, empenho_id=None):
+    empenho = get_object_or_404(Empenho, pk=empenho_id) if empenho_id else None
+    inicial = {'comprador': request.GET.get('comprador')} if request.GET.get('comprador', '').isdigit() else {}
+    form = EmpenhoForm(request.POST or None, request.FILES or None, instance=empenho, initial=inicial)
+    if request.method == 'POST' and form.is_valid():
+        salvo = form.save(commit=False)
+        if empenho is None:
+            salvo.criado_por = request.user
+        salvo.save()
+        messages.success(request, f'{salvo} salvo.' + ('' if empenho else ' Agora preencha o cronograma.'))
+        return redirect('empenho_detalhe', empenho_id=salvo.pk)
+    return render(request, 'fornecimentos/empenho_form.html', {**AREA, 'aba': 'compradores', 'form': form,
+                                                                'empenho': empenho})
+
+
+@requer('fornecimentos.ver')
+def empenho_detalhe(request, empenho_id):
+    """Cronograma: uma linha por produto, uma coluna por segunda-feira do período. Zero cancela."""
+    empenho = get_object_or_404(Empenho.objects.select_related('comprador__programa'), pk=empenho_id)
+    datas = empenho.entregas()
+    itens = {(i.data_entrega, i.produto_id): i for i in empenho.itens.all()}
+    ids = {pk for _, pk in itens} | {int(pk) for pk in request.GET.getlist('produto') if pk.isdigit()}
+    ids |= {int(pk) for pk in request.POST.getlist('produtos') if pk.isdigit()}
+    produtos = list(Produto.objects.filter(pk__in=ids))
+
+    if request.method == 'POST':
+        if not pode(request.user, 'fornecimentos.editar'):
+            raise PermissionDenied
+        quantidades, erros = {}, []
+        for produto in produtos:
+            for dia in datas:
+                texto = request.POST.get(f'q_{produto.pk}_{dia:%Y%m%d}', '')
+                try:
+                    quantidades[(dia, produto.pk)] = ler_quantidade(texto)
+                except ValidationError:
+                    erros.append(f'{produto}, {dia:%d/%m}: quantidade inválida ({texto}).')
+        if erros:
+            for texto in erros:
+                messages.error(request, texto)
+        else:
+            try:
+                novos, ajustados = servicos.salvar_cronograma(empenho, quantidades, request.POST.get('motivo', ''))
+            except ValidationError as erro:
+                messages.error(request, 'Nada foi alterado:')
+                _mensagens(request, erro)
+            else:
+                messages.success(request, f'Cronograma salvo: {novos} item(ns) incluído(s), {ajustados} ajustado(s) ou cancelado(s).')
+                return redirect('empenho_detalhe', empenho_id=empenho.pk)
+
+    linhas = []
+    for produto in sorted(produtos, key=lambda p: p.nome):
+        celulas = []
+        for dia in datas:
+            item = itens.get((dia, produto.pk))
+            digitado = request.POST.get(f'q_{produto.pk}_{dia:%Y%m%d}') if request.method == 'POST' else None
+            celulas.append({'dia': dia, 'item': item, 'valor': digitado if digitado is not None else (item.quantidade if item else '')})
+        total = sum((itens[(d, produto.pk)].quantidade for d in datas if (d, produto.pk) in itens), ZERO_DECIMAL)
+        linhas.append({'produto': produto, 'celulas': celulas, 'total': total})
+    historico = (ItemProgramado.history.filter(empenho_id=empenho.pk, history_type='~')
+                 .select_related('history_user', 'produto').order_by('-history_date')[:50])
+    return render(request, 'fornecimentos/empenho.html', {
+        **AREA, 'aba': 'compradores', 'empenho': empenho, 'datas': datas, 'linhas': linhas, 'historico': historico,
+        'outros_produtos': Produto.objects.filter(ativo=True).exclude(pk__in=ids),
+        'pode_editar': pode(request.user, 'fornecimentos.editar'),
+    })
+
+
+@requer('fornecimentos.ver')
+def empenho_arquivo(request, empenho_id):
+    empenho = get_object_or_404(Empenho, pk=empenho_id)
+    return _arquivo(empenho.arquivo, f'empenho_{empenho.numero}'.replace('/', '-'))
 
 
 # ─── Portal do Cooperado ─────────────────────────────────────────────────────

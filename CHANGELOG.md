@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: execução do trator sem internet
+- Tela nova do operador ("Iniciar/Continuar" na agenda): registra saída, início e fim **mesmo sem sinal**. Os
+  registros ficam numa fila no celular e são enviados sozinhos, na ordem, quando houver internet; a OS usa a hora
+  do celular. Reenvio não duplica. A tela abre sem sinal se tiver sido aberta antes (service worker).
+- Fotos e campos digitados ficam guardados no celular assim que preenchidos: se o iPhone recarregar a página ao
+  abrir a câmera, a foto não se perde. O botão de foto deixa escolher entre câmera e fotos do aparelho.
+- Na OS aparece quando o registro foi feito e, se chegou depois, quando foi recebido.
+
 ### Novo: ordem de serviço diária do trator, com fotos, GPS e checklist
 - O registro da execução passou a ser feito pelo operador, no celular, em etapas: **saída** (antes de se deslocar),
   **início** no local e **fim do dia** — cada uma com foto do trator, horímetro, localização GPS e checklist;

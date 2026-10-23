@@ -158,16 +158,37 @@ def conferir_checklist(perguntas, respostas):
     return copia, alerta
 
 
+def registro_ja_recebido(chave):
+    return Registro.objects.filter(chave=chave).first() if chave else None
+
+
+def _momento(capturado_em):
+    """Hora informada pelo celular; relógio adiantado vale como agora."""
+    agora = timezone.now()
+    if capturado_em is None or capturado_em > agora:
+        return None if capturado_em is None else agora
+    return capturado_em
+
+
 def registrar_etapa(ordem, usuario, *, horimetro, latitude, longitude, foto_trator, precisao=None,
                     foto_horimetro=None, respostas=None, observacoes='', combustivel_litros=None,
-                    combustivel_valor=None, continua=False, area_atendida=None):
+                    combustivel_valor=None, continua=False, area_atendida=None, etapa=None, chave=None,
+                    capturado_em=None):
     """
     Grava a próxima etapa da OS (saída, início ou fim). Devolve (registro, avisos).
     No fim: `continua` abre a OS do dia seguinte (trator fica na propriedade); senão o serviço vai para o
-    cooperado confirmar.
+    cooperado confirmar. `etapa` (a que o celular registrou) tem que ser a esperada; `chave` torna o envio
+    repetível sem duplicar.
     """
+    ja = registro_ja_recebido(chave)
+    if ja is not None:
+        return ja, []
     servico = ordem.servico
     _exigir(servico, Servico.AGENDADO, Servico.ANDAMENTO)
+    if etapa is not None and etapa != ordem.proxima_etapa():
+        esperada = dict(Registro.ETAPAS).get(ordem.proxima_etapa(), 'nenhuma')
+        raise ValidationError(f'Registro fora de ordem: o sistema esperava "{esperada}" no dia {ordem.dia}.')
+    capturado_em = _momento(capturado_em)
     if perfil(usuario) == OPERADOR and servico.operador_id != usuario.pk:
         raise ValidationError('Este serviço está com outro operador.')
     if ordem.status == OrdemServico.FINALIZADA or servico.ordens.filter(dia__gt=ordem.dia).exists():
@@ -200,6 +221,7 @@ def registrar_etapa(ordem, usuario, *, horimetro, latitude, longitude, foto_trat
         registro = Registro.objects.create(
             ordem=ordem, etapa=etapa, usuario=usuario, horimetro=horimetro, latitude=latitude, longitude=longitude,
             precisao=precisao, foto_trator=foto_trator, foto_horimetro=foto_horimetro or '', checklist=checklist,
+            chave=chave or None, capturado_em=capturado_em,
             alerta=alerta, observacoes=(observacoes or '').strip(),
             combustivel_litros=combustivel_litros if etapa == Registro.FIM else None,
             combustivel_valor=combustivel_valor if etapa == Registro.FIM else None)
@@ -207,7 +229,8 @@ def registrar_etapa(ordem, usuario, *, horimetro, latitude, longitude, foto_trat
             avisos.append('Checklist com resposta fora do esperado: a COOPEMA foi avisada.')
 
         if ordem.status == OrdemServico.ABERTA:
-            ordem.data = timezone.localdate()  # vale o dia em que de fato aconteceu
+            # Vale o dia em que de fato aconteceu (pela hora do celular, se veio de um envio atrasado).
+            ordem.data = timezone.localtime(capturado_em).date() if capturado_em else timezone.localdate()
         ordem.status = {Registro.SAIDA: OrdemServico.DESLOCAMENTO, Registro.INICIO: OrdemServico.EXECUCAO,
                         Registro.FIM: OrdemServico.FINALIZADA}[etapa]
         ordem._change_reason = registro.get_etapa_display().lower()

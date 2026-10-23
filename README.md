@@ -121,8 +121,14 @@ combustível é custo da COOPEMA (fica registrado para o controle de custos, nã
    - **Checklist** (Trator → Checklist): a COOPEMA cadastra as perguntas (sim/não, número ou texto), em que momento
      aparecem e para quais serviços. Resposta diferente da esperada gera alerta; se marcada "impede de continuar",
      o operador não consegue seguir e é orientado a avisar a COOPEMA. As respostas ficam gravadas como foram dadas.
-   - As fotos são reduzidas no celular antes do envio (internet fraca no campo). O GPS precisa estar liberado
-     no navegador.
+   - **Funciona sem internet.** O operador abre a tela do serviço ainda na COOPEMA (com sinal). Cada foto e cada
+     campo ficam guardados no celular na hora (se o iPhone recarregar a página ao abrir a câmera, nada se perde).
+     Cada registro entra numa fila no celular e é enviado sozinho, na ordem, quando houver sinal — com a hora e o
+     GPS do momento em que foi feito. A tela abre mesmo sem sinal (service worker em `/sw.js`). Um aviso no topo
+     mostra quantos registros esperam internet. Reenviar não duplica (cada registro tem uma chave única). Se o
+     servidor recusar um registro (ex.: horímetro errado), o operador vê o motivo e pode descartar e refazer.
+   - As fotos são reduzidas no celular antes do envio. O GPS funciona sem internet, mas precisa estar liberado
+     para o site no navegador.
 4. O cooperado confirma no portal ou aponta divergência; ele vê as OS de cada dia, com fotos e localização.
 5. A equipe confere: pode ajustar horas ou taxa (com motivo) e escolhe **descontar no extrato**, **pagar à parte**
    (marcar como pago depois) ou **não cobrar** (com motivo). Conferir sem confirmação ou com divergência exige motivo.

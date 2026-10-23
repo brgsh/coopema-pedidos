@@ -1,6 +1,6 @@
 {% load pedidos_extras %}
 <div class="card" style="margin-bottom:.75rem;{% if r.alerta %}border-color:var(--amarelo);{% endif %}">
-  <div class="discreto" style="margin-bottom:.35rem;"><strong>{{ r.get_etapa_display }}</strong> · {{ r.em|date:"d/m/Y H:i" }} · {{ r.usuario.get_full_name|default:r.usuario.username }}
+  <div class="discreto" style="margin-bottom:.35rem;"><strong>{{ r.get_etapa_display }}</strong> · {{ r.quando|date:"d/m/Y H:i" }}{% if r.enviado_depois %} <span class="discreto">(sem internet no local; enviado em {{ r.em|date:"d/m H:i" }})</span>{% endif %} · {{ r.usuario.get_full_name|default:r.usuario.username }}
     {% if r.alerta %} · <span class="selo selo-atencao">checklist com alerta</span>{% endif %}</div>
   <dl class="credenciais">
     <dt>Horímetro</dt><dd>{{ r.horimetro|qtd }}</dd>

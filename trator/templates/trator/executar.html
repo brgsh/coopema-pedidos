@@ -1,0 +1,65 @@
+{% extends 'pedidos/base.html' %}
+{% load static pedidos_extras %}
+{% block title %}{{ servico }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div>
+    <a class="voltar" href="{% url 'servico_trator' servico.pk %}">← {{ servico }}</a>
+    <h1>{{ servico.tipo }}</h1>
+    <p><strong>{{ servico.cooperado }}</strong>{% if servico.local %} · {{ servico.local }}{% endif %}
+      {% if servico.cooperado.telefone %} · <a href="tel:{{ servico.cooperado.telefone }}">📞 {{ servico.cooperado.telefone }}</a>{% endif %}</p>
+    <p class="discreto">{{ servico.trator }}{% if servico.implemento %} + {{ servico.implemento }}{% endif %}{% if servico.area_estimada %} · {{ servico.area_estimada|qtd }} ha estimados{% endif %}{% if servico.observacoes %} · {{ servico.observacoes }}{% endif %}</p>
+  </div>
+</div>
+
+<div id="fila-servico"></div>
+<p class="discreto" style="margin-bottom:1rem;">Funciona sem internet: abra esta tela ainda na COOPEMA. O que você registrar fica guardado no celular e é enviado sozinho quando houver sinal. As fotos também ficam guardadas se a página recarregar.</p>
+
+<h2 id="passo-titulo" style="margin-bottom:.5rem;"></h2>
+
+{% for etapa, nome, form in formularios %}
+<form class="card etapa-form" data-etapa="{{ etapa }}" data-nome="{{ nome }}" hidden style="margin-bottom:1.25rem;" novalidate>
+  <p class="discreto" style="margin-bottom:.75rem;">
+    {% if etapa == 'saida' %}Antes de sair para a propriedade.{% elif etapa == 'inicio' %}Já no local, antes de começar o serviço.{% else %}Ao terminar o serviço de hoje.{% endif %}
+  </p>
+  <div class="aviso aviso-info gps-status" style="margin-bottom:1rem;cursor:pointer;">📍 Pegando a localização…</div>
+  {{ form.latitude }}{{ form.longitude }}{{ form.precisao }}
+
+  {% include 'trator/_foto.html' with campo=form.foto_trator %}
+  {% include 'trator/_foto.html' with campo=form.foto_horimetro %}
+  {% include 'pedidos/cadastros/_campo.html' with campo=form.horimetro %}
+
+  {% if form.perguntas %}
+  <h3 style="margin:1rem 0 .5rem;">Checklist</h3>
+  {% for pergunta, campo in form.checklist_itens %}
+  <div data-pergunta data-texto="{{ pergunta.texto }}" data-tipo="{{ pergunta.tipo }}" data-obrigatoria="{% if pergunta.obrigatoria %}1{% endif %}" data-esperada="{{ pergunta.esperada }}" data-bloqueia="{% if pergunta.bloqueia %}1{% endif %}">
+    {% include 'pedidos/cadastros/_campo.html' %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if etapa == 'fim' %}
+  <h3 style="margin:1rem 0 .5rem;">Fim do dia</h3>
+  <div class="grade-form">
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.combustivel_litros %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.combustivel_valor %}
+  </div>
+  {% include 'pedidos/cadastros/_campo.html' with campo=form.continua %}
+  {% include 'pedidos/cadastros/_campo.html' with campo=form.area_atendida %}
+  {% endif %}
+
+  {% include 'pedidos/cadastros/_campo.html' with campo=form.observacoes %}
+  <button type="submit" class="btn btn-primary btn-grande">Registrar {{ nome|lower }}</button>
+</form>
+{% endfor %}
+
+<div id="concluido" class="card" hidden style="margin-bottom:1.25rem;">
+  <p><strong>Serviço concluído.</strong> Obrigado! O cooperado vai conferir e confirmar pelo portal.</p>
+</div>
+<div id="sem-etapa" class="card" hidden style="margin-bottom:1.25rem;"><p class="vazio">Este serviço não tem etapa para registrar agora.</p></div>
+
+{{ estado|json_script:"estado-execucao" }}
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'trator/execucao.js' %}"></script>{% endblock %}

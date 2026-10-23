@@ -45,7 +45,7 @@
     </div>
     <div class="botoes">
       {% if o.status == 'finalizada' %}<a href="{% url 'ordem_imprimir' o.pk %}" class="btn btn-secondary btn-sm" target="_blank">🖨 OS</a>{% endif %}
-      {% if como_equipe and o.status != 'finalizada' and 'trator.operar' in permissoes %}<a href="{% url 'ordem_servico' o.pk %}" class="btn btn-primary btn-sm">{% if o.status == 'aberta' %}Iniciar{% else %}Continuar{% endif %}</a>{% endif %}
+      {% if como_equipe and o.status != 'finalizada' and 'trator.operar' in permissoes %}<a href="{% url 'executar' servico.pk %}" class="btn btn-primary btn-sm">{% if o.status == 'aberta' %}Iniciar{% else %}Continuar{% endif %}</a>{% endif %}
     </div>
   </div>
   {% endfor %}

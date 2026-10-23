@@ -111,6 +111,9 @@ class EtapaForm(forms.Form):
     def campos_checklist(self):
         return [self[f'p_{p.pk}'] for p in self.perguntas]
 
+    def checklist_itens(self):
+        return [(p, self[f'p_{p.pk}']) for p in self.perguntas]
+
     def respostas(self):
         return {str(p.pk): self.cleaned_data.get(f'p_{p.pk}') or '' for p in self.perguntas}
 

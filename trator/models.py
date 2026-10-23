@@ -383,7 +383,11 @@ class Registro(models.Model):
 
     ordem = models.ForeignKey(OrdemServico, on_delete=models.PROTECT, related_name='registros')
     etapa = models.CharField(max_length=10, choices=ETAPAS)
-    em = models.DateTimeField(auto_now_add=True)
+    em = models.DateTimeField('recebido em', auto_now_add=True)
+    # Hora do celular no momento do registro. Sem internet no campo, o envio pode chegar bem depois.
+    capturado_em = models.DateTimeField('registrado no celular em', null=True, blank=True)
+    # Identificador gerado no celular: reenviar o mesmo registro não duplica.
+    chave = models.CharField(max_length=40, unique=True, null=True, blank=True, editable=False)
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     horimetro = models.DecimalField('horímetro', **_horas())
     latitude = models.DecimalField(max_digits=9, decimal_places=6,
@@ -410,6 +414,13 @@ class Registro(models.Model):
 
     def __str__(self):
         return f'{self.ordem} — {self.get_etapa_display()}'
+
+    def quando(self):
+        return self.capturado_em or self.em
+
+    def enviado_depois(self):
+        """Chegou ao servidor mais de 10 minutos depois de registrado (sem internet no local)."""
+        return self.capturado_em is not None and (self.em - self.capturado_em).total_seconds() > 600
 
     def mapa(self):
         return f'https://www.google.com/maps?q={self.latitude},{self.longitude}'

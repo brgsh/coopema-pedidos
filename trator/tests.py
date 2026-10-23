@@ -244,19 +244,28 @@ class TelasTests(Base):
         self.assertEqual(self.client.post(url, {'acao': 'conferir'}).status_code, 403)
         self.assertEqual(self.client.post(url, {'acao': 'agendar'}).status_code, 403)
 
-        self.assertRedirects(self.client.get(reverse('ordem_do_dia', args=[s.pk])),
-                             reverse('ordem_servico', args=[s.ordens.get().pk]))
-        os_url = reverse('ordem_servico', args=[s.ordens.get().pk])
-        tela = self.client.get(os_url)
-        self.assertContains(tela, 'Saída')
-        self.assertContains(tela, 'capture="environment"')
+        self.assertRedirects(self.client.get(reverse('ordem_do_dia', args=[s.pk])), reverse('executar', args=[s.pk]))
+        tela = self.client.get(reverse('executar', args=[s.pk]))
+        self.assertContains(tela, 'Tirar foto')
+        self.assertContains(tela, 'execucao.js')
+        self.assertEqual(tela.context['estado']['proxima'], 'saida')
+
+        enviar = reverse('executar_enviar', args=[s.pk])
         gps = {'latitude': '-29.88', 'longitude': '-50.99', 'precisao': '10'}
-        sem_gps = self.client.post(os_url, {'horimetro': '1200,0', 'foto_trator': foto()}, follow=True)
-        self.assertContains(sem_gps, 'localização')
-        self.assertFalse(Registro.objects.exists())
-        for horimetro in ('1200,0', '1200,5', '1204,5'):
-            self.client.post(os_url, {'horimetro': horimetro, 'foto_trator': foto(), 'foto_horimetro': foto(),
-                                      'continua': 'nao', **gps})
+        sem_gps = self.client.post(enviar, {'etapa': 'saida', 'dia': '1', 'horimetro': '1200,0', 'foto_trator': foto(),
+                                            'chave': 'a0'})
+        self.assertEqual(sem_gps.status_code, 400)
+        self.assertIn('localização', ' '.join(sem_gps.json()['erros']))
+        fora = self.client.post(enviar, {'etapa': 'fim', 'dia': '1', 'horimetro': '1200,0', 'foto_trator': foto(),
+                                         'foto_horimetro': foto(), 'continua': 'nao', 'chave': 'a1', **gps})
+        self.assertIn('fora de ordem', fora.json()['erros'][0])
+        for chave, etapa, horimetro in (('c1', 'saida', '1200,0'), ('c2', 'inicio', '1200,5'), ('c3', 'fim', '1204,5')):
+            r = self.client.post(enviar, {'etapa': etapa, 'dia': '1', 'horimetro': horimetro, 'foto_trator': foto(),
+                                          'foto_horimetro': foto(), 'continua': 'nao', 'chave': chave, **gps})
+            self.assertTrue(r.json()['ok'], r.content)
+        # O celular reenviou o último (perdeu a resposta): não duplica nem dá erro.
+        de_novo = self.client.post(enviar, {'etapa': 'fim', 'dia': '1', 'chave': 'c3'})
+        self.assertTrue(de_novo.json()['ok'])
         s.refresh_from_db()
         self.assertEqual((s.status, s.horas(), s.registrado_por), (Servico.EXECUTADO, D('4.0'), self.operador))
         self.assertEqual(Registro.objects.count(), 3)
@@ -269,8 +278,9 @@ class TelasTests(Base):
         with self.assertRaisesMessage(ValidationError, 'outro operador'):
             self.etapa(s, '1200', usuario=outro)
         self.client.force_login(outro)
-        os_url = reverse('ordem_servico', args=[servicos.ordem_atual(s).pk])
-        self.assertContains(self.client.get(os_url), 'Só o operador deste serviço')
+        self.assertEqual(self.client.get(reverse('executar', args=[s.pk])).status_code, 403)
+        r = self.client.post(reverse('executar_enviar', args=[s.pk]), {'etapa': 'saida', 'dia': '1', 'chave': 'x'})
+        self.assertIn('outro operador', r.json()['erros'][0])
 
     def test_equipe_agenda_e_confere_pelas_telas(self):
         s = self.pedir()
@@ -403,7 +413,38 @@ class OrdemServicoTests(Base):
         resposta = self.client.post(reverse('trator_checklist'), {'texto': 'Sem momento', 'tipo': 'sim_nao', 'ordem': '1'})
         self.assertContains(resposta, 'Marque pelo menos um momento')
         s = self.agendado()
-        tela = self.client.get(reverse('ordem_servico', args=[servicos.ordem_atual(s).pk]))
+        tela = self.client.get(reverse('executar', args=[s.pk]))
         self.assertContains(tela, 'Pneus calibrados?')
+        self.assertContains(tela, 'data-bloqueia=""')
         self.client.force_login(self.operador)
         self.assertEqual(self.client.get(reverse('trator_checklist')).status_code, 403)
+
+
+class SemInternetTests(Base):
+    def test_registro_enviado_depois_vale_pela_hora_do_celular(self):
+        from datetime import datetime, time
+        s = self.agendado()
+        ontem = timezone.make_aware(datetime.combine(self.hoje - timedelta(days=1), time(7, 30)))
+        registro, _ = self.etapa(s, '1200', capturado_em=ontem, chave='k1')
+        self.assertEqual(registro.capturado_em, ontem)
+        self.assertTrue(registro.enviado_depois())
+        self.assertEqual(registro.ordem.data, self.hoje - timedelta(days=1), 'o dia é o do registro, não o do envio')
+        mesmo, _ = self.etapa(s, '1999', chave='k1')
+        self.assertEqual(mesmo.pk, registro.pk, 'mesma chave: não grava de novo')
+
+        futuro, _ = self.etapa(s, '1200.5', capturado_em=timezone.now() + timedelta(days=2))
+        self.assertLessEqual(futuro.capturado_em, timezone.now(), 'relógio adiantado vale como agora')
+
+    def test_etapa_esperada(self):
+        s = self.agendado()
+        with self.assertRaisesMessage(ValidationError, 'esperava "Saída"'):
+            self.etapa(s, '1200', etapa=Registro.INICIO)
+
+    def test_service_worker_e_fila(self):
+        resposta = self.client.get('/sw.js')
+        self.assertEqual(resposta['Content-Type'], 'application/javascript')
+        self.assertContains(resposta, 'executar')
+        self.client.force_login(self.operador)
+        self.assertContains(self.client.get(reverse('trator')), 'fila.js')
+        self.client.force_login(self.ana.user)
+        self.assertNotContains(self.client.get(reverse('portal')), 'fila.js')

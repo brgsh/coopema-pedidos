@@ -9,9 +9,13 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
-from django.http import Http404
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from django.views.decorators.http import require_POST
 
 from cooperados.views import _erros
 from fornecimentos.views import _cooperado_do_usuario, _mensagens
@@ -168,15 +172,86 @@ def _ordens(servico):
     return servico.ordens.prefetch_related('registros').order_by('dia')
 
 
+def _pode_registrar(user, servico):
+    return pode(user, 'trator.operar') and (pode(user, 'trator.gerir') or servico.operador_id == user.pk)
+
+
 @requer('trator.operar')
 def ordem_do_dia(request, servico_id):
-    """Botão "Iniciar/Continuar" da agenda: abre a OS em aberto do serviço."""
-    servico = get_object_or_404(Servico, pk=servico_id)
+    """Botão "Iniciar/Continuar" da agenda."""
+    return redirect('executar', servico_id)
+
+
+@requer('trator.operar')
+def executar(request, servico_id):
+    """
+    Tela do operador no celular. Funciona sem internet: cada registro fica guardado no aparelho e é enviado
+    depois (static/trator/execucao.js e pedidos/fila.js). O servidor confere tudo de novo ao receber.
+    """
+    servico = get_object_or_404(Servico.objects.select_related(
+        'cooperado', 'tipo', 'trator', 'implemento', 'operador', 'propriedade', 'talhao'), pk=servico_id)
+    if not _pode_registrar(request.user, servico):
+        raise PermissionDenied
     ordem = servicos.ordem_atual(servico)
-    if ordem is None:
-        messages.error(request, 'Este serviço não tem ordem de serviço em aberto.')
-        return redirect('servico_trator', servico.pk)
-    return redirect('ordem_servico', ordem.pk)
+    ultimo = Registro.objects.filter(ordem__servico=servico).order_by('-ordem__dia', '-em').first()
+    inicio = ordem.registro(Registro.INICIO) if ordem else None
+    estado = {
+        'servico': servico.pk,
+        'enviar': reverse('executar_enviar', args=[servico.pk]),
+        'dia': ordem.dia if ordem else None,
+        'proxima': ordem.proxima_etapa() if ordem else None,
+        'horimetro': str(ultimo.horimetro if ultimo else (servico.trator.horimetro if servico.trator else '')),
+        'horimetro_inicio': str(inicio.horimetro) if inicio else None,
+        # Quantos registros o servidor já tem: o celular compara com o que registrou sem internet.
+        'n': Registro.objects.filter(ordem__servico=servico).count(),
+    }
+    formularios = [(etapa, nome, EtapaForm(etapa=etapa, perguntas=PerguntaChecklist.para(etapa, servico.tipo),
+                                           auto_id=f'{etapa}_%s', initial={'continua': 'nao'}))
+                   for etapa, nome in Registro.ETAPAS]
+    return render(request, 'trator/executar.html', {
+        **AREA, 'aba': 'agenda', 'servico': servico, 'ordem': ordem, 'estado': estado, 'formularios': formularios,
+    })
+
+
+@requer('trator.operar')
+@require_POST
+def executar_enviar(request, servico_id):
+    """Recebe um registro da fila do celular. Responde JSON; reenviar o mesmo registro (mesma chave) não duplica."""
+    servico = get_object_or_404(Servico, pk=servico_id)
+    chave = request.POST.get('chave', '')[:40]
+    if servicos.registro_ja_recebido(chave):
+        return JsonResponse({'ok': True, 'mensagens': ['Já tinha sido recebido.'], 'avisos': []})
+    etapa = request.POST.get('etapa')
+    ordem = servicos.ordem_atual(servico)
+    try:
+        if not _pode_registrar(request.user, servico):
+            raise ValidationError('Este serviço está com outro operador.')
+        if etapa not in dict(Registro.ETAPAS) or ordem is None:
+            raise ValidationError('Este serviço não tem etapa para registrar agora.')
+        if str(ordem.dia) != request.POST.get('dia'):
+            raise ValidationError(f'Registro fora de ordem: o sistema está no dia {ordem.dia}.')
+        form = EtapaForm(request.POST, request.FILES, etapa=etapa,
+                         perguntas=PerguntaChecklist.para(etapa, servico.tipo))
+        d = _validar(form)
+        registro, avisos = servicos.registrar_etapa(
+            ordem, request.user, etapa=etapa, chave=chave,
+            capturado_em=parse_datetime(request.POST.get('capturado_em', '')),
+            horimetro=d['horimetro'], latitude=d['latitude'], longitude=d['longitude'], precisao=d['precisao'],
+            foto_trator=d['foto_trator'], foto_horimetro=d['foto_horimetro'], respostas=form.respostas(),
+            observacoes=d['observacoes'], combustivel_litros=d.get('combustivel_litros'),
+            combustivel_valor=d.get('combustivel_valor'), continua=d.get('continua') == 'sim',
+            area_atendida=d.get('area_atendida'))
+    except ValidationError as erro:
+        return JsonResponse({'ok': False, 'erros': erro.messages}, status=400)
+    return JsonResponse({'ok': True, 'mensagens': [f'OS {ordem.numero()}: {registro.get_etapa_display()} recebida.'],
+                         'avisos': avisos})
+
+
+def service_worker(request):
+    """Guarda a tela de execução e os arquivos estáticos para abrir sem internet. Servido na raiz (escopo /)."""
+    resposta = HttpResponse(render_to_string('trator/sw.js'), content_type='application/javascript')
+    resposta['Cache-Control'] = 'no-cache'
+    return resposta
 
 
 @requer('trator.ver')
@@ -185,46 +260,10 @@ def ordem_servico(request, ordem_id):
         'servico__cooperado', 'servico__tipo', 'servico__trator', 'servico__implemento', 'servico__operador',
         'servico__propriedade', 'servico__talhao'), pk=ordem_id)
     servico = ordem.servico
-    etapa = ordem.proxima_etapa() if servico.status in (Servico.AGENDADO, Servico.ANDAMENTO) else None
-    if etapa and servico.ordens.filter(dia__gt=ordem.dia).exists():
-        etapa = None
-    pode_registrar = etapa and pode(request.user, 'trator.operar') and (
-        pode(request.user, 'trator.gerir') or servico.operador_id == request.user.pk)
-    form = None
-    if pode_registrar:
-        perguntas = PerguntaChecklist.para(etapa, servico.tipo)
-        ultimo = Registro.objects.filter(ordem__servico=servico).order_by('-ordem__dia', '-em').first()
-        form = EtapaForm(request.POST or None, request.FILES or None, etapa=etapa, perguntas=perguntas,
-                         initial={'continua': 'nao'})
-        if request.method == 'POST':
-            try:
-                d = _validar(form)
-                registro, avisos = servicos.registrar_etapa(
-                    ordem, request.user, horimetro=d['horimetro'], latitude=d['latitude'], longitude=d['longitude'],
-                    precisao=d['precisao'], foto_trator=d['foto_trator'], foto_horimetro=d['foto_horimetro'],
-                    respostas=form.respostas(), observacoes=d['observacoes'],
-                    combustivel_litros=d.get('combustivel_litros'), combustivel_valor=d.get('combustivel_valor'),
-                    continua=d.get('continua') == 'sim', area_atendida=d.get('area_atendida'))
-            except ValidationError as erro:
-                _mensagens(request, erro)
-            else:
-                _avisos(request, avisos)
-                messages.success(request, f'{registro.get_etapa_display()} registrada.')
-                proxima = servico.ordens.filter(dia=ordem.dia + 1).first()
-                if proxima:
-                    messages.success(request, f'Aberta a OS {proxima.numero()} para o próximo dia.')
-                elif registro.etapa == Registro.FIM:
-                    messages.success(request, 'Serviço concluído. O cooperado vai confirmar pelo portal.')
-                return redirect('ordem_servico', ordem.pk)
-        elif ultimo and form.fields.get('horimetro'):
-            form.initial['horimetro'] = ultimo.horimetro
-        if not ultimo and servico.trator:
-            form.initial['horimetro'] = servico.trator.horimetro
-    elif request.method == 'POST':
-        raise PermissionDenied
+    aberta = ordem.status != OrdemServico.FINALIZADA and servico.status in (Servico.AGENDADO, Servico.ANDAMENTO)
     return render(request, 'trator/ordem.html', {
-        **AREA, 'aba': 'agenda', 'ordem': ordem, 'servico': servico, 'etapa': etapa,
-        'nome_etapa': dict(Registro.ETAPAS).get(etapa), 'form': form,
+        **AREA, 'aba': 'agenda', 'ordem': ordem, 'servico': servico,
+        'pode_registrar': aberta and _pode_registrar(request.user, servico),
         'registros': ordem.registros.select_related('usuario'),
     })
 

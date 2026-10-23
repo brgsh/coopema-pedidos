@@ -1,0 +1,8 @@
+<div class="campo foto-campo" data-nome="{{ campo.html_name }}" data-obrigatoria="{% if campo.field.required %}1{% endif %}">
+  <label>{{ campo.label }}{% if not campo.field.required %} <span class="discreto">(opcional)</span>{% endif %}</label>
+  <label class="btn btn-secondary">
+    <input type="file" accept="image/*" data-foto style="position:absolute;width:1px;height:1px;opacity:0;">
+    📷 <span class="foto-texto">Tirar foto</span>
+  </label>
+  <img class="foto-previa" alt="" hidden style="display:block;margin-top:.5rem;max-width:180px;max-height:180px;border-radius:6px;">
+</div>

@@ -21,7 +21,7 @@
   {% for c in ciclos %}
   <div class="linha-lista"><div class="info">
     <div class="titulo"><a href="{% if como_equipe %}{% url 'ciclo' c.pk %}{% else %}{% url 'meu_ciclo' c.pk %}{% endif %}">{{ c.cultura }}{% if c.variedade %} {{ c.variedade }}{% endif %}</a> {% include 'caderno/_status.html' %}</div>
-    <div class="discreto">{{ c.talhao.propriedade }} · {{ c.talhao.nome }} · {{ c.area|qtd }} ha · {% if c.plantio %}plantado em {{ c.plantio|date:"d/m/Y" }}{% else %}plantio previsto {{ c.plantio_previsto|date:"d/m/Y" }}{% endif %}</div>
+    <div class="discreto">{{ c.local }}{% if c.area %} · {{ c.area|qtd }} ha{% endif %}{% if c.quantidade_comprometida %} · {{ c.quantidade_comprometida|qtd }} {{ c.cultura.unidade }} a entregar{% endif %} · {% if c.plantio %}plantado em {{ c.plantio|date:"d/m/Y" }}{% else %}plantio previsto {{ c.plantio_previsto|date:"d/m/Y" }}{% endif %}</div>
   </div><div class="botoes"><a href="{% if como_equipe %}{% url 'ciclo' c.pk %}{% else %}{% url 'meu_ciclo' c.pk %}{% endif %}" class="btn btn-secondary btn-sm">Abrir</a></div></div>
   {% empty %}<div class="card"><p class="vazio">Nenhum ciclo. Os ciclos são abertos com o compromisso de plantio assumido na reunião.</p></div>{% endfor %}
 </div>

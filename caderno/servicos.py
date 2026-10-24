@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from cooperados.models import Talhao
+from cooperados.models import Propriedade
 from trator import servicos as trator
 from trator.models import Configuracao, Servico
 
@@ -25,9 +25,17 @@ def _gravar(objeto, motivo):
     return objeto
 
 
-def _conferir_talhao(cooperado, talhao):
-    if not Talhao.objects.filter(pk=talhao.pk, propriedade__unidade__cooperados=cooperado).exists():
-        raise ValidationError('Este talhão não é de uma unidade produtiva do cooperado.')
+def _conferir_local(cooperado, propriedade, talhao):
+    """Devolve a propriedade do compromisso (a do talhão, se houver), conferindo se é do cooperado."""
+    if talhao is not None:
+        if propriedade is not None and talhao.propriedade_id != propriedade.pk:
+            raise ValidationError('O talhão não é desta propriedade.')
+        propriedade = talhao.propriedade
+    if propriedade is None:
+        raise ValidationError('Escolha a propriedade ou o talhão.')
+    if not Propriedade.objects.filter(pk=propriedade.pk, unidade__cooperados=cooperado).exists():
+        raise ValidationError('Esta propriedade não é de uma unidade produtiva do cooperado.')
+    return propriedade
 
 
 def _aberto(ciclo):
@@ -37,20 +45,27 @@ def _aberto(ciclo):
 
 # ─── Ciclo: do compromisso da reunião ao encerramento ────────────────────────
 
-def abrir_ciclo(*, cooperado, usuario, talhao, cultura, area, plantio_previsto, variedade='', reuniao=None,
-                observacoes=''):
-    """Compromisso de plantio: abre o ciclo e gera os pedidos de trator do modelo da cultura. Devolve (ciclo, avisos)."""
-    _conferir_talhao(cooperado, talhao)
+def abrir_ciclo(*, cooperado, usuario, cultura, plantio_previsto, talhao=None, propriedade=None, area=None,
+                quantidade=None, variedade='', reuniao=None, observacoes=''):
+    """
+    Compromisso de plantio, num talhão ou na propriedade toda, com a área e/ou a quantidade a entregar. Abre o
+    ciclo e gera os pedidos de trator do modelo da cultura. Devolve (ciclo, avisos).
+    """
+    propriedade = _conferir_local(cooperado, propriedade, talhao)
     if not cultura.ativa:
         raise ValidationError('Esta cultura não está mais ativa.')
+    if not area and not quantidade:
+        raise ValidationError(f'{cultura}: informe a área ou a quantidade que o produtor vai entregar.')
     avisos = []
-    if talhao.area_ha and area > talhao.area_ha:
-        avisos.append(f'Área maior que a do talhão ({talhao.area_ha:g} ha). Confira.')
-    ocupado = talhao.ciclos.filter(status__in=Ciclo.ATIVOS).select_related('cultura').first()
-    if ocupado:
-        avisos.append(f'O talhão já tem {ocupado.cultura} em andamento. Confira se cabe.')
+    if talhao is not None:
+        if area and talhao.area_ha and area > talhao.area_ha:
+            avisos.append(f'Área maior que a do talhão ({talhao.area_ha:g} ha). Confira.')
+        ocupado = talhao.ciclos.filter(status__in=Ciclo.ATIVOS).select_related('cultura').first()
+        if ocupado:
+            avisos.append(f'O {talhao.nome} já tem {ocupado.cultura} em andamento. Confira se cabe.')
     with transaction.atomic():
-        ciclo = Ciclo(cooperado=cooperado, talhao=talhao, cultura=cultura, area=area, plantio_previsto=plantio_previsto,
+        ciclo = Ciclo(cooperado=cooperado, propriedade=propriedade, talhao=talhao, cultura=cultura, area=area,
+                      quantidade_comprometida=quantidade, plantio_previsto=plantio_previsto,
                       variedade=(variedade or '').strip(), reuniao=reuniao, observacoes=(observacoes or '').strip(),
                       responsavel_tecnico=ResponsavelTecnico.de(cooperado), criado_por=usuario)
         _gravar(ciclo, f'compromisso{f" na reunião de {reuniao.data:%d/%m}" if reuniao else ""}')
@@ -72,7 +87,7 @@ def gerar_pedidos_trator(ciclo, usuario):
             avisos.append(f'{operacao.servico}: serviço do trator desativado; não foi pedido.')
             continue
         servico = trator.solicitar(
-            cooperado=ciclo.cooperado, usuario=usuario, tipo=operacao.servico, propriedade=ciclo.talhao.propriedade,
+            cooperado=ciclo.cooperado, usuario=usuario, tipo=operacao.servico, propriedade=ciclo.propriedade,
             talhao=ciclo.talhao, area_estimada=ciclo.area, data_desejada=max(desejada, hoje),
             hora_desejada=configuracao.horarios()[0], data_limite=limite,
             observacoes=f'Pedido pelo caderno de campo: {ciclo.cultura}, plantio previsto {ciclo.plantio_previsto:%d/%m}.')
@@ -138,9 +153,14 @@ def _nao_no_futuro(data):
 
 
 def registrar_plantio(ciclo, usuario, *, data, forma, origem_material, material_organico=False, variedade='',
-                      area=None):
+                      area=None, talhao=None):
+    """Plantio. Compromisso feito na propriedade toda: é aqui que se diz em qual talhão foi."""
     _aberto(ciclo)
     _nao_no_futuro(data)
+    if talhao is not None and ciclo.talhao_id is None:
+        if talhao.propriedade_id != ciclo.propriedade_id:
+            raise ValidationError('O talhão não é da propriedade do compromisso.')
+        ciclo.talhao = talhao
     if not (origem_material or '').strip():
         raise ValidationError('Informe a origem das sementes ou mudas (fornecedor ou produção própria).')
     ciclo.plantio, ciclo.forma_plantio = data, forma
@@ -218,9 +238,11 @@ def registrar_colheita(ciclo, usuario, colheita, lote_sugerido=''):
 def lancar_servico_trator(servico):
     """Serviço de trator executado entra no caderno do ciclo (o pedido pelo caderno ou o ciclo ativo do talhão)."""
     ciclo = servico.ciclo
-    if ciclo is None and servico.talhao_id:
-        ciclo = (Ciclo.objects.filter(talhao_id=servico.talhao_id, cooperado_id=servico.cooperado_id,
-                                      status__in=Ciclo.ATIVOS).order_by('plantio_previsto').first())
+    if ciclo is None and servico.propriedade_id:
+        no_local = Q(talhao_id=servico.talhao_id) if servico.talhao_id else Q(talhao__isnull=True)
+        ciclo = (Ciclo.objects.filter(no_local, propriedade_id=servico.propriedade_id,
+                                      cooperado_id=servico.cooperado_id, status__in=Ciclo.ATIVOS)
+                 .order_by('plantio_previsto').first())
     if ciclo is None or hasattr(servico, 'operacao_caderno'):
         return None
     return Operacao.objects.create(
@@ -237,17 +259,18 @@ def segunda(data):
 
 def previsao_colheita(inicio, semanas=8):
     """
-    Produção prevista por semana (segunda-feira) e por cultura, dos ciclos ativos com produtividade cadastrada.
-    A produção do ciclo é dividida igualmente pelos dias de colheita. Devolve (semanas, linhas) para a tabela.
+    Produção prevista por semana (segunda-feira) e por cultura, dos ciclos ativos: a quantidade comprometida ou,
+    sem ela, área × produtividade. A produção do ciclo é dividida igualmente pelos dias de colheita. Devolve (semanas, linhas) para a tabela.
     """
     inicio = segunda(inicio)
     datas = [inicio + timedelta(weeks=i) for i in range(semanas)]
     fim = datas[-1] + timedelta(days=6)
     por_cultura = defaultdict(lambda: defaultdict(lambda: ZERO))
     produtores = defaultdict(set)
-    ciclos = (Ciclo.objects.filter(status__in=Ciclo.ATIVOS, cultura__produtividade__isnull=False)
-              .select_related('cultura__produto', 'cooperado'))
+    ciclos = Ciclo.objects.filter(status__in=Ciclo.ATIVOS).select_related('cultura__produto', 'cooperado')
     for ciclo in ciclos:
+        if ciclo.producao_prevista() is None:
+            continue
         de, ate = ciclo.colheita_prevista()
         if ate < inicio or de > fim:
             continue
@@ -276,7 +299,7 @@ def lotes_possiveis(fornecimento):
     produto = Q(ciclo__cultura__produto=fornecimento.produto) | Q(ciclo__cultura__produto__isnull=True)
     janela = Q(data__range=(inicio, fornecimento.data_entrega)) | Q(entregas__fornecimento=fornecimento)
     return (Colheita.objects.filter(produto, janela, ciclo__cooperado=fornecimento.cooperado)
-            .select_related('ciclo__cultura', 'ciclo__talhao').distinct().order_by('-data'))
+            .select_related('ciclo__cultura', 'ciclo__talhao', 'ciclo__propriedade').distinct().order_by('-data'))
 
 
 def informar_lotes(fornecimento, colheitas, usuario):
@@ -300,7 +323,7 @@ def informar_lotes(fornecimento, colheitas, usuario):
 def prefixo_do_lote(ciclo):
     """Começo do código do lote deste ciclo (o celular completa com a data, sem internet)."""
     produtor = ciclo.cooperado.matricula or f'C{ciclo.cooperado.pk:04d}'
-    return f'{produtor}-{ciclo.cultura.sigla.upper()}-T{ciclo.talhao.pk}'
+    return f'{produtor}-{ciclo.cultura.sigla.upper()}-{ciclo.codigo_local()}'
 
 
 def registro_ja_recebido(chave):

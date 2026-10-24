@@ -4,16 +4,41 @@
 {% block content %}
 <div class="cabecalho"><div>
   <a class="voltar" href="{% if reuniao %}{% url 'reuniao' reuniao.pk %}{% else %}{% url 'caderno' %}{% endif %}">← {% if reuniao %}{{ reuniao }}{% else %}Caderno de campo{% endif %}</a>
-  <h1>Compromisso de plantio</h1>
-  <p>O que o produtor assumiu na reunião. Abre o ciclo no caderno dele e pede o trator conforme o modelo da cultura.</p></div></div>
+  <h1>Compromisso de plantio{% if cooperado %} — {{ cooperado }}{% endif %}</h1>
+  <p>O que o produtor assumiu na reunião: cada linha é um produto, num talhão ou na propriedade toda, com a quantidade que ele vai entregar. Cada linha abre um ciclo no caderno dele e pede o trator conforme o modelo da cultura.</p></div></div>
+
+{% if not cooperado %}
+<form method="get" class="card">
+  {% if reuniao %}<input type="hidden" name="reuniao" value="{{ reuniao.pk }}">{% endif %}
+  <div class="grade-form">
+    <div class="campo"><label for="cooperado">Produtor</label>
+      <select id="cooperado" name="cooperado" required><option value="">— escolha —</option>
+        {% for c in cooperados %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select></div>
+  </div>
+  <button type="submit" class="btn btn-primary">Continuar</button>
+</form>
+{% elif not tem_locais %}
+<div class="card"><p class="vazio">{{ cooperado }} não tem propriedade cadastrada. Cadastre a propriedade (e, se quiser, os talhões) na ficha do cooperado.</p></div>
+{% else %}
 <form method="post" class="card">
   {% csrf_token %}
-  <div class="grade-form">
-    {% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}
+  {{ formset.management_form }}
+  <div class="grade-form" style="margin-bottom:.75rem;">
+    <div class="campo"><label for="reuniao">Reunião</label>
+      <select id="reuniao" name="reuniao"><option value="">— sem reunião —</option>
+        {% for r in reunioes %}<option value="{{ r.pk }}" {% if reuniao and reuniao.pk == r.pk %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
   </div>
+  {% for form in formset %}
+  <fieldset style="border:1px solid var(--border);border-radius:var(--radius);padding:.75rem;margin-bottom:.75rem;">
+    <legend class="discreto">Produto {{ forloop.counter }}</legend>
+    <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  </fieldset>
+  {% endfor %}
+  <p class="discreto" style="margin-bottom:.75rem;">Deixe em branco as linhas que não usar. Informe a quantidade a entregar, a área ou os dois.</p>
   <div class="botoes">
-    <button type="submit" class="btn btn-primary">Registrar compromisso</button>
-    {% if reuniao %}<button type="submit" name="mais" value="1" class="btn btn-secondary">Registrar e lançar outro</button>{% endif %}
+    <button type="submit" class="btn btn-primary">Registrar compromissos</button>
+    <button type="submit" name="proximo" value="1" class="btn btn-secondary">Registrar e ir para o próximo produtor</button>
   </div>
 </form>
+{% endif %}
 {% endblock %}

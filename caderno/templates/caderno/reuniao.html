@@ -16,17 +16,18 @@
 {% if totais %}
 <h2 class="secao" style="margin-top:0;">Total por cultura</h2>
 <div class="card card-tabela tabela" style="margin-bottom:1.25rem;">
-  <table><thead><tr><th>Cultura</th><th class="num">Produtores</th><th class="num">Área</th><th class="num">Produção prevista</th></tr></thead>
-  <tbody>{% for t in totais %}<tr><td>{{ t.cultura }}</td><td class="num">{{ t.produtores }}</td><td class="num">{{ t.area|qtd }} ha</td><td class="num">{% if t.producao %}{{ t.producao|qtd }} {{ t.cultura.unidade }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table>
+  <table><thead><tr><th>Cultura</th><th class="num">Produtores</th><th class="num">Área</th><th class="num">Compromisso de entrega</th></tr></thead>
+  <tbody>{% for t in totais %}<tr><td>{{ t.cultura }}</td><td class="num">{{ t.produtores }}</td><td class="num">{% if t.area %}{{ t.area|qtd }} ha{% else %}—{% endif %}</td><td class="num">{% if t.producao %}{{ t.producao|qtd }} {{ t.cultura.unidade }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table>
 </div>
 {% endif %}
 
 <h2 class="secao">Compromissos</h2>
 <div class="card card-tabela tabela">
-  <table><thead><tr><th>Produtor</th><th>Cultura</th><th class="so-largo">Talhão</th><th class="num">Área</th><th>Plantio</th><th></th></tr></thead>
+  <table><thead><tr><th>Produtor</th><th>Cultura</th><th class="so-largo">Onde</th><th class="num">Entregar</th><th class="num so-largo">Área</th><th>Plantio</th><th></th></tr></thead>
   <tbody>{% for c in ciclos %}<tr>
-    <td>{{ c.cooperado }}</td><td>{{ c.cultura }}{% if c.variedade %} {{ c.variedade }}{% endif %}</td><td class="so-largo">{{ c.talhao.propriedade }} · {{ c.talhao.nome }}</td>
-    <td class="num">{{ c.area|qtd }} ha</td><td>{{ c.plantio_previsto|date:"d/m" }}</td><td>{% include 'caderno/_status.html' %} <a href="{% url 'ciclo' c.pk %}">abrir</a></td>
-  </tr>{% empty %}<tr><td colspan="6" class="vazio">Nenhum compromisso lançado.</td></tr>{% endfor %}</tbody></table>
+    <td>{{ c.cooperado }}</td><td>{{ c.cultura }}{% if c.variedade %} {{ c.variedade }}{% endif %}</td><td class="so-largo">{{ c.local }}</td>
+    <td class="num">{% if c.quantidade_comprometida %}{{ c.quantidade_comprometida|qtd }} {{ c.cultura.unidade }}{% else %}—{% endif %}</td>
+    <td class="num so-largo">{% if c.area %}{{ c.area|qtd }} ha{% else %}—{% endif %}</td><td>{{ c.plantio_previsto|date:"d/m" }}</td><td>{% include 'caderno/_status.html' %} <a href="{% url 'ciclo' c.pk %}">abrir</a></td>
+  </tr>{% empty %}<tr><td colspan="7" class="vazio">Nenhum compromisso lançado.</td></tr>{% endfor %}</tbody></table>
 </div>
 {% endblock %}

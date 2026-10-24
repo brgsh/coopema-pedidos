@@ -20,7 +20,7 @@
 <div class="card" style="margin-bottom:1rem;break-inside:avoid;">
   <h2 style="margin-bottom:.25rem;">{{ c.cultura }}{% if c.variedade %} — {{ c.variedade }}{% endif %}</h2>
   <dl class="credenciais" style="margin-bottom:.5rem;">
-    <dt>Talhão</dt><dd>{{ c.talhao.propriedade }} · {{ c.talhao.nome }} · {{ c.area|qtd }} ha</dd>
+    <dt>Local</dt><dd>{{ c.local }}{% if c.area %} · {{ c.area|qtd }} ha{% endif %}{% if c.quantidade_comprometida %} · compromisso de {{ c.quantidade_comprometida|qtd }} {{ c.cultura.unidade }}{% endif %}</dd>
     <dt>Plantio</dt><dd>{% if c.plantio %}{{ c.plantio|date:"d/m/Y" }} ({{ c.get_forma_plantio_display|lower }}) · origem: {{ c.origem_material }}{% if c.material_organico %} (orgânica){% endif %}{% else %}previsto {{ c.plantio_previsto|date:"d/m/Y" }}{% endif %}</dd>
     <dt>Situação</dt><dd>{{ c.get_status_display }}{% if c.responsavel_tecnico %} · RT: {{ c.responsavel_tecnico }}{% endif %}</dd>
   </dl>

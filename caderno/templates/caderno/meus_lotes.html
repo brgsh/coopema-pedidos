@@ -13,7 +13,7 @@
 <form method="post" class="card">
   {% csrf_token %}
   <p class="discreto" style="margin-bottom:.5rem;">Marque o lote (ou os lotes) de onde veio esta entrega. É o código da colheita registrada no caderno de campo.</p>
-  {% for c in possiveis %}<label class="caixa"><input type="checkbox" name="lotes" value="{{ c.pk }}" {% if c.pk in marcados %}checked{% endif %}> <strong>{{ c.lote }}</strong> — {{ c.ciclo.cultura }}, {{ c.ciclo.talhao.nome }}, colhido em {{ c.data|date:"d/m" }} ({{ c.quantidade|qtd }})</label>{% endfor %}
+  {% for c in possiveis %}<label class="caixa"><input type="checkbox" name="lotes" value="{{ c.pk }}" {% if c.pk in marcados %}checked{% endif %}> <strong>{{ c.lote }}</strong> — {{ c.ciclo.cultura }}, {{ c.ciclo.local }}, colhido em {{ c.data|date:"d/m" }} ({{ c.quantidade|qtd }})</label>{% endfor %}
   <button type="submit" class="btn btn-primary" style="margin-top:.75rem;">Salvar</button>
 </form>
 {% else %}

@@ -161,8 +161,11 @@ para orgânicos, a Portaria MAPA 52/2021. Nada é apagado (guarda de 18 meses / 
 0. **Culturas** (responsável técnico ou administrador): modelo de cada cultura — sigla (vai no lote), dias até a
    colheita, dias de colheita, produtividade por ha, produto vendido e as **operações de trator** com quantos dias
    antes do plantio e a folga.
-1. **Reunião de planejamento**: cada produtor assume cultura, talhão, área e data de plantio. Cada **compromisso**
-   abre um **ciclo** no caderno do produtor e já pede o trator conforme o modelo da cultura (janela de datas).
+1. **Reunião de planejamento**: escolhe-se o produtor e lançam-se os compromissos dele de uma vez, um produto por
+   linha: cultura, **talhão ou propriedade toda** (o talhão é dito depois, no plantio), **quantidade a entregar**
+   (na unidade do produto) e/ou área, e plantio previsto. Cada linha abre um **ciclo** no caderno do produtor e já
+   pede o trator conforme o modelo da cultura (janela de datas). A previsão de colheita usa a quantidade
+   comprometida (ou, sem ela, área × produtividade).
    Reprogramar o plantio leva junto os pedidos ainda não agendados; cancelar o compromisso cancela os pedidos.
 2. O produtor (pelo portal) ou o responsável técnico/equipe registra: **plantio** (data, forma, origem das
    sementes/mudas, se orgânicas), **aplicações de insumos** (produto, tipo, dose, área, alvo, carência — só

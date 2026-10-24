@@ -71,12 +71,12 @@
 {% if f.status == 'confirmado' or f.status == 'entregue' or f.status == 'conferido' %}
 <div class="card" style="margin-bottom:1rem;">
   <h3 style="margin-bottom:.5rem;">Lotes desta entrega <span class="discreto">(rastreabilidade)</span></h3>
-  {% for l in lotes %}<div><a href="{% url 'ciclo' l.colheita.ciclo_id %}">Lote {{ l.colheita.lote }}</a> — {{ l.colheita.ciclo.cultura }}, {{ l.colheita.ciclo.talhao.nome }}, colhido em {{ l.colheita.data|date:"d/m/Y" }}</div>
+  {% for l in lotes %}<div><a href="{% url 'ciclo' l.colheita.ciclo_id %}">Lote {{ l.colheita.lote }}</a> — {{ l.colheita.ciclo.cultura }}, {{ l.colheita.ciclo.local }}, colhido em {{ l.colheita.data|date:"d/m/Y" }}</div>
   {% empty %}<p class="discreto">Nenhum lote informado.</p>{% endfor %}
   {% if 'fornecimentos.editar' in permissoes and lotes_possiveis %}
   <form method="post" action="{% url 'lotes_entrega' f.pk %}" style="margin-top:.75rem;">
     {% csrf_token %}
-    {% for c in lotes_possiveis %}<label class="caixa"><input type="checkbox" name="lotes" value="{{ c.pk }}" {% for l in lotes %}{% if l.colheita_id == c.pk %}checked{% endif %}{% endfor %}> {{ c.lote }} — {{ c.ciclo.cultura }}, {{ c.ciclo.talhao.nome }}, {{ c.data|date:"d/m" }} ({{ c.quantidade|qtd }})</label>{% endfor %}
+    {% for c in lotes_possiveis %}<label class="caixa"><input type="checkbox" name="lotes" value="{{ c.pk }}" {% for l in lotes %}{% if l.colheita_id == c.pk %}checked{% endif %}{% endfor %}> {{ c.lote }} — {{ c.ciclo.cultura }}, {{ c.ciclo.local }}, {{ c.data|date:"d/m" }} ({{ c.quantidade|qtd }})</label>{% endfor %}
     <button type="submit" class="btn btn-secondary btn-sm" style="margin-top:.5rem;">Salvar lotes</button>
   </form>
   {% elif 'fornecimentos.editar' in permissoes %}<p class="discreto">O cooperado não registrou colheita deste produto nos últimos 30 dias no caderno de campo.</p>{% endif %}

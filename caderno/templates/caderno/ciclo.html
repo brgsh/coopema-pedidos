@@ -7,7 +7,7 @@
   <div>
     <a class="voltar" href="{% if como_equipe %}{% url 'caderno_cooperado' ciclo.cooperado.pk %}{% else %}{% url 'meu_caderno' %}{% endif %}">← Caderno {% if como_equipe %}de {{ ciclo.cooperado }}{% else %}de campo{% endif %}</a>
     <h1>{{ ciclo.cultura }}{% if ciclo.variedade %} {{ ciclo.variedade }}{% endif %}</h1>
-    <p>{{ ciclo.talhao.propriedade }} · {{ ciclo.talhao.nome }} · {{ ciclo.area|qtd }} ha{% if ciclo.reuniao %} · compromisso na {{ ciclo.reuniao }}{% endif %}</p>
+    <p>{{ ciclo.local }}{% if ciclo.area %} · {{ ciclo.area|qtd }} ha{% endif %}{% if ciclo.reuniao %} · compromisso na {{ ciclo.reuniao }}{% endif %}</p>
   </div>
   {% include 'caderno/_status.html' with c=ciclo %}
 </div>
@@ -15,6 +15,7 @@
 <div class="card" style="margin-bottom:1.25rem;">
   <dl class="credenciais">
     <dt>Plantio</dt><dd>{% if ciclo.plantio %}{{ ciclo.plantio|date:"d/m/Y" }} ({{ ciclo.get_forma_plantio_display|lower }}){% else %}previsto para <strong>{{ ciclo.plantio_previsto|date:"d/m/Y" }}</strong>{% endif %}</dd>
+    {% if ciclo.quantidade_comprometida %}<dt>Compromisso de entrega</dt><dd><strong>{{ ciclo.quantidade_comprometida|qtd }} {{ ciclo.cultura.unidade }}</strong></dd>{% endif %}
     <dt>Colheita prevista</dt><dd>{{ colheita_inicio|date:"d/m" }} a {{ colheita_fim|date:"d/m/Y" }}{% if ciclo.producao_prevista %} · cerca de {{ ciclo.producao_prevista|qtd }} {{ ciclo.cultura.unidade }}{% endif %}</dd>
     {% if ciclo.colheitas.exists %}<dt>Colhido</dt><dd>{{ ciclo.colhido|qtd }} {{ ciclo.cultura.unidade }}</dd>{% endif %}
     <dt>Responsável técnico</dt><dd>{{ ciclo.responsavel_tecnico|default:"não definido" }}</dd>

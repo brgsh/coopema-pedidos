@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth.models import User
 
-from cooperados.models import Cooperado, Talhao
+from cooperados.models import Cooperado, Propriedade, Talhao
 from pedidos.forms import DATA
 from pedidos.perfis import TECNICO
 
@@ -12,29 +12,57 @@ DECIMAL = forms.TextInput(attrs={'inputmode': 'decimal'})
 ARQUIVO = forms.ClearableFileInput(attrs={'accept': '.pdf,.jpg,.jpeg,.png'})
 
 
-class CicloForm(forms.Form):
-    """Compromisso de plantio (normalmente lançado na reunião de planejamento)."""
+class LinhaCompromissoForm(forms.Form):
+    """Uma linha do compromisso: produto/cultura, onde (talhão ou propriedade toda), quanto e quando."""
 
-    cooperado = forms.ModelChoiceField(queryset=Cooperado.objects.filter(situacao=Cooperado.ATIVO))
-    talhao = forms.ModelChoiceField(label='Talhão', queryset=Talhao.objects.filter(ativo=True).select_related(
-        'propriedade__unidade'))
-    cultura = forms.ModelChoiceField(queryset=Cultura.objects.filter(ativa=True))
-    variedade = forms.CharField(label='Variedade/cultivar', max_length=100, required=False)
+    cultura = forms.ModelChoiceField(label='Cultura', queryset=Cultura.objects.filter(ativa=True))
+    local = forms.ChoiceField(label='Onde')
+    quantidade = forms.DecimalField(label='Quantidade a entregar', min_value=0.01, max_digits=12, decimal_places=2,
+                                    localize=True, widget=DECIMAL, required=False,
+                                    help_text='Na unidade do produto (kg, maço, caixa...).')
     area = forms.DecimalField(label='Área (ha)', min_value=0.01, max_digits=8, decimal_places=2, localize=True,
-                              widget=DECIMAL)
+                              widget=DECIMAL, required=False)
     plantio_previsto = forms.DateField(label='Plantio previsto', widget=DATA)
-    reuniao = forms.ModelChoiceField(label='Reunião', queryset=Reuniao.objects.all(), required=False)
-    observacoes = forms.CharField(label='Observações', required=False, widget=forms.Textarea(attrs={'rows': 2}))
+    variedade = forms.CharField(label='Variedade/cultivar', max_length=100, required=False)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, locais=(), **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['talhao'].label_from_instance = (
-            lambda t: f'{t.propriedade.unidade} — {t.propriedade} — {t.nome}'
-                      + (f' ({t.area_ha:g} ha)' if t.area_ha else ''))
+        self.fields['local'].choices = [('', '— talhão ou propriedade —')] + list(locais)
+        self.fields['cultura'].label_from_instance = lambda c: f'{c} ({c.unidade()})'
+
+    def clean(self):
+        dados = super().clean()
+        if dados.get('cultura') and not dados.get('quantidade') and not dados.get('area'):
+            self.add_error('quantidade', 'Informe a quantidade a entregar ou a área.')
+        return dados
+
+    def local_escolhido(self):
+        """(propriedade, talhão) da escolha "p:<id>" ou "t:<id>"."""
+        tipo, pk = self.cleaned_data['local'].split(':')
+        if tipo == 't':
+            talhao = Talhao.objects.select_related('propriedade').get(pk=pk)
+            return talhao.propriedade, talhao
+        return Propriedade.objects.get(pk=pk), None
+
+
+def locais_do_cooperado(cooperado):
+    """Opções agrupadas por propriedade: a propriedade toda e cada talhão ativo."""
+    grupos = []
+    for propriedade in Propriedade.objects.filter(unidade__cooperados=cooperado).distinct().prefetch_related('talhoes'):
+        opcoes = [(f'p:{propriedade.pk}', f'{propriedade} — propriedade toda (talhão depois)')]
+        opcoes += [(f't:{t.pk}', f'{propriedade} — {t.nome}' + (f' ({t.area_ha:g} ha)' if t.area_ha else ''))
+                   for t in propriedade.talhoes.all() if t.ativo]
+        grupos.append((str(propriedade), opcoes))
+    return grupos
+
+
+CompromissoFormSet = forms.formset_factory(LinhaCompromissoForm, extra=5)
 
 
 class PlantioForm(forms.Form):
     data = forms.DateField(label='Data do plantio', widget=DATA)
+    talhao = forms.ModelChoiceField(label='Em qual talhão', queryset=Talhao.objects.none(), required=False,
+                                    help_text='O compromisso foi na propriedade toda: diga onde plantou.')
     forma = forms.ChoiceField(choices=[('semente', 'Semeadura'), ('muda', 'Transplante de mudas')])
     origem_material = forms.CharField(label='Origem das sementes/mudas', max_length=200,
                                       help_text='Fornecedor ou "produção própria".')
@@ -42,6 +70,13 @@ class PlantioForm(forms.Form):
     variedade = forms.CharField(label='Variedade/cultivar', max_length=100, required=False)
     area = forms.DecimalField(label='Área plantada (ha)', min_value=0.01, max_digits=8, decimal_places=2,
                               localize=True, widget=DECIMAL, required=False)
+
+    def __init__(self, *args, ciclo=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if ciclo is not None and ciclo.talhao_id is None:
+            self.fields['talhao'].queryset = ciclo.propriedade.talhoes.filter(ativo=True)
+        else:
+            del self.fields['talhao']
 
 
 class AplicacaoForm(forms.ModelForm):

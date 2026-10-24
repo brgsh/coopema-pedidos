@@ -56,6 +56,16 @@ class Base(TestCase):
         Propriedade.objects.create(unidade=unidade, nome=f'Sítio {nome}')
         return c
 
+    def daqui(self, dias):
+        return (self.hoje + timedelta(days=dias)).isoformat()
+
+    def linhas(self, *linhas):
+        dados = {'form-TOTAL_FORMS': '5', 'form-INITIAL_FORMS': '0', 'form-MIN_NUM_FORMS': '0',
+                 'form-MAX_NUM_FORMS': '1000'}
+        for n, linha in enumerate(linhas):
+            dados.update({f'form-{n}-{campo}': valor for campo, valor in linha.items()})
+        return dados
+
     def compromisso(self, plantio=None, **extra):
         dados = {'cooperado': self.ana, 'usuario': self.rt_user, 'talhao': self.talhao, 'cultura': self.alface,
                  'area': D('0.5'), 'plantio_previsto': plantio or self.hoje + timedelta(days=30), **extra}
@@ -175,9 +185,10 @@ class TelasTests(Base):
         self.assertEqual(Cultura.objects.get(nome='Couve').sigla, 'COU')
         self.client.post(reverse('reuniao_nova'), {'data': self.hoje.isoformat(), 'titulo': 'Reunião de novembro'})
         reuniao = Reuniao.objects.get()
-        resposta = self.client.post(reverse('ciclo_novo') + f'?reuniao={reuniao.pk}', {
-            'cooperado': self.ana.pk, 'talhao': self.talhao.pk, 'cultura': self.alface.pk, 'area': '0,8',
-            'plantio_previsto': (self.hoje + timedelta(days=30)).isoformat(), 'reuniao': reuniao.pk, 'mais': '1'})
+        url = reverse('ciclo_novo') + f'?reuniao={reuniao.pk}&cooperado={self.ana.pk}'
+        resposta = self.client.post(url, {**self.linhas({'cultura': self.alface.pk, 'local': f't:{self.talhao.pk}',
+                                                           'area': '0,8', 'plantio_previsto': self.daqui(30)}),
+                                          'reuniao': reuniao.pk, 'proximo': '1'})
         self.assertRedirects(resposta, reverse('ciclo_novo') + f'?reuniao={reuniao.pk}')
         self.assertContains(self.client.get(reverse('reuniao', args=[reuniao.pk])), '0,8 ha')
 
@@ -354,3 +365,72 @@ class SemInternetTests(Base):
         self.client.force_login(self.ana.user)
         self.assertContains(self.client.get(reverse('meu_caderno')), 'fila-nucleo.js')
         self.assertContains(self.client.get('/sw.js'), '/portal/caderno/campo/')
+
+
+class CompromissoTests(Base):
+    def test_varios_produtos_por_talhao_ou_propriedade_com_quantidade(self):
+        couve = Cultura.objects.create(nome='Couve', sigla='COU', dias_ate_colheita=60, dias_de_colheita=30,
+                                       produto=Produto.objects.create(nome='Couve', unidade='maço'))
+        propriedade = self.talhao.propriedade
+        reuniao = Reuniao.objects.create(data=self.hoje, titulo='Planejamento')
+        self.client.force_login(self.rt_user)
+        url = reverse('ciclo_novo') + f'?reuniao={reuniao.pk}&cooperado={self.ana.pk}'
+        tela = self.client.get(url)
+        self.assertContains(tela, f'value="p:{propriedade.pk}"')
+        self.assertContains(tela, f'value="t:{self.talhao.pk}"')
+        self.assertContains(tela, 'Alface (maço)')
+
+        self.client.post(url, {**self.linhas(
+            {'cultura': self.alface.pk, 'local': f't:{self.talhao.pk}', 'quantidade': '600', 'area': '0,3',
+             'plantio_previsto': self.daqui(30)},
+            {'cultura': couve.pk, 'local': f'p:{propriedade.pk}', 'quantidade': '400',
+             'plantio_previsto': self.daqui(40)}), 'reuniao': reuniao.pk})
+        alface, de_couve = Ciclo.objects.order_by('cultura__nome')
+        self.assertEqual((alface.talhao, alface.quantidade_comprometida, alface.area), (self.talhao, D('600'), D('0.3')))
+        self.assertEqual((de_couve.talhao, de_couve.propriedade, de_couve.area), (None, propriedade, None))
+        self.assertEqual(de_couve.local(), f'{propriedade} (propriedade toda)')
+        self.assertEqual(de_couve.producao_prevista(), D('400'), 'vale o compromisso, não área × produtividade')
+        self.assertEqual(alface.reuniao, reuniao)
+        reuniao_tela = self.client.get(reverse('reuniao', args=[reuniao.pk]))
+        self.assertContains(reuniao_tela, '600 maço')
+        self.assertContains(reuniao_tela, 'propriedade toda')
+
+    def test_linha_sem_quantidade_nem_area_e_tudo_ou_nada(self):
+        self.client.force_login(self.rt_user)
+        url = reverse('ciclo_novo') + f'?cooperado={self.ana.pk}'
+        resposta = self.client.post(url, self.linhas(
+            {'cultura': self.alface.pk, 'local': f't:{self.talhao.pk}', 'quantidade': '10',
+             'plantio_previsto': self.daqui(30)},
+            {'cultura': self.alface.pk, 'local': f't:{self.talhao.pk}', 'plantio_previsto': self.daqui(30)}))
+        self.assertContains(resposta, 'Linha 2')
+        self.assertFalse(Ciclo.objects.exists())
+        outro = Propriedade.objects.get(unidade__cooperados=self.beto)
+        resposta = self.client.post(url, self.linhas({'cultura': self.alface.pk, 'local': f'p:{outro.pk}',
+                                                      'quantidade': '10', 'plantio_previsto': self.daqui(30)}))
+        self.assertFalse(Ciclo.objects.exists(), 'propriedade de outro produtor nem aparece como opção')
+
+    def test_talhao_escolhido_no_plantio_e_lote_da_propriedade(self):
+        propriedade = self.talhao.propriedade
+        ciclo, _ = self.compromisso(talhao=None, propriedade=propriedade, area=None, quantidade=D('300'),
+                                    plantio=self.hoje + timedelta(days=20))
+        self.assertEqual(servicos.prefixo_do_lote(ciclo), f'C{self.ana.pk:04d}-ALF-P{propriedade.pk}')
+        self.assertEqual(ciclo.servicos_trator.first().talhao, None)
+        self.client.force_login(self.ana.user)
+        tela = self.client.get(reverse('meu_ciclo', args=[ciclo.pk]))
+        self.assertContains(tela, 'Em qual talhão')
+        self.client.post(reverse('meu_ciclo', args=[ciclo.pk]), {
+            'acao': 'plantio', 'plantio-data': self.hoje.isoformat(), 'plantio-forma': 'muda',
+            'plantio-origem_material': 'Viveiro', 'plantio-talhao': self.talhao.pk})
+        ciclo.refresh_from_db()
+        self.assertEqual((ciclo.talhao, ciclo.status), (self.talhao, Ciclo.PLANTADO))
+        self.assertEqual(servicos.prefixo_do_lote(ciclo), f'C{self.ana.pk:04d}-ALF-T{self.talhao.pk}')
+        outro = Talhao.objects.create(propriedade=Propriedade.objects.get(unidade__cooperados=self.beto), nome='X')
+        ciclo2, _ = self.compromisso(talhao=None, propriedade=propriedade, area=None, quantidade=D('1'),
+                                     plantio=self.hoje)
+        with self.assertRaisesMessage(ValidationError, 'não é da propriedade'):
+            servicos.registrar_plantio(ciclo2, self.ana.user, data=self.hoje, forma='muda', origem_material='x',
+                                       talhao=outro)
+
+    def test_exige_quantidade_ou_area(self):
+        with self.assertRaisesMessage(ValidationError, 'área ou a quantidade'):
+            self.compromisso(area=None)

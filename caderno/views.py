@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -28,8 +29,8 @@ from pedidos.perfis import pode, requer
 from pedidos.views import _arquivo
 
 from . import servicos
-from .forms import (AplicacaoForm, CicloForm, ColheitaForm, CulturaForm, NotaInsumoForm, OcorrenciaForm,
-                    OperacaoForm, OperacaoModeloForm, PlantioForm, ResponsavelForm, ReuniaoForm)
+from .forms import (AplicacaoForm, ColheitaForm, CompromissoFormSet, CulturaForm, NotaInsumoForm, OcorrenciaForm,
+                    OperacaoForm, OperacaoModeloForm, PlantioForm, ResponsavelForm, ReuniaoForm, locais_do_cooperado)
 from .models import (Aplicacao, Ciclo, Colheita, Cultura, NotaInsumo, Ocorrencia, OperacaoModelo, ResponsavelTecnico,
                      Reuniao)
 
@@ -65,15 +66,21 @@ def _linha_do_tempo(ciclo):
     return sorted(eventos, key=lambda e: e['data'], reverse=True)
 
 
+def _form(acao, ciclo, *args, **kwargs):
+    if acao == 'plantio':
+        kwargs['ciclo'] = ciclo
+    return REGISTROS[acao](*args, prefix=acao, **kwargs)
+
+
 def _gravar_registro(request, ciclo, acao, chave=None, capturado_em=None):
     """Grava o registro `acao` do formulário enviado (prefixo = acao). Devolve o objeto; erro vira ValidationError."""
-    form = REGISTROS[acao](request.POST, request.FILES, prefix=acao)
+    form = _form(acao, ciclo, request.POST, request.FILES)
     d = _validar(form)
     if acao == 'plantio':
         return servicos.registrar_plantio(ciclo, request.user, data=d['data'], forma=d['forma'],
                                           origem_material=d['origem_material'],
                                           material_organico=d['material_organico'], variedade=d['variedade'],
-                                          area=d['area'])
+                                          area=d['area'], talhao=d.get('talhao'))
     objeto = form.save(commit=False)
     objeto.chave, objeto.capturado_em = chave or None, capturado_em
     if acao == 'colheita':
@@ -89,7 +96,7 @@ def _registrar(request, ciclo, acao):
         objeto = _gravar_registro(request, ciclo, acao)
     except ValidationError as erro:
         _mensagens(request, erro)
-        return REGISTROS[acao](request.POST, request.FILES, prefix=acao)
+        return _form(acao, ciclo, request.POST, request.FILES)
     messages.success(request, f'Colheita registrada: lote {objeto.lote}.' if acao == 'colheita' else NOMES[acao])
     return None
 
@@ -97,7 +104,7 @@ def _registrar(request, ciclo, acao):
 def _tela_ciclo(request, ciclo, como_equipe):
     forms = {acao: classe(prefix=acao, initial={'data': timezone.localdate(), 'area': ciclo.area})
              for acao, classe in REGISTROS.items()}
-    forms['plantio'] = PlantioForm(prefix='plantio', initial={
+    forms['plantio'] = PlantioForm(prefix='plantio', ciclo=ciclo, initial={
         'data': timezone.localdate(), 'variedade': ciclo.variedade, 'area': ciclo.area,
         'forma': ciclo.forma_plantio or 'muda', 'origem_material': ciclo.origem_material})
     if request.method == 'POST':
@@ -143,7 +150,7 @@ def _tela_ciclo(request, ciclo, como_equipe):
 @requer('caderno.ver')
 def caderno(request):
     situacao = request.GET.get('situacao', 'ativos')
-    ciclos = Ciclo.objects.select_related('cooperado', 'cultura', 'talhao__propriedade')
+    ciclos = Ciclo.objects.select_related('cooperado', 'cultura', 'propriedade', 'talhao')
     if situacao == 'ativos':
         ciclos = ciclos.filter(status__in=Ciclo.ATIVOS)
     elif situacao in dict(Ciclo.STATUS):
@@ -158,7 +165,7 @@ def caderno(request):
         messages.info(request, f'Lote {lote.lote}: colhido em {lote.data:%d/%m/%Y} neste ciclo.')
         return redirect('ciclo', lote.ciclo_id)
     if busca:
-        ciclos = ciclos.filter(Q(cooperado__nome__icontains=busca) | Q(talhao__propriedade__nome__icontains=busca))
+        ciclos = ciclos.filter(Q(cooperado__nome__icontains=busca) | Q(propriedade__nome__icontains=busca))
     hoje = timezone.localdate()
     ativos = Ciclo.objects.filter(status__in=Ciclo.ATIVOS)
     return render(request, 'caderno/ciclos.html', {
@@ -173,29 +180,54 @@ def caderno(request):
 
 @requer('caderno.editar')
 def ciclo_novo(request):
+    """
+    Compromissos de um produtor (normalmente na reunião): escolhe o produtor e lança várias linhas de uma vez —
+    cultura, talhão ou propriedade toda, quantidade a entregar e/ou área, plantio previsto. Tudo ou nada.
+    """
     reuniao = Reuniao.objects.filter(pk=request.GET.get('reuniao') or 0).first()
-    form = CicloForm(request.POST or None, initial={'reuniao': reuniao, 'cooperado': request.GET.get('cooperado')})
+    cooperado = Cooperado.objects.filter(pk=request.GET.get('cooperado') or 0).first()
+    contexto = {**AREA, 'aba': 'ciclos', 'reuniao': reuniao, 'cooperado': cooperado,
+                'reunioes': Reuniao.objects.all()[:20],
+                'cooperados': Cooperado.objects.filter(situacao=Cooperado.ATIVO)}
+    if cooperado is None:
+        return render(request, 'caderno/ciclo_novo.html', contexto)
+    locais = locais_do_cooperado(cooperado)
+    formset = CompromissoFormSet(request.POST or None, form_kwargs={'locais': locais})
     if request.method == 'POST':
+        reuniao = Reuniao.objects.filter(pk=request.POST.get('reuniao') or 0).first()
         try:
-            d = _validar(form)
-            ciclo, avisos = servicos.abrir_ciclo(
-                cooperado=d['cooperado'], usuario=request.user, talhao=d['talhao'], cultura=d['cultura'],
-                area=d['area'], plantio_previsto=d['plantio_previsto'], variedade=d['variedade'],
-                reuniao=d['reuniao'], observacoes=d['observacoes'])
+            if not formset.is_valid():
+                raise ValidationError([f'Linha {n}: {erro}' for n, form in enumerate(formset.forms, 1)
+                                       for erros in form.errors.values() for erro in erros])
+            linhas = [f for f in formset.forms if f.has_changed() and f.cleaned_data.get('cultura')]
+            if not linhas:
+                raise ValidationError('Preencha pelo menos uma linha.')
+            avisos, abertos = [], []
+            with transaction.atomic():
+                for form in linhas:
+                    d = form.cleaned_data
+                    propriedade, talhao = form.local_escolhido()
+                    ciclo, mais = servicos.abrir_ciclo(
+                        cooperado=cooperado, usuario=request.user, cultura=d['cultura'], propriedade=propriedade,
+                        talhao=talhao, area=d['area'], quantidade=d['quantidade'],
+                        plantio_previsto=d['plantio_previsto'], variedade=d['variedade'], reuniao=reuniao)
+                    abertos.append(ciclo)
+                    avisos += [f'{ciclo.cultura}: {a}' for a in mais]
         except ValidationError as erro:
             _mensagens(request, erro)
         else:
             _avisos(request, avisos)
-            messages.success(request, f'Compromisso de {ciclo.cooperado}: {ciclo.cultura} registrado.')
-            if request.POST.get('mais') and ciclo.reuniao:
-                return redirect(f'{request.path}?reuniao={ciclo.reuniao.pk}')
-            return redirect('ciclo', ciclo.pk)
-    return render(request, 'caderno/ciclo_novo.html', {**AREA, 'aba': 'ciclos', 'form': form, 'reuniao': reuniao})
+            messages.success(request, f'{cooperado}: {len(abertos)} compromisso(s) registrado(s) — '
+                                      + ', '.join(str(c.cultura) for c in abertos) + '.')
+            if request.POST.get('proximo'):
+                return redirect(f'{request.path}?reuniao={reuniao.pk}' if reuniao else request.path)
+            return redirect('caderno_cooperado', cooperado.pk)
+    return render(request, 'caderno/ciclo_novo.html', {**contexto, 'formset': formset, 'tem_locais': bool(locais)})
 
 
 @requer('caderno.ver')
 def ciclo(request, ciclo_id):
-    ciclo = get_object_or_404(Ciclo.objects.select_related('cooperado', 'cultura', 'talhao__propriedade', 'reuniao',
+    ciclo = get_object_or_404(Ciclo.objects.select_related('cooperado', 'cultura', 'propriedade', 'talhao', 'reuniao',
                                                            'responsavel_tecnico'), pk=ciclo_id)
     if request.method == 'POST' and not pode(request.user, 'caderno.editar'):
         raise PermissionDenied
@@ -225,11 +257,11 @@ def reuniao_form(request, reuniao_id=None):
 @requer('caderno.ver')
 def reuniao(request, reuniao_id):
     reuniao = get_object_or_404(Reuniao, pk=reuniao_id)
-    ciclos = reuniao.ciclos.select_related('cooperado', 'cultura', 'talhao__propriedade').order_by('cooperado__nome')
+    ciclos = reuniao.ciclos.select_related('cooperado', 'cultura', 'propriedade', 'talhao').order_by('cooperado__nome')
     totais = {}
     for c in ciclos:
         t = totais.setdefault(c.cultura, {'area': 0, 'producao': 0, 'produtores': set()})
-        t['area'] += c.area
+        t['area'] += c.area or 0
         t['producao'] += c.producao_prevista() or 0
         t['produtores'].add(c.cooperado_id)
     return render(request, 'caderno/reuniao.html', {
@@ -321,7 +353,7 @@ def _caderno_do_cooperado(request, cooperado, como_equipe):
         _erros(request, form)
     return render(request, 'caderno/cooperado.html', {
         **(AREA if como_equipe else {}), 'aba': 'ciclos', 'cooperado': cooperado, 'como_equipe': como_equipe,
-        'ciclos': cooperado.ciclos.select_related('cultura', 'talhao__propriedade'),
+        'ciclos': cooperado.ciclos.select_related('cultura', 'propriedade', 'talhao'),
         'notas': cooperado.notas_insumos.all()[:50], 'form': form,
         'responsavel': ResponsavelTecnico.de(cooperado), 'unidades': cooperado.unidades.prefetch_related('propriedades'),
     })
@@ -345,7 +377,7 @@ def _imprimir(request, cooperado):
     ciclos = (cooperado.ciclos.exclude(status=Ciclo.CANCELADO)
               .filter(Q(plantio__range=(inicio, fim)) | Q(plantio__isnull=True, plantio_previsto__range=(inicio, fim))
                       | Q(colheitas__data__range=(inicio, fim)) | Q(aplicacaos__data__range=(inicio, fim)))
-              .distinct().select_related('cultura', 'talhao__propriedade', 'responsavel_tecnico'))
+              .distinct().select_related('cultura', 'propriedade', 'talhao', 'responsavel_tecnico'))
     return render(request, 'caderno/imprimir.html', {
         'cooperado': cooperado, 'inicio': inicio, 'fim': fim, 'agora': timezone.now(),
         'ciclos': [{'ciclo': c, 'eventos': sorted(_linha_do_tempo(c), key=lambda e: e['data'])} for c in ciclos],
@@ -398,7 +430,7 @@ def meu_caderno(request):
 @login_required
 def meu_ciclo(request, ciclo_id):
     cooperado = _cooperado_do_usuario(request)
-    ciclo = get_object_or_404(Ciclo.objects.select_related('cultura', 'talhao__propriedade', 'responsavel_tecnico'),
+    ciclo = get_object_or_404(Ciclo.objects.select_related('cultura', 'propriedade', 'talhao', 'responsavel_tecnico'),
                               pk=ciclo_id, cooperado=cooperado)
     return _tela_ciclo(request, ciclo, como_equipe=False)
 
@@ -462,13 +494,13 @@ def caderno_campo(request):
     e cada registro entra na fila (pedidos/fila.js), enviada quando houver sinal.
     """
     cooperado = _cooperado_do_usuario(request)
-    ciclos = cooperado.ciclos.filter(status__in=Ciclo.ATIVOS).select_related('cultura', 'talhao__propriedade')
+    ciclos = cooperado.ciclos.filter(status__in=Ciclo.ATIVOS).select_related('cultura', 'propriedade', 'talhao')
     forms = {acao: classe(prefix=acao, initial={'data': timezone.localdate()}) for acao, classe in REGISTROS.items()}
     recentes = Colheita.objects.filter(ciclo__cooperado=cooperado, data__gte=timezone.localdate() - timedelta(days=7))
     estado = {
         'enviar': reverse('caderno_enviar'),
-        'ciclos': [{'id': c.pk, 'rotulo': f'{c.cultura}{f" {c.variedade}" if c.variedade else ""} — {c.talhao.nome}',
-                    'status': c.status, 'area': str(c.area), 'lote': servicos.prefixo_do_lote(c),
+        'ciclos': [{'id': c.pk, 'rotulo': f'{c.cultura}{f" {c.variedade}" if c.variedade else ""} — {c.local()}',
+                    'status': c.status, 'area': str(c.area or ''), 'lote': servicos.prefixo_do_lote(c),
                     'unidade': c.cultura.unidade()} for c in ciclos],
         'lotes': list(recentes.values_list('lote', flat=True)),
     }

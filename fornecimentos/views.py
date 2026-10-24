@@ -190,7 +190,8 @@ def fornecimento_detalhe(request, fornecimento_id):
     return render(request, 'fornecimentos/detalhe.html', {
         **AREA, 'aba': 'fornecimentos', 'f': fornecimento, 'historico': _historico(fornecimento),
         'notas': fornecimento.notas.all(),
-        'lotes': fornecimento.lotes.select_related('colheita__ciclo__cultura', 'colheita__ciclo__talhao'),
+        'lotes': fornecimento.lotes.select_related('colheita__ciclo__cultura', 'colheita__ciclo__talhao',
+                                                 'colheita__ciclo__propriedade'),
         'lotes_possiveis': lotes_possiveis(fornecimento),
     })
 

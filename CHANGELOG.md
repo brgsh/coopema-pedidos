@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Mudou: compromisso de plantio com vários produtos, local e quantidade a entregar
+- Na reunião, escolhe-se o produtor e lançam-se vários produtos de uma vez (tudo ou nada); cada linha tem cultura,
+  talhão **ou a propriedade toda**, **quantidade que se comprometeu a entregar** e/ou área, e plantio previsto.
+  "Registrar e ir para o próximo produtor" agiliza a reunião.
+- Compromisso na propriedade toda: o talhão é escolhido ao registrar o plantio; até lá, o lote leva o código da
+  propriedade (P…).
+- A previsão de colheita e os totais da reunião usam a quantidade comprometida.
+
 ### Novo: lote da entrega e caderno de campo sem internet
 - **Lote → entrega**: a equipe (na tela da entrega) ou o produtor (em Pedidos, "informar lote") marca de quais
   lotes saiu cada entrega à COOPEMA. O caderno mostra para onde foi cada lote, também no caderno impresso, e

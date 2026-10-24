@@ -18,7 +18,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from cooperados.models import Cooperado, Talhao
+from cooperados.models import Cooperado, Propriedade, Talhao
 from fornecimentos.models import Fornecimento
 from pedidos.models import Produto, _validar_arquivo
 
@@ -128,7 +128,10 @@ class Reuniao(models.Model):
 
 
 class Ciclo(models.Model):
-    """Um cultivo num talhão, do compromisso (planejado) ao fim da colheita."""
+    """
+    Um cultivo, do compromisso (planejado) ao fim da colheita. O compromisso pode ser num talhão ou na propriedade
+    inteira (o talhão é escolhido depois, no plantio), com a área e/ou a quantidade que o produtor vai entregar.
+    """
 
     PLANEJADO, PLANTADO, COLHENDO, ENCERRADO, CANCELADO = 'planejado', 'plantado', 'colhendo', 'encerrado', 'cancelado'
     STATUS = [(PLANEJADO, 'Planejado'), (PLANTADO, 'Plantado'), (COLHENDO, 'Em colheita'), (ENCERRADO, 'Encerrado'),
@@ -137,10 +140,15 @@ class Ciclo(models.Model):
     SEMENTE, MUDA = 'semente', 'muda'
 
     cooperado = models.ForeignKey(Cooperado, on_delete=models.PROTECT, related_name='ciclos')
-    talhao = models.ForeignKey(Talhao, on_delete=models.PROTECT, related_name='ciclos', verbose_name='talhão')
+    propriedade = models.ForeignKey(Propriedade, on_delete=models.PROTECT, related_name='ciclos', null=True)
+    talhao = models.ForeignKey(Talhao, on_delete=models.PROTECT, related_name='ciclos', verbose_name='talhão',
+                               null=True, blank=True)
     cultura = models.ForeignKey(Cultura, on_delete=models.PROTECT, related_name='ciclos')
     variedade = models.CharField('variedade/cultivar', max_length=100, blank=True)
-    area = models.DecimalField('área (ha)', **_area())
+    area = models.DecimalField('área (ha)', null=True, blank=True, **_area())
+    quantidade_comprometida = models.DecimalField('quantidade a entregar', max_digits=12, decimal_places=2,
+                                                  null=True, blank=True, validators=[MinValueValidator(Decimal('0.01'))],
+                                                  help_text='O que o produtor se comprometeu a entregar, na unidade do produto.')
     reuniao = models.ForeignKey(Reuniao, on_delete=models.PROTECT, related_name='ciclos', null=True, blank=True,
                                 verbose_name='compromisso assumido na reunião')
     plantio_previsto = models.DateField('plantio previsto')
@@ -165,7 +173,16 @@ class Ciclo(models.Model):
         ordering = ['-plantio_previsto']
 
     def __str__(self):
-        return f'{self.cultura} — {self.talhao.nome} ({self.data_plantio():%d/%m/%Y})'
+        return f'{self.cultura} — {self.local()} ({self.data_plantio():%d/%m/%Y})'
+
+    def local(self):
+        if self.talhao_id:
+            return f'{self.propriedade} · {self.talhao.nome}'
+        return f'{self.propriedade} (propriedade toda)'
+
+    def codigo_local(self):
+        """Parte do código do lote: T<talhão> ou, sem talhão, P<propriedade>."""
+        return f'T{self.talhao_id}' if self.talhao_id else f'P{self.propriedade_id}'
 
     def data_plantio(self):
         return self.plantio or self.plantio_previsto
@@ -175,7 +192,12 @@ class Ciclo(models.Model):
         return inicio, inicio + timedelta(days=max(self.cultura.dias_de_colheita - 1, 0))
 
     def producao_prevista(self):
-        return (self.area * self.cultura.produtividade).quantize(Decimal('0.01')) if self.cultura.produtividade else None
+        """A quantidade comprometida; sem ela, área × produtividade do modelo da cultura."""
+        if self.quantidade_comprometida:
+            return self.quantidade_comprometida
+        if self.area and self.cultura.produtividade:
+            return (self.area * self.cultura.produtividade).quantize(Decimal('0.01'))
+        return None
 
     def colhido(self):
         return sum((c.quantidade for c in self.colheitas.all()), ZERO)

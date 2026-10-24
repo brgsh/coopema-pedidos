@@ -17,5 +17,6 @@ urlpatterns = [
     path('', include('atendimento.urls')),
     path('', include('trator.urls')),
     path('', include('caderno.urls')),
+    path('', include('gerencial.urls')),
     path('', include('pedidos.urls')),
 ]

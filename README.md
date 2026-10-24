@@ -99,6 +99,17 @@ Programas: **PNAE Estadual** (colégios estaduais, pedido semanal pelo sistema),
 - O número entre parênteses no menu mostra o que há de novo (mensagens dos cooperados, para a equipe; respostas e
   avisos a confirmar, para o cooperado).
 
+### Visão geral da gestão (menu Visão geral)
+Uma tela só com **o que está parado esperando a equipe**, de todas as áreas a que o perfil tem acesso, com o
+número, o link direto e a marcação de urgente: pedidos sem resposta do cooperado há 2+ dias, ajustes pedidos,
+entregas a conferir, entregas confirmadas com data passada, notas fiscais, CAFs perto ou acima do limite do
+PNAE/PAA, colégios que não pediram, trator (pedidos a agendar, serviços a conferir, equipamento parado ou com
+revisão vencida, vistoria da manhã), solicitações (mensagem nova, prazo vencido, sem responsável), documentos e
+CAFs vencidos, plantios atrasados no caderno. Somem sozinhas quando resolvidas.
+**Números** (só administrador e direção): vendido, taxa da COOPEMA, devido aos cooperados, a repassar (soma dos
+extratos), a caminho, trator descontado e a receber; mês a mês, por programa, por produto e por cooperado, e os
+cooperados com saldo negativo no extrato.
+
 ### Trator (menu Trator)
 Cobrança: **horas do horímetro × valor por hora do serviço + taxa de deslocamento**. Dia parado não é cobrado;
 combustível é custo da COOPEMA (fica registrado para o controle de custos, não entra na cobrança).

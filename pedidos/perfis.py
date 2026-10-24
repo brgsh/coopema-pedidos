@@ -47,6 +47,9 @@ PERMISSOES = {
     'trator.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO, OPERADOR},
     'trator.operar': {ADMINISTRADOR, ADMINISTRATIVO, OPERADOR},
     'trator.gerir': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    # Visão geral da gestão: o que está parado esperando a equipe. Os números do dinheiro só a direção vê.
+    'gerencial.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    'gerencial.financeiro': {ADMINISTRADOR, DIRECAO},
     # Caderno de campo: o responsável técnico só enxerga o caderno, onde é administrador (culturas, reuniões de
     # planejamento, ciclos e registros de todos os cooperados).
     'caderno.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO, TECNICO},

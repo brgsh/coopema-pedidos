@@ -5,6 +5,11 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: visão geral da gestão
+- Tela única com tudo o que está esperando a equipe (todas as áreas, conforme o perfil), com links e urgência.
+- Números do dinheiro para administrador e direção: vendido, taxa, devido e a repassar aos cooperados, trator,
+  mês a mês, por programa, produto e cooperado, e saldos negativos no extrato.
+
 ### Mudou: compromisso de plantio com vários produtos, local e quantidade a entregar
 - Na reunião, escolhe-se o produtor e lançam-se vários produtos de uma vez (tudo ou nada); cada linha tem cultura,
   talhão **ou a propriedade toda**, **quantidade que se comprometeu a entregar** e/ou área, e plantio previsto.

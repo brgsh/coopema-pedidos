@@ -1,0 +1,65 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Números{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Visão geral</h1>
+  <p>Dinheiro das vendas conferidas e do trator — {{ periodo }}.</p></div></div>
+{% include 'gerencial/_abas.html' %}
+
+<form method="get" class="filtros">
+  <select name="ano" aria-label="Ano" onchange="this.form.submit()">{% for a in anos %}<option value="{{ a }}" {% if a == ano %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+  <select name="mes" aria-label="Mês" onchange="this.form.submit()"><option value="">Ano todo</option>
+    {% for numero, nome in meses %}<option value="{{ numero }}" {% if numero == mes %}selected{% endif %}>{{ nome|capfirst }}</option>{% endfor %}</select>
+</form>
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor" style="color:var(--verde);">{{ n.bruto|reais }}</div><div class="rotulo-ind">vendido ({{ n.entregas }} entrega{{ n.entregas|pluralize }} conferida{{ n.entregas|pluralize }})</div></div>
+  <div class="indicador"><div class="valor">{{ n.taxa|reais }}</div><div class="rotulo-ind">taxa administrativa da COOPEMA</div></div>
+  <div class="indicador"><div class="valor">{{ n.liquido|reais }}</div><div class="rotulo-ind">devido aos cooperados pelas vendas</div></div>
+  <div class="indicador"><div class="valor">{{ n.trator_no_extrato|reais }}</div><div class="rotulo-ind">trator descontado no extrato</div></div>
+</div>
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ n.a_repassar|reais }}</div><div class="rotulo-ind">a repassar hoje (soma dos extratos positivos)</div></div>
+  <div class="indicador"><div class="valor">{{ n.a_caminho|reais }}</div><div class="rotulo-ind">a caminho no ano ({{ n.n_a_caminho }} pedido{{ n.n_a_caminho|pluralize }})</div></div>
+  <div class="indicador"><div class="valor">{{ n.trator_a_receber|reais }}</div><div class="rotulo-ind">trator a receber à parte</div></div>
+</div>
+
+{% if n.devedores %}
+<div class="aviso aviso-atencao"><strong>Cooperados com saldo negativo no extrato</strong>
+  {% for d in n.devedores %}<a href="{% url 'extrato_cooperado' d.cooperado.pk %}">{{ d.cooperado }}: {{ d.saldo|reais }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+  <br><span class="discreto">Pagos ou descontados além do que venderam.</span></div>
+{% endif %}
+
+{% if n.meses %}
+<h2 class="secao">Mês a mês</h2>
+<div class="card card-tabela tabela">
+  <table><thead><tr><th>Mês</th><th class="num">Vendido</th><th class="num">Taxa da COOPEMA</th></tr></thead>
+    <tbody>{% for m in n.meses %}<tr><td>{{ m.mes }}/{{ ano }}</td><td class="num">{{ m.bruto|reais }}</td><td class="num">{{ m.taxa|reais }}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endif %}
+
+<h2 class="secao">Por programa</h2>
+{% if n.por_programa %}
+<div class="card card-tabela tabela"><table>
+  <thead><tr><th>Programa</th><th class="num">Entregas</th><th class="num">Vendido</th><th class="num so-largo">Taxa</th><th class="num so-largo">Aos cooperados</th></tr></thead>
+  <tbody>{% for programa, p in n.por_programa %}<tr><td>{{ programa }}</td><td class="num">{{ p.entregas }}</td><td class="num">{{ p.bruto|reais }}</td><td class="num so-largo">{{ p.taxa|reais }}</td><td class="num so-largo">{{ p.liquido|reais }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="card"><p class="vazio">Nenhuma entrega conferida neste período.</p></div>{% endif %}
+
+{% if n.por_produto %}
+<h2 class="secao">Produtos que mais venderam</h2>
+<div class="card card-tabela tabela"><table>
+  <thead><tr><th>Produto</th><th class="num">Quantidade</th><th class="num">Vendido</th></tr></thead>
+  <tbody>{% for produto, p in n.por_produto %}<tr><td>{{ produto }}</td><td class="num">{{ p.quantidade|qtd }} {{ p.unidade }}</td><td class="num">{{ p.bruto|reais }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+{% if n.por_cooperado %}
+<h2 class="secao">Cooperados que mais venderam</h2>
+<div class="card card-tabela tabela"><table>
+  <thead><tr><th>Cooperado</th><th class="num">Entregas</th><th class="num">Vendido</th><th class="num so-largo">Recebe (líquido)</th></tr></thead>
+  <tbody>{% for cooperado, c in n.por_cooperado %}<tr><td><a href="{% url 'extrato_cooperado' cooperado.pk %}">{{ cooperado }}</a></td><td class="num">{{ c.entregas }}</td><td class="num">{{ c.bruto|reais }}</td><td class="num so-largo">{{ c.liquido|reais }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

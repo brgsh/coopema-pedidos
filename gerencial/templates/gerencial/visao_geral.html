@@ -1,0 +1,35 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Visão geral{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Visão geral</h1>
+  <p>{{ hoje|date:"l, d/m/Y" }} — {% if itens_total %}{{ itens_total }} assunto{{ itens_total|pluralize }} esperando a equipe{% if urgentes %}, <strong class="saldo-zero">{{ urgentes }} urgente{{ urgentes|pluralize }}</strong>{% endif %}.{% else %}nada parado esperando a equipe. 👏{% endif %}</p></div></div>
+{% include 'gerencial/_abas.html' %}
+
+{% if resumo %}
+<div class="indicadores">
+  <div class="indicador"><div class="valor" style="color:var(--verde);">{{ resumo.bruto|reais }}</div><div class="rotulo-ind">vendido em {{ mes_nome }}</div></div>
+  <div class="indicador"><div class="valor">{{ resumo.taxa|reais }}</div><div class="rotulo-ind">taxa da COOPEMA em {{ mes_nome }}</div></div>
+  <div class="indicador"><div class="valor">{{ resumo.a_repassar|reais }}</div><div class="rotulo-ind">a repassar aos cooperados</div></div>
+  <div class="indicador"><div class="valor">{{ resumo.a_caminho|reais }}</div><div class="rotulo-ind">a caminho ({{ resumo.n_a_caminho }} pedido{{ resumo.n_a_caminho|pluralize }} em andamento)</div></div>
+</div>
+{% endif %}
+
+{% for g in grupos %}
+<h2 class="secao">{{ g.area }}</h2>
+<div class="lista">
+  {% for i in g.itens %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo"><a href="{{ i.url }}"><strong>{{ i.n }}</strong> {{ i.texto }}</a>
+        {% if i.gravidade == 'urgente' %}<span class="selo selo-cancelado">urgente</span>{% elif i.gravidade == 'info' %}<span class="selo selo-neutro">informação</span>{% endif %}</div>
+    </div>
+    <div class="botoes"><a href="{{ i.url }}" class="btn btn-secondary btn-sm">Abrir</a></div>
+  </div>
+  {% endfor %}
+</div>
+{% empty %}
+<div class="card"><p class="vazio">Tudo em dia. Nenhuma pendência nas áreas a que você tem acesso.</p></div>
+{% endfor %}
+{% endblock %}

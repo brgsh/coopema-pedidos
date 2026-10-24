@@ -1,0 +1,295 @@
+"""
+Visão geral da gestão: o que está parado esperando a equipe (de todas as áreas) e os números do dinheiro.
+
+Só lê: nada aqui grava. Cada pendência diz o que é, quantas são, para onde ir e se é urgente. Quem não tem
+acesso a uma área não vê as pendências dela.
+"""
+
+from collections import defaultdict
+from datetime import timedelta
+from decimal import Decimal
+
+from django.db.models import Count, Q
+from django.urls import reverse
+from django.utils import timezone
+
+from atendimento.models import Aviso, Solicitacao
+from caderno.models import Ciclo
+from cooperados.models import Cooperado, DocumentoCooperado, UnidadeProdutiva
+from fornecimentos import servicos as fornecimentos
+from fornecimentos.models import Fornecimento, Lancamento, NotaFiscal, RegraLimite
+from pedidos import prazo
+from pedidos.models import Cliente, Pedido
+from pedidos.perfis import pode
+from trator import servicos as trator
+from trator.models import Equipamento, Servico
+
+ZERO = Decimal('0')
+URGENTE, ATENCAO, INFO = 'urgente', 'atencao', 'info'
+# Quanto tempo um pedido pode ficar sem resposta do cooperado antes de virar alerta.
+DIAS_SEM_RESPOSTA = 2
+
+
+def _item(texto, n, url, gravidade=ATENCAO):
+    return {'texto': texto, 'n': n, 'url': url, 'gravidade': gravidade}
+
+
+def _plural(n, singular, plural):
+    return singular if n == 1 else plural
+
+
+def _pedidos_aos_cooperados(hoje):
+    itens = []
+    abertos = Fornecimento.objects.filter(status=Fornecimento.ATRIBUIDO)
+    antigos = abertos.filter(criado_em__date__lte=hoje - timedelta(days=DIAS_SEM_RESPOSTA)).count()
+    if antigos:
+        itens.append(_item(f'pedido{"s" if antigos > 1 else ""} sem resposta do cooperado há '
+                           f'{DIAS_SEM_RESPOSTA}+ dias', antigos, reverse('fornecimentos_lista') + '?situacao=atribuido',
+                           URGENTE))
+    ajustes = Fornecimento.objects.filter(status=Fornecimento.AJUSTE).count()
+    if ajustes:
+        itens.append(_item(f'ajuste{"s" if ajustes > 1 else ""} pedido{"s" if ajustes > 1 else ""} pelo cooperado, '
+                           'esperando você', ajustes, reverse('fornecimentos_lista') + '?situacao=ajuste', URGENTE))
+    a_conferir = Fornecimento.objects.filter(status=Fornecimento.ENTREGUE).count()
+    if a_conferir:
+        itens.append(_item(f'{_plural(a_conferir, "entrega", "entregas")} para conferir', a_conferir,
+                           reverse('fornecimentos_lista') + '?situacao=entregue'))
+    vencidos = Fornecimento.objects.filter(status=Fornecimento.CONFIRMADO, data_entrega__lt=hoje).count()
+    if vencidos:
+        itens.append(_item(f'{_plural(vencidos, "entrega confirmada", "entregas confirmadas")} com a data já '
+                           'passada, sem registro de entrega', vencidos,
+                           reverse('fornecimentos_lista') + '?situacao=confirmado', URGENTE))
+    notas = NotaFiscal.objects.filter(status=NotaFiscal.ENVIADA).count()
+    if notas:
+        itens.append(_item(f'{_plural(notas, "nota fiscal", "notas fiscais")} para conferir', notas,
+                           reverse('notas_lista')))
+    return itens
+
+
+def _limites(ano):
+    """Unidades (CAF) que passaram do primeiro alerta de algum limite do ano."""
+    em_alerta = []
+    unidades = list(UnidadeProdutiva.objects.exclude(caf_numero=''))
+    for regra in RegraLimite.objects.filter(exercicio=ano).select_related('programa'):
+        for unidade in unidades:
+            apuracao = fornecimentos.apurar(unidade, regra)
+            if apuracao['nivel'] != 'ok':
+                em_alerta.append({'unidade': unidade, **apuracao})
+    ordem = {'excedido': 0, 'alerta_2': 1, 'alerta_1': 2}
+    return sorted(em_alerta, key=lambda a: (ordem[a['nivel']], -a['percentual']))
+
+
+def _semana_dos_colegios(hoje):
+    """Entrega da semana: o prazo dos clientes está para fechar e quem ainda não pediu."""
+    info = prazo.info_prazo()
+    entrega = info['entrega']
+    pedidos = Pedido.objects.filter(data_entrega=entrega, status=Pedido.ATIVO)
+    sem_pedido = (Cliente.objects.filter(user__is_active=True, cotas__contrato__inicio__lte=entrega,
+                                         cotas__contrato__fim__gte=entrega).exclude(pedidos__in=pedidos).distinct())
+    return info, sem_pedido.count()
+
+
+def _trator(hoje, user):
+    itens = []
+    novos = Servico.objects.filter(status=Servico.SOLICITADO)
+    n = novos.count()
+    if n:
+        urgentes = novos.filter(prioridade='urgente').count()
+        itens.append(_item(f'{_plural(n, "pedido de trator", "pedidos de trator")} para agendar'
+                           + (f' ({urgentes} urgente{"s" if urgentes > 1 else ""})' if urgentes else ''), n,
+                           reverse('trator'), URGENTE if urgentes else ATENCAO))
+    a_conferir = Servico.objects.filter(status__in=Servico.A_CONFERIR).count()
+    if a_conferir:
+        divergentes = Servico.objects.filter(status=Servico.DIVERGENCIA).count()
+        itens.append(_item(f'{_plural(a_conferir, "serviço executado", "serviços executados")} para conferir e cobrar'
+                           + (f' ({divergentes} com divergência)' if divergentes else ''), a_conferir,
+                           reverse('trator'), URGENTE if divergentes else ATENCAO))
+    a_pagar = Servico.objects.filter(cobranca=Servico.A_PARTE).count()
+    if a_pagar:
+        itens.append(_item(f'{_plural(a_pagar, "serviço", "serviços")} do trator a receber (pagamento à parte)',
+                           a_pagar, reverse('servicos_trator') + '?situacao=a_parte'))
+    equipamentos = list(Equipamento.objects.filter(ativo=True))
+    parados = [e for e in equipamentos if e.manutencao_aberta()]
+    if parados:
+        itens.append(_item('parado em manutenção: ' + ', '.join(str(e) for e in parados), len(parados),
+                           reverse('equipamentos'), URGENTE))
+    revisao = [e for e in equipamentos if e.revisao_vencida()]
+    if revisao:
+        itens.append(_item('revisão vencida: ' + ', '.join(str(e) for e in revisao), len(revisao),
+                           reverse('equipamentos')))
+    sem_vistoria = [v for v in trator.vistorias_do_dia(hoje) if v['estado'] == 'pendente']
+    # Só vale cobrar a vistoria depois das 9h e em dia com serviço agendado: antes disso é cedo demais.
+    if sem_vistoria and timezone.localtime().hour >= 9 and Servico.objects.filter(
+            status__in=(Servico.AGENDADO, Servico.ANDAMENTO), data_agendada=hoje).exists():
+        itens.append(_item('sem vistoria da manhã hoje: ' + ', '.join(str(v['equipamento']) for v in sem_vistoria),
+                           len(sem_vistoria), reverse('vistoria')))
+    reprovados = [v for v in trator.vistorias_do_dia(hoje) if v['estado'] == 'reprovada']
+    if reprovados:
+        itens.append(_item('reprovado na vistoria de hoje: ' + ', '.join(str(v['equipamento']) for v in reprovados),
+                           len(reprovados), reverse('equipamentos'), URGENTE))
+    return itens
+
+
+def _atendimento(hoje):
+    itens = []
+    andamento = Solicitacao.objects.filter(status__in=Solicitacao.EM_ANDAMENTO)
+    novas = andamento.filter(novidade_equipe=True).count()
+    if novas:
+        itens.append(_item(f'{_plural(novas, "solicitação", "solicitações")} com mensagem nova de cooperado', novas,
+                           reverse('solicitacoes') + '?situacao=novidade'))
+    atrasadas = andamento.filter(prazo__lt=hoje).count()
+    if atrasadas:
+        itens.append(_item(f'{_plural(atrasadas, "solicitação", "solicitações")} com prazo interno vencido', atrasadas,
+                           reverse('solicitacoes'), URGENTE))
+    sem_responsavel = andamento.filter(responsavel__isnull=True).count()
+    if sem_responsavel:
+        itens.append(_item(f'{_plural(sem_responsavel, "solicitação", "solicitações")} sem responsável',
+                           sem_responsavel, reverse('solicitacoes')))
+    return itens
+
+
+def _cadastro(hoje):
+    itens = []
+    ativos = [c for c in Cooperado.objects.exclude(situacao=Cooperado.DESLIGADO)
+              .prefetch_related('unidades', 'documentos')]
+    vencidos = a_vencer = sem_caf = 0
+    for c in ativos:
+        for pendencia in c.pendencias(hoje):
+            if 'vencid' in pendencia:
+                vencidos += 1
+            elif 'vence em' in pendencia:
+                a_vencer += 1
+            elif 'CAF não informada' in pendencia or 'sem unidade' in pendencia:
+                sem_caf += 1
+    if vencidos:
+        itens.append(_item(f'{_plural(vencidos, "documento ou CAF vencido", "documentos ou CAFs vencidos")}',
+                           vencidos, reverse('cooperados_lista'), URGENTE))
+    if a_vencer:
+        itens.append(_item(f'{_plural(a_vencer, "documento ou CAF vence", "documentos ou CAFs vencem")} nos próximos '
+                           '30 dias', a_vencer, reverse('cooperados_lista')))
+    if sem_caf:
+        itens.append(_item(f'{_plural(sem_caf, "cooperado", "cooperados")} sem CAF ou sem unidade produtiva '
+                           '(o limite do PNAE não é conferido)', sem_caf, reverse('cooperados_lista'), INFO))
+    return itens
+
+
+def _caderno(hoje):
+    itens = []
+    atrasados = Ciclo.objects.filter(status=Ciclo.PLANEJADO, plantio_previsto__lt=hoje).count()
+    if atrasados:
+        itens.append(_item(f'{_plural(atrasados, "plantio previsto", "plantios previstos")} que já passou e não foi '
+                           'registrado no caderno', atrasados, reverse('caderno')))
+    sem_rt = Ciclo.objects.filter(status__in=Ciclo.ATIVOS, responsavel_tecnico__isnull=True).count()
+    if sem_rt:
+        itens.append(_item(f'{_plural(sem_rt, "ciclo", "ciclos")} sem responsável técnico', sem_rt, reverse('caderno'),
+                           INFO))
+    return itens
+
+
+def pendencias(user):
+    """Grupos [{area, itens}] só com o que há para fazer e que o usuário pode ver. Mais urgente primeiro."""
+    hoje = timezone.localdate()
+    grupos = []
+
+    def grupo(area, itens):
+        if itens:
+            grupos.append({'area': area, 'itens': sorted(itens, key=lambda i: i['gravidade'] != URGENTE)})
+
+    if pode(user, 'fornecimentos.ver'):
+        grupo('Pedidos aos cooperados', _pedidos_aos_cooperados(hoje))
+        alertas = _limites(hoje.year)
+        excedidos = [a for a in alertas if a['nivel'] == 'excedido']
+        itens = []
+        if excedidos:
+            itens.append(_item(f'{_plural(len(excedidos), "CAF passou", "CAFs passaram")} do limite de venda do ano',
+                               len(excedidos), reverse('cotas'), URGENTE))
+        proximos = len(alertas) - len(excedidos)
+        if proximos:
+            itens.append(_item(f'{_plural(proximos, "CAF perto", "CAFs perto")} do limite de venda', proximos,
+                               reverse('cotas')))
+        grupo('Limites PNAE / PAA', itens)
+    if pode(user, 'pedidos'):
+        info, faltam = _semana_dos_colegios(hoje)
+        itens = []
+        if faltam and info['aberto']:
+            itens.append(_item(f'{_plural(faltam, "colégio ainda não pediu", "colégios ainda não pediram")} para a '
+                               f'entrega de {info["entrega"]:%d/%m}', faltam, reverse('admin_painel'),
+                               ATENCAO))
+        grupo('Pedidos dos colégios', itens)
+    if pode(user, 'trator.gerir'):
+        grupo('Trator', _trator(hoje, user))
+    if pode(user, 'atendimento.ver'):
+        grupo('Atendimento', _atendimento(hoje))
+    if pode(user, 'cooperados.ver'):
+        grupo('Cadastro dos cooperados', _cadastro(hoje))
+    if pode(user, 'caderno.ver'):
+        grupo('Caderno de campo', _caderno(hoje))
+    return grupos
+
+
+# ─── Números ─────────────────────────────────────────────────────────────────
+
+def _soma(fornecimentos_, campo):
+    return sum((getattr(f, campo)() for f in fornecimentos_), ZERO)
+
+
+def numeros(ano, mes=None):
+    """
+    Dinheiro do período: vendido (conferido), taxa da COOPEMA, o que é devido aos cooperados, o que está a caminho
+    e o que o trator tem a receber. `mes` None = o ano todo.
+    """
+    conferidos = Fornecimento.objects.filter(status=Fornecimento.CONFERIDO, data_entrega__year=ano)
+    if mes:
+        conferidos = conferidos.filter(data_entrega__month=mes)
+    conferidos = list(conferidos.select_related('programa', 'cooperado', 'produto'))
+
+    por_programa = defaultdict(lambda: {'bruto': ZERO, 'taxa': ZERO, 'liquido': ZERO, 'entregas': 0})
+    por_cooperado = defaultdict(lambda: {'bruto': ZERO, 'liquido': ZERO, 'entregas': 0})
+    por_produto = defaultdict(lambda: {'bruto': ZERO, 'quantidade': ZERO, 'unidade': ''})
+    meses = defaultdict(lambda: {'bruto': ZERO, 'taxa': ZERO})
+    for f in conferidos:
+        bruto, taxa = f.valor_bruto(), f.valor_taxa()
+        p = por_programa[f.programa]
+        p['bruto'] += bruto
+        p['taxa'] += taxa
+        p['liquido'] += bruto - taxa
+        p['entregas'] += 1
+        c = por_cooperado[f.cooperado]
+        c['bruto'] += bruto
+        c['liquido'] += bruto - taxa
+        c['entregas'] += 1
+        pr = por_produto[f.produto]
+        pr['bruto'] += bruto
+        pr['quantidade'] += f.quantidade()
+        pr['unidade'] = f.produto.unidade
+        meses[f.data_entrega.month]['bruto'] += bruto
+        meses[f.data_entrega.month]['taxa'] += taxa
+
+    bruto = sum((p['bruto'] for p in por_programa.values()), ZERO)
+    taxa = sum((p['taxa'] for p in por_programa.values()), ZERO)
+
+    a_caminho = list(Fornecimento.objects.filter(status__in=(Fornecimento.CONFIRMADO, Fornecimento.ENTREGUE),
+                                                 data_entrega__year=ano))
+    # A repassar: saldo de cada cooperado no extrato (vendas conferidas − repasses, adiantamentos e descontos).
+    a_repassar = ZERO
+    devedores = []
+    for cooperado in Cooperado.objects.exclude(situacao=Cooperado.DESLIGADO):
+        resumo = fornecimentos.extrato(cooperado)[1]
+        if resumo['a_receber'] > 0:
+            a_repassar += resumo['a_receber']
+        elif resumo['a_receber'] < 0:
+            devedores.append({'cooperado': cooperado, 'saldo': resumo['a_receber']})
+    trator_a_receber = sum((s.valor_total() or ZERO for s in Servico.objects.filter(cobranca=Servico.A_PARTE)), ZERO)
+    trator_no_extrato = sum((s.valor_total() or ZERO for s in Servico.objects.filter(
+        cobranca=Servico.EXTRATO, conferido_em__year=ano, **({'conferido_em__month': mes} if mes else {}))), ZERO)
+
+    return {
+        'bruto': bruto, 'taxa': taxa, 'liquido': bruto - taxa, 'entregas': len(conferidos),
+        'a_caminho': sum((f.valor_bruto() for f in a_caminho), ZERO), 'n_a_caminho': len(a_caminho),
+        'a_repassar': a_repassar, 'devedores': sorted(devedores, key=lambda d: d['saldo']),
+        'trator_a_receber': trator_a_receber, 'trator_no_extrato': trator_no_extrato,
+        'por_programa': sorted(por_programa.items(), key=lambda i: -i[1]['bruto']),
+        'por_cooperado': sorted(por_cooperado.items(), key=lambda i: -i[1]['bruto'])[:10],
+        'por_produto': sorted(por_produto.items(), key=lambda i: -i[1]['bruto'])[:10],
+        'meses': [{'mes': m, **meses[m]} for m in range(1, 13)] if not mes else [],
+    }

@@ -50,6 +50,10 @@ PERMISSOES = {
     # Visão geral da gestão: o que está parado esperando a equipe. Os números do dinheiro só a direção vê.
     'gerencial.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     'gerencial.financeiro': {ADMINISTRADOR, DIRECAO},
+    # Reuniões, assembleias e atas: a equipe prepara e escreve; modelos e dados da cooperativa são da direção.
+    'assembleias.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    'assembleias.editar': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    'assembleias.configurar': {ADMINISTRADOR, DIRECAO},
     # Caderno de campo: o responsável técnico só enxerga o caderno, onde é administrador (culturas, reuniões de
     # planejamento, ciclos e registros de todos os cooperados).
     'caderno.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO, TECNICO},

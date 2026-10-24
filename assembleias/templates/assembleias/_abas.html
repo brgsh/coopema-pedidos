@@ -1,0 +1,5 @@
+<nav class="abas" aria-label="Reuniões e assembleias">
+  <a href="{% url 'encontros' %}" {% if aba == 'encontros' %}class="ativo" aria-current="page"{% endif %}>Reuniões e assembleias</a>
+  <a href="{% url 'assembleias_modelos' %}" {% if aba == 'modelos' %}class="ativo" aria-current="page"{% endif %}>Modelos de edital e ata</a>
+  {% if 'assembleias.configurar' in permissoes %}<a href="{% url 'assembleias_cooperativa' %}" {% if aba == 'cooperativa' %}class="ativo" aria-current="page"{% endif %}>Dados da cooperativa</a>{% endif %}
+</nav>

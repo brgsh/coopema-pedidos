@@ -1,0 +1,32 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Reuniões e assembleias{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Reuniões e assembleias</h1><p>Convocação, lista de presença, pauta, deliberações e ata, com modelos prontos conforme a Lei 5.764/71.</p></div>
+  {% if 'assembleias.editar' in permissoes %}<a href="{% url 'encontro_novo' %}" class="btn btn-primary">+ Nova reunião ou assembleia</a>{% endif %}
+</div>
+{% include 'assembleias/_abas.html' %}
+
+{% if proximos or a_assinar %}
+<div class="aviso aviso-info"><strong>Em andamento</strong>
+  {% for e in proximos %}<a href="{% url 'encontro' e.pk %}">{{ e }} — {{ e.data|date:"d/m" }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+  {% if a_assinar %}<br>{{ a_assinar }} ata{{ a_assinar|pluralize }} realizada{{ a_assinar|pluralize }} esperando assinatura.{% endif %}</div>
+{% endif %}
+
+<form method="get" class="filtros">
+  <select name="tipo" aria-label="Tipo" onchange="this.form.submit()"><option value="">Todos os tipos</option>
+    {% for valor, rotulo in tipos %}<option value="{{ valor }}" {% if tipo == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>
+  <select name="ano" aria-label="Ano" onchange="this.form.submit()"><option value="">Todos os anos</option>
+    {% for a in anos %}<option value="{{ a }}" {% if ano == a|stringformat:"d" %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+</form>
+
+<div class="lista">
+  {% for e in encontros %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo"><a href="{% url 'encontro' e.pk %}">{{ e }}</a> {% include 'assembleias/_status.html' %}</div>
+    <div class="discreto">{{ e.get_tipo_display }} · {{ e.data|date:"d/m/Y" }}{% if e.hora %} às {{ e.hora|time:"H:i" }}{% endif %}{% if e.n_presentes %} · {{ e.n_presentes }} presente{{ e.n_presentes|pluralize }}{% endif %}</div>
+  </div><div class="botoes"><a href="{% url 'encontro' e.pk %}" class="btn btn-secondary btn-sm">Abrir</a></div></div>
+  {% empty %}<div class="card"><p class="vazio">Nenhuma reunião ou assembleia.</p></div>{% endfor %}
+</div>
+{% endblock %}

@@ -7,6 +7,7 @@ systemd); em desenvolvimento, no arquivo .env da raiz do projeto.
 """
 
 import os
+import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -57,6 +58,7 @@ INSTALLED_APPS = [
     'trator',
     'caderno',
     'gerencial',
+    'assembleias',
 ]
 
 MIDDLEWARE = [
@@ -162,3 +164,8 @@ LOGGING = {
 
 # Regras de negócio
 EMAIL_CONTATO_PEDIDOS = 'coopemars@gmail.com'
+
+# Nos testes, senha com hash rápido: cada usuário criado nos testes não precisa pagar o custo de segurança real
+# (que existe para proteger senhas de verdade, em produção).
+if len(sys.argv) > 1 and sys.argv[1] == 'test':
+    PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']

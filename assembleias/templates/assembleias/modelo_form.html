@@ -1,0 +1,13 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{{ modelo.nome }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'assembleias_modelos' %}">← Modelos</a><h1>{{ modelo.nome }}</h1></div></div>
+<form method="post" class="card">
+  {% csrf_token %}
+  {% for campo in form %}{% include 'pedidos/cadastros/_campo.html' with largo=True %}{% endfor %}
+  <details style="margin-bottom:.75rem;"><summary>Campos disponíveis</summary>
+    <table><tbody>{% for chave, descricao in campos %}<tr><td><code>[[{{ chave }}]]</code></td><td>{{ descricao }}</td></tr>{% endfor %}</tbody></table></details>
+  <button type="submit" class="btn btn-primary">Salvar modelo</button>
+</form>
+{% endblock %}

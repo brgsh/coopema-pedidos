@@ -1,0 +1,1 @@
+<span class="selo {% if e.status == 'assinada' %}selo-ativo{% elif e.status == 'realizada' %}selo-atencao{% elif e.status == 'convocada' %}selo-neutro{% else %}selo-neutro{% endif %}">{{ e.get_status_display|lower }}</span>

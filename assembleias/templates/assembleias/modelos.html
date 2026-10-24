@@ -1,0 +1,19 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Modelos de edital e ata{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Reuniões e assembleias</h1>
+  <p>Textos-modelo de cada tipo. Seguem a Lei 5.764/71; o estatuto da cooperativa pode pedir mais, então ajuste o que for preciso.</p></div></div>
+{% include 'assembleias/_abas.html' %}
+<div class="lista">
+  {% for m in modelos %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo">{% if 'assembleias.configurar' in permissoes %}<a href="{% url 'assembleias_modelo' m.pk %}">{{ m.nome }}</a>{% else %}{{ m.nome }}{% endif %} <span class="selo selo-neutro">{{ m.get_finalidade_display|lower }}</span></div>
+  </div>{% if 'assembleias.configurar' in permissoes %}<div class="botoes"><a href="{% url 'assembleias_modelo' m.pk %}" class="btn btn-secondary btn-sm">Editar</a></div>{% endif %}</div>
+  {% endfor %}
+</div>
+<h2 class="secao">Campos que o sistema preenche</h2>
+<div class="card card-tabela tabela"><table><tbody>
+  {% for chave, descricao in campos %}<tr><td><code>[[{{ chave }}]]</code></td><td>{{ descricao }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

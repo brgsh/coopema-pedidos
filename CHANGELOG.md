@@ -5,6 +5,13 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: reuniões, assembleias e atas
+- Convocação (edital), lista de presença, pauta, deliberações e ata, com modelos prontos e editáveis para
+  assembleia ordinária e extraordinária, conselho de administração, conselho fiscal, planejamento de plantio e
+  reunião geral (Lei 5.764/71). Quórum calculado (art. 40), aviso de prazo do edital, convocação no portal com
+  confirmação de ciência, ata assinada arquivada e travada.
+- Testes ~30× mais rápidos (hash de senha leve só durante os testes).
+
 ### Novo: visão geral da gestão
 - Tela única com tudo o que está esperando a equipe (todas as áreas, conforme o perfil), com links e urgência.
 - Números do dinheiro para administrador e direção: vendido, taxa, devido e a repassar aos cooperados, trator,

@@ -1,0 +1,109 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{{ encontro }}{% endblock %}
+
+{% block content %}
+{% with e=encontro %}
+<div class="cabecalho">
+  <div><a class="voltar" href="{% url 'encontros' %}">← Reuniões e assembleias</a>
+    <h1>{{ encontro }}</h1>
+    <p>{{ encontro.get_tipo_display }} · {{ encontro.data|date:"l, d/m/Y" }}{% if encontro.hora %} às {{ encontro.hora|time:"H:i" }}{% endif %}</p></div>
+  {% include 'assembleias/_status.html' %}
+</div>
+
+{% for a in avisos %}<div class="aviso aviso-atencao">{{ a }}</div>{% endfor %}
+{% if encontro.travada %}<div class="aviso aviso-info"><strong>Ata assinada e arquivada.</strong> Para mudar algo, reabra com um motivo (no fim desta página).{% if encontro.arquivo %} <a href="{% url 'encontro_ata_arquivo' encontro.pk %}" target="_blank">📄 Ver a ata assinada</a>{% endif %}</div>{% endif %}
+{% if encontro.assembleia %}
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ aptos }}</div><div class="rotulo-ind">associados em condições de votar</div></div>
+  <div class="indicador"><div class="valor">{{ quorum }}</div><div class="rotulo-ind">quórum da {{ encontro.get_convocacao_display }}</div></div>
+  <div class="indicador"><div class="valor" style="color:{% if presentes >= quorum %}var(--verde){% else %}var(--perigo){% endif %};">{{ presentes }}</div><div class="rotulo-ind">presentes {% if presentes >= quorum %}— quórum atingido{% else %}— falta quórum{% endif %}</div></div>
+</div>
+{% endif %}
+
+<h2 class="secao" id="dados">1. Dados</h2>
+<form method="post" class="card">
+  {% csrf_token %}<input type="hidden" name="acao" value="dados"><input type="hidden" name="ancora" value="dados">
+  <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  <button type="submit" class="btn btn-primary btn-sm">Salvar dados</button>
+</form>
+
+<h2 class="secao" id="pauta">2. Pauta e deliberações</h2>
+<p class="discreto" style="margin:-.25rem 0 .75rem;">Os assuntos viram a ordem do dia do edital e da ata. Depois da reunião, anote o que foi tratado e decidido em cada item.</p>
+{% for item, f in itens %}
+<details class="card" style="margin-bottom:.6rem;" {% if not item.deliberacao %}open{% endif %}>
+  <summary><strong>{{ forloop.counter }}. {{ item.titulo }}</strong>{% if item.deliberacao %} <span class="selo selo-ativo">decidido</span>{% endif %}</summary>
+  <form method="post" style="margin-top:.75rem;">
+    {% csrf_token %}<input type="hidden" name="acao" value="pauta_item"><input type="hidden" name="item" value="{{ item.pk }}"><input type="hidden" name="ancora" value="pauta">
+    <div class="grade-form">{% for campo in f %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+    <div class="botoes">
+      <button type="submit" class="btn btn-primary btn-sm">Salvar item</button>
+      <button type="submit" name="acao" value="pauta_remover" class="btn btn-secondary btn-sm" onclick="return confirm('Retirar este item da pauta?');">Retirar</button>
+    </div>
+  </form>
+</details>
+{% endfor %}
+<form method="post" class="card" style="margin-bottom:1.25rem;">
+  {% csrf_token %}<input type="hidden" name="acao" value="pauta_nova"><input type="hidden" name="ancora" value="pauta">
+  <div class="campo"><label for="novo-item">Novo assunto na pauta</label><input id="novo-item" name="titulo" maxlength="250"></div>
+  <button type="submit" class="btn btn-secondary btn-sm">+ Incluir</button>
+</form>
+
+<h2 class="secao" id="convocacao">3. Convocação</h2>
+<div class="card" style="margin-bottom:1.25rem;">
+  {% if encontro.assembleia %}<p class="discreto" style="margin-bottom:.5rem;">Prazo: o edital sai com pelo menos 10 dias de antecedência (até {{ encontro.prazo_do_edital|date:"d/m/Y" }}), afixado na sede, publicado em jornal e comunicado aos associados por circular.</p>{% endif %}
+  <pre style="white-space:pre-wrap;font-family:inherit;margin-bottom:.75rem;">{{ edital }}</pre>
+  <div class="botoes">
+    <a href="{% url 'encontro_edital' encontro.pk %}" class="btn btn-secondary btn-sm" target="_blank">🖨 Imprimir edital</a>
+    {% if encontro.aviso %}<span class="selo selo-ativo">no portal dos cooperados</span>
+    {% elif 'assembleias.editar' in permissoes and not encontro.travada %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="convocar"><input type="hidden" name="ancora" value="convocacao">
+      <button type="submit" class="btn btn-primary btn-sm">📣 Publicar a convocação no portal</button></form>{% endif %}
+  </div>
+</div>
+
+<h2 class="secao" id="presenca">4. Presença</h2>
+<form method="post" class="card" style="margin-bottom:1.25rem;">
+  {% csrf_token %}<input type="hidden" name="acao" value="presenca"><input type="hidden" name="ancora" value="presenca">
+  <div class="botoes" style="margin-bottom:.75rem;"><a href="{% url 'encontro_presenca' encontro.pk %}" class="btn btn-secondary btn-sm" target="_blank">🖨 Lista de presença para assinar</a></div>
+  <div style="columns:2 14rem;">
+    {% for p in presencas %}<label class="caixa" style="break-inside:avoid;"><input type="checkbox" name="presente" value="{{ p.pk }}" {% if p.presente %}checked{% endif %}> {{ p.nome }}</label>{% endfor %}
+  </div>
+  <div class="campo" style="margin-top:.75rem;"><label for="convidados">Convidados e não cooperados presentes <span class="discreto">(um nome por linha)</span></label><textarea id="convidados" name="convidados" rows="2"></textarea></div>
+  <button type="submit" class="btn btn-primary btn-sm">Salvar presença</button>
+</form>
+
+<h2 class="secao" id="ata">5. Ata</h2>
+<form method="post" class="card" style="margin-bottom:1.25rem;">
+  {% csrf_token %}<input type="hidden" name="ancora" value="ata">
+  {% if not encontro.texto and not encontro.travada %}<p class="discreto" style="margin-bottom:.5rem;">Ainda não há texto. Abaixo, o texto que o modelo gera com os dados de agora; use "Gerar texto da ata" para começar a editar.</p>{% endif %}
+  <textarea name="texto" rows="26" style="width:100%;font-family:inherit;" {% if encontro.travada %}readonly{% endif %}>{{ encontro.texto|default:texto_modelo }}</textarea>
+  <p class="discreto" style="margin:.5rem 0;">Os espaços ________ são o que falta preencher. Revise tudo com o estatuto antes de assinar.</p>
+  <div class="botoes">
+    {% if 'assembleias.editar' in permissoes and not encontro.travada %}
+    <button type="submit" name="acao" value="salvar_ata" class="btn btn-primary">Salvar ata</button>
+    <button type="submit" name="acao" value="gerar_ata" class="btn btn-secondary" {% if encontro.texto %}onclick="return confirm('Gerar de novo apaga o que você editou no texto. Continuar?');"{% endif %}>Gerar texto da ata (do modelo)</button>
+    {% endif %}
+    <a href="{% url 'encontro_ata' encontro.pk %}" class="btn btn-secondary" target="_blank">🖨 Imprimir ata</a>
+  </div>
+</form>
+
+{% if 'assembleias.editar' in permissoes %}
+<h2 class="secao" id="fim">6. Encerramento</h2>
+<div class="card">
+  {% if encontro.status == 'rascunho' or encontro.status == 'convocada' %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="encerrar">
+    <p class="discreto" style="margin-bottom:.5rem;">Depois da reunião: marca como realizada{% if encontro.assembleia %} (confere o quórum){% endif %} e gera a ata, se ainda não houver texto.</p>
+    <button type="submit" class="btn btn-primary">Reunião realizada</button></form>
+  {% elif encontro.status == 'realizada' %}
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="acao" value="assinar">
+    <div class="campo"><label for="arq">Ata assinada (foto ou PDF)</label><input id="arq" type="file" name="arquivo" accept=".pdf,.jpg,.jpeg,.png" required></div>
+    <button type="submit" class="btn btn-primary">Arquivar ata assinada</button></form>
+  {% else %}
+  <form method="post" onsubmit="return confirm('Reabrir a ata assinada?');">{% csrf_token %}<input type="hidden" name="acao" value="reabrir">
+    <div class="campo"><label for="mot">Motivo para reabrir</label><input id="mot" name="motivo" maxlength="200" required></div>
+    <button type="submit" class="btn btn-secondary btn-sm">Reabrir</button></form>
+  {% endif %}
+</div>
+{% endif %}
+{% endwith %}
+{% endblock %}

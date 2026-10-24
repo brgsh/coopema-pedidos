@@ -1,0 +1,13 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{{ titulo }} — {{ encontro }}{% endblock %}
+
+{% block content %}
+<div class="botoes" style="margin-bottom:1rem;">
+  <button type="button" class="btn btn-primary" onclick="window.print()">🖨 Imprimir</button>
+  <a href="{% url 'encontro' encontro.pk %}" class="btn btn-secondary">← Voltar</a>
+</div>
+<div class="card" style="font-size:1.05rem;line-height:1.6;">
+  {% if rascunho %}<p class="discreto" style="margin-bottom:1rem;">Rascunho para revisão — confira com o estatuto antes de assinar.</p>{% endif %}
+  {{ texto|linebreaks }}
+</div>
+{% endblock %}

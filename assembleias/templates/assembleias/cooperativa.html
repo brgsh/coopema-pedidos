@@ -1,0 +1,13 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Dados da cooperativa{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Reuniões e assembleias</h1>
+  <p>Estes dados preenchem os editais e as atas. O que ficar em branco sai como linha para escrever à mão.</p></div></div>
+{% include 'assembleias/_abas.html' %}
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  <button type="submit" class="btn btn-primary">Salvar</button>
+</form>
+{% endblock %}

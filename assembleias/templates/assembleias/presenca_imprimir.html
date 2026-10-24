@@ -1,0 +1,21 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Lista de presença — {{ encontro }}{% endblock %}
+
+{% block content %}
+<div class="botoes" style="margin-bottom:1rem;">
+  <button type="button" class="btn btn-primary" onclick="window.print()">🖨 Imprimir</button>
+  <a href="{% url 'encontro' encontro.pk %}" class="btn btn-secondary">← Voltar</a>
+</div>
+<div class="card">
+  <h1 style="margin-bottom:.25rem;">Lista de presença</h1>
+  <p class="discreto" style="margin-bottom:1rem;">{{ cooperativa.razao_social }}{% if cooperativa.cnpj %} · CNPJ {{ cooperativa.cnpj }}{% endif %}<br>
+    {{ encontro.get_tipo_display }} · {{ encontro.data|date:"d/m/Y" }}{% if encontro.hora %} às {{ encontro.hora|time:"H:i" }}{% endif %}{% if encontro.local %} · {{ encontro.local }}{% endif %}</p>
+  <div class="card-tabela tabela"><table>
+    <thead><tr><th style="width:2.5rem;">Nº</th><th>Nome</th><th>Matrícula</th><th style="width:40%;">Assinatura</th></tr></thead>
+    <tbody>
+      {% for p in presencas %}<tr style="height:2.4rem;"><td>{{ forloop.counter }}</td><td>{{ p.nome }}</td><td>{% if p.cooperado and p.cooperado.matricula %}{{ p.cooperado.matricula }}{% endif %}</td><td></td></tr>{% endfor %}
+      {% for _ in linhas_extras %}<tr style="height:2.4rem;"><td></td><td></td><td></td><td></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

@@ -99,6 +99,27 @@ Programas: **PNAE Estadual** (colégios estaduais, pedido semanal pelo sistema),
 - O número entre parênteses no menu mostra o que há de novo (mensagens dos cooperados, para a equipe; respostas e
   avisos a confirmar, para o cooperado).
 
+### Atas e assembleias (menu Atas e assembleias)
+Convocação, lista de presença, pauta, deliberações e ata, com **modelos prontos** para: Assembleia Geral Ordinária,
+Assembleia Geral Extraordinária, Conselho de Administração/Diretoria, Conselho Fiscal, planejamento de plantio e
+reunião geral. Os textos seguem a Lei 5.764/71 (edital: art. 38; quórum de instalação: art. 40 — 2/3 na 1ª
+convocação, metade mais um na 2ª, no mínimo 10 na 3ª; assembleia ordinária: art. 44) e podem ser editados em
+"Modelos de edital e ata". **O estatuto pode pedir mais: confira com ele e com a assessoria jurídica antes de assinar.**
+
+0. Em "Dados da cooperativa" (direção/administrador): denominação, CNPJ, sede, município, presidente, secretário,
+   jornal do edital. O que ficar em branco sai como linha para escrever à mão.
+1. **Nova reunião ou assembleia**: escolhe o tipo e a data. O sistema cria a pauta padrão e a lista de presença
+   com todos os cooperados ativos. Na assembleia, avisa se o edital está fora do prazo de 10 dias ou se a ordinária
+   está fora dos três primeiros meses do ano.
+2. **Convocação**: o edital já sai preenchido (as três convocações com horário e quórum calculado pelo número de
+   associados). Imprime-se para afixar e publicar em jornal, e um botão publica a convocação no portal dos
+   cooperados (com confirmação de ciência).
+3. **Presença**: marca-se quem veio (e convidados). A assembleia só pode ser encerrada com o quórum da convocação
+   em que foi instalada. Há a lista de presença para imprimir e assinar.
+4. **Ata**: pauta, discussão, deliberação e votos de cada item viram o texto da ata; o texto é editável e pode ser
+   gerado de novo. Na reunião de planejamento de plantio, os compromissos dos produtores entram na ata.
+5. **Assinada**: anexa-se a foto ou o PDF da ata assinada; ela fica travada (só reabre com motivo, no histórico).
+
 ### Visão geral da gestão (menu Visão geral)
 Uma tela só com **o que está parado esperando a equipe**, de todas as áreas a que o perfil tem acesso, com o
 número, o link direto e a marcação de urgente: pedidos sem resposta do cooperado há 2+ dias, ajustes pedidos,

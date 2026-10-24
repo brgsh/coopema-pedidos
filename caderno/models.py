@@ -19,6 +19,7 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 from cooperados.models import Cooperado, Talhao
+from fornecimentos.models import Fornecimento
 from pedidos.models import Produto, _validar_arquivo
 
 ZERO = Decimal('0')
@@ -186,6 +187,9 @@ class _RegistroDeCampo(models.Model):
     observacoes = models.TextField('observações', blank=True)
     registrado_em = models.DateTimeField(auto_now_add=True)
     registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    # Registro feito sem internet no celular do produtor: a chave evita gravar duas vezes; a hora é a do celular.
+    chave = models.CharField(max_length=40, unique=True, null=True, blank=True, editable=False)
+    capturado_em = models.DateTimeField('feito no celular em', null=True, blank=True)
 
     class Meta:
         abstract = True
@@ -243,6 +247,8 @@ class Operacao(_RegistroDeCampo):
 
 
 class Colheita(_RegistroDeCampo):
+    """Colheita = lote. A ligação com as entregas à COOPEMA fecha a rastreabilidade até o comprador."""
+
     quantidade = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
     lote = models.CharField(max_length=60, unique=True, editable=False)
     destino = models.CharField(max_length=200, default='COOPEMA', help_text='Quem recebeu este lote.')
@@ -254,6 +260,24 @@ class Colheita(_RegistroDeCampo):
 
     def __str__(self):
         return f'Lote {self.lote}'
+
+
+class LoteEntregue(models.Model):
+    """De qual lote saiu cada entrega (pedido da COOPEMA ao cooperado)."""
+
+    colheita = models.ForeignKey(Colheita, on_delete=models.PROTECT, related_name='entregas')
+    fornecimento = models.ForeignKey(Fornecimento, on_delete=models.PROTECT, related_name='lotes')
+    informado_em = models.DateTimeField(auto_now_add=True)
+    informado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Lote da entrega'
+        verbose_name_plural = 'Lotes das entregas'
+        constraints = [models.UniqueConstraint(fields=['colheita', 'fornecimento'], name='lote_entrega_unico')]
+
+    def __str__(self):
+        return f'{self.colheita} → {self.fornecimento}'
 
 
 class Ocorrencia(_RegistroDeCampo):

@@ -168,8 +168,15 @@ para orgânicos, a Portaria MAPA 52/2021. Nada é apagado (guarda de 18 meses / 
    sementes/mudas, se orgânicas), **aplicações de insumos** (produto, tipo, dose, área, alvo, carência — só
    registro —, receituário obrigatório para agrotóxico), **tratos culturais**, **colheitas** (geram o **lote**:
    produtor-cultura-talhão-data) e **ocorrências**. Os serviços do trator executados entram sozinhos.
-3. **Previsão de colheita** por semana e cultura, pelos ciclos ativos.
-4. **Caderno para fiscalização**: versão para imprimir por produtor e período (padrão: últimos 18 meses), com
+   **Sem internet:** no portal, "📱 Registrar no campo" abre uma tela que fica guardada no celular (abrir com sinal
+   antes de ir à lavoura). Plantio, insumos (com foto do receituário), tratos, colheitas e ocorrências vão para a
+   fila do celular e são enviados quando houver sinal. Na colheita, o código do lote aparece na hora para anotar na
+   caixa; se o código já tiver sido usado, o servidor gera o próximo e avisa.
+3. **Lote → entrega:** na tela de cada entrega (equipe) ou em "Pedidos" no portal (produtor), marca-se de quais
+   lotes saiu a entrega (mesmo produtor e produto, colhidos até 30 dias antes). Buscar o código do lote no caderno
+   leva direto ao ciclo de origem (talhão, insumos aplicados).
+4. **Previsão de colheita** por semana e cultura, pelos ciclos ativos.
+5. **Caderno para fiscalização**: versão para imprimir por produtor e período (padrão: últimos 18 meses), com
    identificação, responsável técnico, ciclos, registros, lotes e notas de compra de insumos.
 
 Perfil **Responsável técnico** (Cadastros → Equipe): só vê o caderno de campo, onde é administrador. O registro

@@ -21,6 +21,8 @@ urlpatterns = [
     path('caderno/cooperados/<int:cooperado_id>/', views.caderno_cooperado, name='caderno_cooperado'),
     path('caderno/cooperados/<int:cooperado_id>/imprimir/', views.imprimir, name='caderno_imprimir'),
 
+    path('caderno/entregas/<int:fornecimento_id>/lotes/', views.lotes_entrega, name='lotes_entrega'),
+
     # Arquivos (equipe e o próprio cooperado; a view confere)
     path('caderno/arquivos/<str:tipo>/<int:objeto_id>/', views.arquivo, name='caderno_arquivo'),
 
@@ -28,4 +30,7 @@ urlpatterns = [
     path('portal/caderno/', views.meu_caderno, name='meu_caderno'),
     path('portal/caderno/ciclos/<int:ciclo_id>/', views.meu_ciclo, name='meu_ciclo'),
     path('portal/caderno/imprimir/', views.meu_caderno_imprimir, name='meu_caderno_imprimir'),
+    path('portal/pedidos/<int:fornecimento_id>/lotes/', views.meus_lotes, name='meus_lotes'),
+    path('portal/caderno/campo/', views.caderno_campo, name='caderno_campo'),
+    path('portal/caderno/campo/enviar/', views.caderno_enviar, name='caderno_enviar'),
 ]

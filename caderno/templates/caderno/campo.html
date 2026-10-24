@@ -1,0 +1,49 @@
+{% extends 'pedidos/base.html' %}
+{% load static %}
+{% block title %}Registrar no campo{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div>
+  <a class="voltar" href="{% url 'meu_caderno' %}">← Caderno de campo</a>
+  <h1>Registrar no campo</h1>
+  <p>Funciona sem internet: abra esta tela em casa ou na COOPEMA, com sinal, antes de ir para a lavoura. O que você registrar fica guardado no celular e vai sozinho quando tiver sinal.</p>
+</div></div>
+
+<div id="fila-caderno"></div>
+
+{% if tem_ciclos %}
+<h2 class="secao" style="margin-top:0;">1. Qual lavoura?</h2>
+<div class="card" style="margin-bottom:1.25rem;">
+  {% for c in estado.ciclos %}<label class="caixa"><input type="radio" name="ciclo-escolhido" value="{{ c.id }}"> {{ c.rotulo }}</label>{% endfor %}
+</div>
+
+<div id="acoes" hidden>
+  <h2 class="secao">2. O que você fez?</h2>
+  <div class="botoes" style="margin-bottom:1rem;">
+    <button type="button" class="btn btn-secondary" data-abrir="plantio">🌱 Plantio</button>
+    <button type="button" class="btn btn-secondary" data-abrir="aplicacao">🧪 Aplicação de insumo</button>
+    <button type="button" class="btn btn-secondary" data-abrir="operacao">🔧 Trato cultural</button>
+    <button type="button" class="btn btn-secondary" data-abrir="colheita">🧺 Colheita</button>
+    <button type="button" class="btn btn-secondary" data-abrir="ocorrencia">🐛 Ocorrência</button>
+  </div>
+</div>
+
+{% for acao, form in forms.items %}
+<form class="card campo-form" data-acao="{{ acao }}" hidden novalidate style="margin-bottom:1.25rem;">
+  <h3 class="campo-titulo" style="margin-bottom:.5rem;"></h3>
+  {% if acao == 'aplicacao' %}<p class="discreto" style="margin-bottom:.5rem;">Agrotóxico: informe o número do receituário ou tire a foto dele.</p>{% endif %}
+  {% if acao == 'colheita' %}<p class="discreto" style="margin-bottom:.5rem;">Ao registrar, aparece o código do lote para anotar na caixa.</p>{% endif %}
+  <div class="grade-form">
+    {% for campo in form %}{% if campo.field.widget.input_type == 'file' %}{% include 'trator/_foto.html' %}{% else %}{% include 'pedidos/cadastros/_campo.html' %}{% endif %}{% endfor %}
+  </div>
+  <button type="submit" class="btn btn-primary btn-grande">Registrar</button>
+</form>
+{% endfor %}
+{% else %}
+<div class="card"><p class="vazio">Você não tem lavoura em andamento no caderno. As lavouras entram pelo compromisso de plantio assumido na reunião da COOPEMA.</p></div>
+{% endif %}
+
+{{ estado|json_script:"estado-campo" }}
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'trator/comum.js' %}"></script><script src="{% static 'caderno/campo.js' %}"></script>{% endblock %}

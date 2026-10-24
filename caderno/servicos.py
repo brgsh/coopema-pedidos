@@ -1,18 +1,20 @@
 """Regras do caderno de campo. As telas só chamam estas funções; cada passo fica no histórico."""
 
+import re
 from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from cooperados.models import Talhao
 from trator import servicos as trator
 from trator.models import Configuracao, Servico
 
-from .models import Aplicacao, Ciclo, Colheita, Operacao, ResponsavelTecnico
+from .models import Aplicacao, Ciclo, Colheita, LoteEntregue, Ocorrencia, Operacao, ResponsavelTecnico
 
 ZERO = Decimal('0')
 
@@ -179,8 +181,7 @@ def registrar_ocorrencia(ciclo, usuario, ocorrencia):
 
 def codigo_do_lote(ciclo, data):
     """Produtor + cultura + talhão + data (ex.: C0012-ALF-T5-261023); -2, -3… se colher mais de uma vez no dia."""
-    produtor = ciclo.cooperado.matricula or f'C{ciclo.cooperado.pk:04d}'
-    base = f'{produtor}-{ciclo.cultura.sigla.upper()}-T{ciclo.talhao.pk}-{data:%y%m%d}'
+    base = f'{prefixo_do_lote(ciclo)}-{data:%y%m%d}'
     codigo, n = base, 1
     while Colheita.objects.filter(lote=codigo).exists():
         n += 1
@@ -188,7 +189,11 @@ def codigo_do_lote(ciclo, data):
     return codigo
 
 
-def registrar_colheita(ciclo, usuario, colheita):
+def registrar_colheita(ciclo, usuario, colheita, lote_sugerido=''):
+    """
+    Grava a colheita com o código do lote. Sem internet, o celular já mostrou um código ao produtor (para anotar
+    na caixa): ele vale se seguir a regra e estiver livre; senão o sistema gera outro.
+    """
     _aberto(ciclo)
     _nao_no_futuro(colheita.data)
     if ciclo.plantio is None:
@@ -197,7 +202,12 @@ def registrar_colheita(ciclo, usuario, colheita):
         raise ValidationError('A colheita não pode ser antes do plantio.')
     with transaction.atomic():
         colheita.ciclo, colheita.registrado_por = ciclo, usuario
-        colheita.lote = codigo_do_lote(ciclo, colheita.data)
+        base = f'{prefixo_do_lote(ciclo)}-{colheita.data:%y%m%d}'
+        sugerido = (lote_sugerido or '').strip().upper()
+        base = base.upper()
+        valido = sugerido == base or re.fullmatch(re.escape(base) + r'-\d+', sugerido)
+        colheita.lote = sugerido if valido and not Colheita.objects.filter(lote=sugerido).exists() \
+            else codigo_do_lote(ciclo, colheita.data)
         colheita.save()
         if ciclo.status == Ciclo.PLANTADO:
             ciclo.status = Ciclo.COLHENDO
@@ -253,3 +263,51 @@ def previsao_colheita(inicio, semanas=8):
               for cultura in sorted(por_cultura, key=lambda c: c.nome)]
     return datas, linhas
 
+
+
+# ─── Lote ↔ entrega (rastreabilidade até o comprador) ────────────────────────
+
+DIAS_LOTE = 30  # lotes colhidos até tantos dias antes da entrega aparecem para escolher
+
+
+def lotes_possiveis(fornecimento):
+    """Colheitas do mesmo cooperado e produto, até a data da entrega (as já ligadas sempre aparecem)."""
+    inicio = fornecimento.data_entrega - timedelta(days=DIAS_LOTE)
+    produto = Q(ciclo__cultura__produto=fornecimento.produto) | Q(ciclo__cultura__produto__isnull=True)
+    janela = Q(data__range=(inicio, fornecimento.data_entrega)) | Q(entregas__fornecimento=fornecimento)
+    return (Colheita.objects.filter(produto, janela, ciclo__cooperado=fornecimento.cooperado)
+            .select_related('ciclo__cultura', 'ciclo__talhao').distinct().order_by('-data'))
+
+
+def informar_lotes(fornecimento, colheitas, usuario):
+    """Define de quais lotes saiu a entrega (substitui a escolha anterior; o histórico guarda tudo)."""
+    possiveis = set(lotes_possiveis(fornecimento).values_list('pk', flat=True))
+    escolhidas = {c.pk: c for c in colheitas}
+    fora = [c.lote for pk, c in escolhidas.items() if pk not in possiveis]
+    if fora:
+        raise ValidationError(f'Lote que não serve para esta entrega (outro produtor, produto ou data): {", ".join(fora)}.')
+    with transaction.atomic():
+        atuais = {l.colheita_id: l for l in fornecimento.lotes.all()}
+        for pk, ligacao in atuais.items():
+            if pk not in escolhidas:
+                ligacao.delete()
+        for pk, colheita in escolhidas.items():
+            if pk not in atuais:
+                LoteEntregue.objects.create(colheita=colheita, fornecimento=fornecimento, informado_por=usuario)
+    return list(escolhidas.values())
+
+
+def prefixo_do_lote(ciclo):
+    """Começo do código do lote deste ciclo (o celular completa com a data, sem internet)."""
+    produtor = ciclo.cooperado.matricula or f'C{ciclo.cooperado.pk:04d}'
+    return f'{produtor}-{ciclo.cultura.sigla.upper()}-T{ciclo.talhao.pk}'
+
+
+def registro_ja_recebido(chave):
+    if not chave:
+        return None
+    for modelo in (Aplicacao, Operacao, Colheita, Ocorrencia):
+        achado = modelo.objects.filter(chave=chave).first()
+        if achado:
+            return achado
+    return None

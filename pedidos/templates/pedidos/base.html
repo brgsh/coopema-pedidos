@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="{% static 'pedidos/apple-touch-icon.png' %}">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="COOPEMA">
-  {% if user.is_staff %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
+  {% if user.is_staff or perfil_usuario == 'cooperado' %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
   <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -85,7 +85,7 @@
   });
 })();
 </script>
-{% if user.is_staff %}<script src="{% static 'pedidos/fila-nucleo.js' %}"></script>
+{% if user.is_staff or perfil_usuario == 'cooperado' %}<script src="{% static 'pedidos/fila-nucleo.js' %}"></script>
 <script src="{% static 'pedidos/fila.js' %}"></script>{% endif %}
 <script src="{% static 'pedidos/app.js' %}"></script>
 {% block scripts %}{% endblock %}

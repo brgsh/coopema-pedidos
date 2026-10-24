@@ -1,17 +1,17 @@
 {% load static %}/*
  * Service worker da COOPEMA (app instalável).
- * - Guarda as telas do operador (execução do serviço e vistoria da manhã) e os estáticos para abrir sem internet.
+ * - Guarda as telas de campo (execução e vistoria do trator, caderno do produtor) e os estáticos para abrir sem internet.
  * - Sem internet, outras páginas mostram um aviso em vez do erro do navegador.
  * - No Android, envia a fila de registros do trator quando a internet volta, mesmo com o app fechado.
  */
 importScripts('{% static "pedidos/fila-nucleo.js" %}');
 
-var CACHE = 'coopema-v3';
+var CACHE = 'coopema-v4';
 var OFFLINE = '{% url "offline" %}';
 var GUARDAR_NA_INSTALACAO = [
   OFFLINE, '{% static "pedidos/estilo.css" %}', '{% static "pedidos/logo-topo.jpg" %}',
   '{% static "pedidos/fila-nucleo.js" %}', '{% static "pedidos/fila.js" %}', '{% static "trator/comum.js" %}',
-  '{% static "trator/execucao.js" %}', '{% static "trator/vistoria.js" %}'
+  '{% static "trator/execucao.js" %}', '{% static "trator/vistoria.js" %}', '{% static "caderno/campo.js" %}'
 ];
 
 self.addEventListener('install', function (evento) {
@@ -39,7 +39,8 @@ self.addEventListener('fetch', function (evento) {
   if (pedido.method !== 'GET') return;
   var url = new URL(pedido.url);
   if (url.origin !== self.location.origin) return;
-  var execucao = /^\/trator\/servicos\/\d+\/executar\/$/.test(url.pathname) || url.pathname === '/trator/vistoria/';
+  var execucao = /^\/trator\/servicos\/\d+\/executar\/$/.test(url.pathname) ||
+    ['/trator/vistoria/', '/portal/caderno/campo/'].indexOf(url.pathname) > -1;
   var estatico = url.pathname.indexOf('/static/') === 0;
 
   if (execucao || estatico) {

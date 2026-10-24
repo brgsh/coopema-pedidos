@@ -32,7 +32,7 @@
       <td>{% if e.tipo == 'aplicacao' %}Insumo — {{ e.obj.get_tipo_display }}{% elif e.tipo == 'operacao' %}{{ e.obj.get_tipo_display }}{% elif e.tipo == 'colheita' %}Colheita{% else %}Ocorrência{% endif %}</td>
       <td>{% if e.tipo == 'aplicacao' %}{{ e.obj.produto }}{% if e.obj.principio_ativo %} ({{ e.obj.principio_ativo }}){% endif %} · dose {{ e.obj.dose }} · {{ e.obj.area|qtd }} ha{% if e.obj.alvo %} · alvo {{ e.obj.alvo }}{% endif %}{% if e.obj.carencia is not None %} · carência {{ e.obj.carencia }} d{% endif %}{% if e.obj.receituario %} · receituário {{ e.obj.receituario }}{% endif %}{% if e.obj.aplicador %} · aplicador {{ e.obj.aplicador }}{% endif %}
         {% elif e.tipo == 'operacao' %}{{ e.obj.descricao }}
-        {% elif e.tipo == 'colheita' %}lote <strong>{{ e.obj.lote }}</strong> · {{ e.obj.quantidade|qtd }} {{ c.cultura.unidade }} · destino {{ e.obj.destino }}
+        {% elif e.tipo == 'colheita' %}lote <strong>{{ e.obj.lote }}</strong> · {{ e.obj.quantidade|qtd }} {{ c.cultura.unidade }} · destino {{ e.obj.destino }}{% for l in e.obj.entregas.all %}{% if forloop.first %} · entregas:{% endif %} {{ l.fornecimento.data_entrega|date:"d/m" }} ({{ l.fornecimento.programa }}){% if not forloop.last %},{% endif %}{% endfor %}
         {% else %}{{ e.obj.get_tipo_display }}: {{ e.obj.descricao }}{% endif %}</td>
     </tr>{% endif %}{% endfor %}</tbody>
   </table></div>

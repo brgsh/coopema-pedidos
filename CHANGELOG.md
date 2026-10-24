@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: lote da entrega e caderno de campo sem internet
+- **Lote → entrega**: a equipe (na tela da entrega) ou o produtor (em Pedidos, "informar lote") marca de quais
+  lotes saiu cada entrega à COOPEMA. O caderno mostra para onde foi cada lote, também no caderno impresso, e
+  buscar o código do lote leva ao ciclo de origem.
+- **Caderno sem internet** para o produtor ("📱 Registrar no campo"): plantio, insumos, tratos, colheitas e
+  ocorrências guardados no celular e enviados sozinhos quando houver sinal; fotos e campos sobrevivem a
+  recarregar a página; o código do lote aparece na hora da colheita.
+
 ### Novo: caderno de campo (Fase 2)
 - Caderno por produtor e talhão, com o mínimo da rastreabilidade (INC 02/2018) e dos orgânicos (Portaria 52/2021):
   identificação, ciclos, plantio e origem das sementes/mudas, aplicações de insumos (receituário obrigatório para

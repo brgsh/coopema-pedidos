@@ -240,3 +240,117 @@ class TelasTests(Base):
         outro.cooperados.add(self.beto)
         self.assertEqual(ResponsavelTecnico.de(self.beto), outro)
         self.assertEqual(ResponsavelTecnico.de(self.ana), self.rt, 'o padrão vale para quem não tem um próprio')
+
+
+class LoteEntregaTests(Base):
+    def setUp(self):
+        super().setUp()
+        from fornecimentos import servicos as fornecimentos
+        from fornecimentos.models import PrecoProduto, Programa, TabelaPreco
+        tabela = TabelaPreco.objects.create(nome='Geral', inicio=self.hoje - timedelta(days=60),
+                                            fim=self.hoje + timedelta(days=60), taxa=D('10'))
+        PrecoProduto.objects.create(tabela=tabela, produto=self.alface.produto, preco=D('3'))
+        self.entrega, _ = fornecimentos.atribuir(
+            cooperado=self.ana, produto=self.alface.produto, programa=Programa.objects.first(),
+            data_entrega=self.hoje, quantidade=D('100'), usuario=self.admin)
+        fornecimentos.responder(self.entrega, 'confirmar')
+        self.ciclo = self.plantado()
+        self.lote = servicos.registrar_colheita(self.ciclo, self.ana.user, ColheitaForm(
+            {'data': self.hoje.isoformat(), 'quantidade': '120', 'destino': 'COOPEMA'}).save(commit=False))
+
+    def test_regras_dos_lotes_possiveis(self):
+        self.assertEqual(list(servicos.lotes_possiveis(self.entrega)), [self.lote])
+        couve = Cultura.objects.create(nome='Couve', sigla='COU', dias_ate_colheita=50,
+                                       produto=Produto.objects.create(nome='Couve'))
+        outro_ciclo, _ = self.compromisso(cultura=couve, plantio=self.hoje - timedelta(days=60))
+        servicos.registrar_plantio(outro_ciclo, self.ana.user, data=self.hoje - timedelta(days=60), forma='muda',
+                                   origem_material='x')
+        de_couve = servicos.registrar_colheita(outro_ciclo, self.ana.user, Colheita(data=self.hoje, quantidade=D('5')))
+        with self.assertRaisesMessage(ValidationError, 'não serve para esta entrega'):
+            servicos.informar_lotes(self.entrega, [de_couve], self.admin)
+        servicos.informar_lotes(self.entrega, [self.lote], self.admin)
+        self.assertEqual(self.entrega.lotes.get().colheita, self.lote)
+        servicos.informar_lotes(self.entrega, [], self.admin)
+        self.assertFalse(self.entrega.lotes.exists())
+
+    def test_produtor_informa_e_equipe_ve(self):
+        self.client.force_login(self.ana.user)
+        self.assertContains(self.client.get(reverse('meus_fornecimentos')), 'informar lote')
+        self.client.post(reverse('meus_lotes', args=[self.entrega.pk]), {'lotes': [self.lote.pk]})
+        self.assertContains(self.client.get(reverse('meus_fornecimentos')), 'lote informado')
+        self.client.force_login(self.beto.user)
+        self.assertEqual(self.client.get(reverse('meus_lotes', args=[self.entrega.pk])).status_code, 404)
+
+        self.client.force_login(self.admin)
+        detalhe = self.client.get(reverse('fornecimento_detalhe', args=[self.entrega.pk]))
+        self.assertContains(detalhe, f'Lote {self.lote.lote}')
+        self.client.post(reverse('lotes_entrega', args=[self.entrega.pk]), {})
+        self.assertFalse(self.entrega.lotes.exists())
+        # Do código na caixa ao ciclo de origem.
+        busca = self.client.get(reverse('caderno'), {'q': self.lote.lote.lower()})
+        self.assertRedirects(busca, reverse('ciclo', args=[self.ciclo.pk]))
+
+    def test_caderno_mostra_para_quem_foi(self):
+        servicos.informar_lotes(self.entrega, [self.lote], self.ana.user)
+        self.client.force_login(self.rt_user)
+        self.assertContains(self.client.get(reverse('ciclo', args=[self.ciclo.pk])), 'entregue à COOPEMA')
+        self.assertContains(self.client.get(reverse('caderno_imprimir', args=[self.ana.pk])), 'entregas:')
+
+
+class SemInternetTests(Base):
+    def enviar(self, **dados):
+        return self.client.post(reverse('caderno_enviar'), dados)
+
+    def test_registros_pela_fila_do_celular(self):
+        ciclo, _ = self.compromisso(plantio=self.hoje)
+        self.client.force_login(self.ana.user)
+        tela = self.client.get(reverse('caderno_campo'))
+        self.assertContains(tela, 'campo.js')
+        self.assertEqual(tela.context['estado']['ciclos'][0]['lote'], f'C{self.ana.pk:04d}-ALF-T{self.talhao.pk}')
+
+        hora = (timezone.now() - timedelta(hours=3)).isoformat()
+        r = self.enviar(acao='plantio', ciclo=ciclo.pk, chave='k1', capturado_em=hora,
+                        **{'plantio-data': self.hoje.isoformat(), 'plantio-forma': 'muda',
+                           'plantio-origem_material': 'Viveiro'})
+        self.assertTrue(r.json()['ok'], r.content)
+        self.assertTrue(self.enviar(acao='plantio', ciclo=ciclo.pk, chave='k1b',
+                                    **{'plantio-data': self.hoje.isoformat()}).json()['ok'], 'reenvio do plantio')
+
+        dados = {'acao': 'aplicacao', 'ciclo': ciclo.pk, 'chave': 'k2', 'capturado_em': hora,
+                 'aplicacao-data': self.hoje.isoformat(), 'aplicacao-tipo': 'biologico', 'aplicacao-produto': 'Bt',
+                 'aplicacao-dose': '1 L/ha', 'aplicacao-area': '0,5'}
+        self.assertTrue(self.enviar(**dados).json()['ok'])
+        self.assertTrue(self.enviar(**dados).json()['ok'], 'mesma chave')
+        self.assertEqual(ciclo.aplicacaos.count(), 1)
+        self.assertIsNotNone(ciclo.aplicacaos.get().capturado_em)
+
+        sem_receita = dict(dados, chave='k3', **{'aplicacao-tipo': 'agrotoxico'})
+        r = self.enviar(**sem_receita)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('receituário', r.json()['erros'][0])
+        com_foto = dict(sem_receita, chave='k4', **{'aplicacao-receituario_arquivo': SimpleUploadedFile(
+            'r.jpg', b'\xff\xd8', content_type='image/jpeg')})
+        self.assertTrue(self.enviar(**com_foto).json()['ok'])
+
+        base = f'C{self.ana.pk:04d}-ALF-T{self.talhao.pk}-{self.hoje:%y%m%d}'
+        colheita = {'acao': 'colheita', 'ciclo': ciclo.pk, 'colheita-data': self.hoje.isoformat(),
+                    'colheita-quantidade': '80', 'colheita-destino': 'COOPEMA'}
+        self.assertEqual(self.enviar(chave='k5', lote=base, **colheita).json()['mensagens'], [f'Lote {base} recebido.'])
+        r = self.enviar(chave='k6', lote=base, **colheita)  # o celular não sabia do primeiro: código ocupado
+        self.assertIn(f'{base}-2', r.json()['avisos'][0])
+        self.assertTrue(self.enviar(chave='k7', lote='INVENTADO-1', **colheita).json()['ok'])
+        self.assertEqual(sorted(ciclo.colheitas.values_list('lote', flat=True)), [base, f'{base}-2', f'{base}-3'])
+
+    def test_so_o_proprio_ciclo(self):
+        ciclo, _ = self.compromisso(plantio=self.hoje)
+        self.client.force_login(self.beto.user)
+        r = self.enviar(acao='operacao', ciclo=ciclo.pk, chave='x', **{'operacao-data': self.hoje.isoformat(),
+                                                                      'operacao-tipo': 'capina',
+                                                                      'operacao-descricao': 'Capina'})
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(ciclo.operacaos.exists())
+
+    def test_produtor_tem_a_fila_e_a_tela_fica_guardada(self):
+        self.client.force_login(self.ana.user)
+        self.assertContains(self.client.get(reverse('meu_caderno')), 'fila-nucleo.js')
+        self.assertContains(self.client.get('/sw.js'), '/portal/caderno/campo/')

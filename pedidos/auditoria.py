@@ -9,7 +9,7 @@ from cooperados.models import (Cooperado, DocumentoCooperado, GrupoCooperado, Pr
                                 UnidadeProdutiva, VinculoUnidade)
 from atendimento.models import Aviso, Ciencia, Mensagem, Solicitacao
 from caderno.models import (Aplicacao, Ciclo, Colheita, Cultura, NotaInsumo, Ocorrencia, Operacao, OperacaoModelo,
-                            ResponsavelTecnico, Reuniao)
+                            ResponsavelTecnico, Reuniao, LoteEntregue)
 from trator.models import (Configuracao, Equipamento, Manutencao, OrdemServico, PerguntaChecklist, Registro, Servico,
                            TipoServico, Vistoria)
 from fornecimentos.models import (Comprador, Compromisso, Empenho, Fornecimento, ItemProgramado, Lancamento, NotaFiscal,
@@ -24,7 +24,7 @@ MODELOS = [Pedido, ItemPedido, ClienteProduto, Contrato, Chamada, Cliente, Produ
            Servico, Equipamento, Manutencao, TipoServico, Configuracao,
            OrdemServico, Registro, PerguntaChecklist, Vistoria,
            Cultura, OperacaoModelo, Reuniao, Ciclo, Aplicacao, Operacao, Colheita, Ocorrencia, NotaInsumo,
-           ResponsavelTecnico]
+           ResponsavelTecnico, LoteEntregue]
 ACOES = {'+': 'Criou', '~': 'Alterou', '-': 'Removeu'}
 LIMITE = 2000
 # Campos que mudam sozinhos ou que não convém mostrar.

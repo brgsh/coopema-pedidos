@@ -1,7 +1,7 @@
 /*
- * Fila de envios na página (para registrar o trator sem internet). O trabalho pesado está em fila-nucleo.js,
- * que o service worker também usa. Carregado em todas as páginas da equipe (base.html): a fila anda mesmo fora
- * da tela de execução, e um aviso no topo mostra o que espera internet.
+ * Fila de envios na página (para registrar o trator e o caderno de campo sem internet). O trabalho pesado está em fila-nucleo.js,
+ * que o service worker também usa. Carregado em todas as páginas da equipe e dos cooperados (base.html): a fila
+ * anda mesmo fora da tela onde o registro foi feito, e um aviso no topo mostra o que espera internet.
  */
 (function () {
   'use strict';
@@ -35,9 +35,9 @@
     }
     var comErro = itens.some(function (i) { return i.erro; });
     selo.textContent = comErro
-      ? '⚠ Há registro do trator que o sistema não aceitou. Abra a tela do serviço para ver.'
+      ? '⚠ Há registro feito sem internet que o sistema não aceitou. Abra a tela onde ele foi feito para ver.'
       : '📶 ' + itens.length + ' registro' + (itens.length > 1 ? 's' : '') +
-        ' do trator guardado' + (itens.length > 1 ? 's' : '') + ' no celular, esperando internet para enviar.';
+        ' guardado' + (itens.length > 1 ? 's' : '') + ' no celular, esperando internet para enviar.';
   }
 
   // No Android, pede ao sistema para avisar o service worker quando a internet voltar (mesmo com o app fechado).

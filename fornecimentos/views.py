@@ -186,9 +186,12 @@ def fornecimento_detalhe(request, fornecimento_id):
     fornecimento = get_object_or_404(
         Fornecimento.objects.select_related('cooperado', 'unidade', 'produto', 'programa', 'tabela', 'criado_por'),
         pk=fornecimento_id)
+    from caderno.servicos import lotes_possiveis  # o caderno depende de fornecimentos; aqui só na hora de usar
     return render(request, 'fornecimentos/detalhe.html', {
         **AREA, 'aba': 'fornecimentos', 'f': fornecimento, 'historico': _historico(fornecimento),
         'notas': fornecimento.notas.all(),
+        'lotes': fornecimento.lotes.select_related('colheita__ciclo__cultura', 'colheita__ciclo__talhao'),
+        'lotes_possiveis': lotes_possiveis(fornecimento),
     })
 
 
@@ -622,7 +625,8 @@ def portal(request):
 @login_required
 def meus_fornecimentos(request):
     cooperado = _cooperado_do_usuario(request)
-    fornecimentos = cooperado.fornecimentos.select_related('produto', 'programa').annotate(n_notas=Count('notas'))
+    fornecimentos = (cooperado.fornecimentos.select_related('produto', 'programa')
+                     .annotate(n_notas=Count('notas', distinct=True), n_lotes=Count('lotes', distinct=True)))
     return render(request, 'fornecimentos/meus.html', {'fornecimentos': fornecimentos[:200]})
 
 

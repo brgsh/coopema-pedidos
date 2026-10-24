@@ -15,6 +15,7 @@
     {% if e.obj.servico_trator and link_trator %} · <a href="{% url 'servico_trator' e.obj.servico_trator.pk %}">ver serviço</a>{% endif %}
   {% elif e.tipo == 'colheita' %}
     <strong>{{ e.obj.quantidade|qtd }} {{ ciclo.cultura.unidade }}</strong> · lote <strong>{{ e.obj.lote }}</strong> · destino: {{ e.obj.destino }}
+    {% for l in e.obj.entregas.all %}<div class="discreto">→ entregue à COOPEMA: {{ l.fornecimento.produto }}, entrega {{ l.fornecimento.data_entrega|date:"d/m/Y" }} ({{ l.fornecimento.programa }}){% if l.fornecimento.destino %}, {{ l.fornecimento.destino }}{% endif %}</div>{% endfor %}
   {% else %}
     {{ e.obj.descricao }}{% if e.obj.intensidade %} · intensidade {{ e.obj.get_intensidade_display|lower }}{% endif %}{% if e.obj.foto %} · <a href="{% url 'caderno_arquivo' 'ocorrencia' e.obj.pk %}" target="_blank">📷 foto</a>{% endif %}
   {% endif %}

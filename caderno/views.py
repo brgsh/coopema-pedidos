@@ -13,12 +13,16 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from django.views.decorators.http import require_POST
 
 from cooperados.models import Cooperado
 from cooperados.views import _erros
+from fornecimentos.models import Fornecimento
 from fornecimentos.views import _cooperado_do_usuario, _mensagens
 from pedidos.perfis import pode, requer
 from pedidos.views import _arquivo
@@ -26,7 +30,7 @@ from pedidos.views import _arquivo
 from . import servicos
 from .forms import (AplicacaoForm, CicloForm, ColheitaForm, CulturaForm, NotaInsumoForm, OcorrenciaForm,
                     OperacaoForm, OperacaoModeloForm, PlantioForm, ResponsavelForm, ReuniaoForm)
-from .models import (Aplicacao, Ciclo, Cultura, NotaInsumo, Ocorrencia, OperacaoModelo, ResponsavelTecnico,
+from .models import (Aplicacao, Ciclo, Colheita, Cultura, NotaInsumo, Ocorrencia, OperacaoModelo, ResponsavelTecnico,
                      Reuniao)
 
 AREA = {'area': 'caderno'}
@@ -53,35 +57,40 @@ def _linha_do_tempo(ciclo):
     eventos = [{'tipo': 'aplicacao', 'data': a.data, 'obj': a} for a in ciclo.aplicacaos.select_related('registrado_por')]
     eventos += [{'tipo': 'operacao', 'data': o.data, 'obj': o}
                 for o in ciclo.operacaos.select_related('registrado_por', 'servico_trator')]
-    eventos += [{'tipo': 'colheita', 'data': c.data, 'obj': c} for c in ciclo.colheitas.select_related('registrado_por')]
+    eventos += [{'tipo': 'colheita', 'data': c.data, 'obj': c} for c in ciclo.colheitas.select_related(
+        'registrado_por').prefetch_related('entregas__fornecimento__programa', 'entregas__fornecimento__produto')]
     eventos += [{'tipo': 'ocorrencia', 'data': o.data, 'obj': o} for o in ciclo.ocorrencias.select_related('registrado_por')]
     if ciclo.plantio:
         eventos.append({'tipo': 'plantio', 'data': ciclo.plantio, 'obj': ciclo})
     return sorted(eventos, key=lambda e: e['data'], reverse=True)
 
 
-def _registrar(request, ciclo, acao):
-    """Grava o registro `acao` do formulário enviado. Devolve o form (com erros, se houver) ou None se gravou."""
+def _gravar_registro(request, ciclo, acao, chave=None, capturado_em=None):
+    """Grava o registro `acao` do formulário enviado (prefixo = acao). Devolve o objeto; erro vira ValidationError."""
     form = REGISTROS[acao](request.POST, request.FILES, prefix=acao)
+    d = _validar(form)
+    if acao == 'plantio':
+        return servicos.registrar_plantio(ciclo, request.user, data=d['data'], forma=d['forma'],
+                                          origem_material=d['origem_material'],
+                                          material_organico=d['material_organico'], variedade=d['variedade'],
+                                          area=d['area'])
+    objeto = form.save(commit=False)
+    objeto.chave, objeto.capturado_em = chave or None, capturado_em
+    if acao == 'colheita':
+        return servicos.registrar_colheita(ciclo, request.user, objeto, request.POST.get('lote', ''))
+    registrar = {'aplicacao': servicos.registrar_aplicacao, 'operacao': servicos.registrar_operacao,
+                 'ocorrencia': servicos.registrar_ocorrencia}[acao]
+    return registrar(ciclo, request.user, objeto)
+
+
+def _registrar(request, ciclo, acao):
+    """Tela do ciclo: grava e avisa. Devolve o form com erros, ou None se gravou."""
     try:
-        if acao == 'plantio':
-            d = _validar(form)
-            servicos.registrar_plantio(ciclo, request.user, data=d['data'], forma=d['forma'],
-                                       origem_material=d['origem_material'], material_organico=d['material_organico'],
-                                       variedade=d['variedade'], area=d['area'])
-        else:
-            _validar(form)
-            objeto = form.save(commit=False)
-            registrar = {'aplicacao': servicos.registrar_aplicacao, 'operacao': servicos.registrar_operacao,
-                         'colheita': servicos.registrar_colheita, 'ocorrencia': servicos.registrar_ocorrencia}[acao]
-            objeto = registrar(ciclo, request.user, objeto)
-            if acao == 'colheita':
-                messages.success(request, f'Colheita registrada: lote {objeto.lote}.')
-                return None
+        objeto = _gravar_registro(request, ciclo, acao)
     except ValidationError as erro:
         _mensagens(request, erro)
-        return form
-    messages.success(request, NOMES[acao])
+        return REGISTROS[acao](request.POST, request.FILES, prefix=acao)
+    messages.success(request, f'Colheita registrada: lote {objeto.lote}.' if acao == 'colheita' else NOMES[acao])
     return None
 
 
@@ -143,6 +152,11 @@ def caderno(request):
     if cultura.isdigit():
         ciclos = ciclos.filter(cultura_id=int(cultura))
     busca = request.GET.get('q', '').strip()
+    lote = Colheita.objects.filter(lote__iexact=busca).first() if busca else None
+    if lote:
+        # Rastreabilidade de trás para frente: do código na caixa ao ciclo, talhão e insumos.
+        messages.info(request, f'Lote {lote.lote}: colhido em {lote.data:%d/%m/%Y} neste ciclo.')
+        return redirect('ciclo', lote.ciclo_id)
     if busca:
         ciclos = ciclos.filter(Q(cooperado__nome__icontains=busca) | Q(talhao__propriedade__nome__icontains=busca))
     hoje = timezone.localdate()
@@ -392,3 +406,98 @@ def meu_ciclo(request, ciclo_id):
 @login_required
 def meu_caderno_imprimir(request):
     return _imprimir(request, _cooperado_do_usuario(request))
+
+
+# ─── Lotes das entregas ──────────────────────────────────────────────────────
+
+def _ler_lotes(request, fornecimento):
+    ids = [i for i in request.POST.getlist('lotes') if i.isdigit()]
+    colheitas = list(Colheita.objects.filter(pk__in=ids))
+    servicos.informar_lotes(fornecimento, colheitas, request.user)
+    return colheitas
+
+
+@requer('fornecimentos.editar')
+def lotes_entrega(request, fornecimento_id):
+    """Equipe: de quais lotes saiu a entrega (formulário na tela da entrega)."""
+    fornecimento = get_object_or_404(Fornecimento, pk=fornecimento_id)
+    if request.method != 'POST':
+        raise Http404
+    try:
+        colheitas = _ler_lotes(request, fornecimento)
+    except ValidationError as erro:
+        _mensagens(request, erro)
+    else:
+        messages.success(request, f'Lotes da entrega: {", ".join(c.lote for c in colheitas) or "nenhum"}.')
+    return redirect('fornecimento_detalhe', fornecimento.pk)
+
+
+@login_required
+def meus_lotes(request, fornecimento_id):
+    """Cooperado: informa de quais colheitas (lotes) saiu o que entregou."""
+    cooperado = _cooperado_do_usuario(request)
+    fornecimento = get_object_or_404(Fornecimento.objects.select_related('produto', 'programa'), pk=fornecimento_id,
+                                     cooperado=cooperado,
+                                     status__in=(Fornecimento.CONFIRMADO, Fornecimento.ENTREGUE, Fornecimento.CONFERIDO))
+    if request.method == 'POST':
+        try:
+            colheitas = _ler_lotes(request, fornecimento)
+        except ValidationError as erro:
+            _mensagens(request, erro)
+        else:
+            messages.success(request, f'Lotes informados: {", ".join(c.lote for c in colheitas) or "nenhum"}.')
+            return redirect('meus_fornecimentos')
+    return render(request, 'caderno/meus_lotes.html', {
+        'f': fornecimento, 'possiveis': servicos.lotes_possiveis(fornecimento),
+        'marcados': set(fornecimento.lotes.values_list('colheita_id', flat=True)),
+    })
+
+
+# ─── Sem internet (produtor no campo) ────────────────────────────────────────
+
+@login_required
+def caderno_campo(request):
+    """
+    Tela do produtor para registrar no campo sem internet (static/caderno/campo.js): fica guardada no celular,
+    e cada registro entra na fila (pedidos/fila.js), enviada quando houver sinal.
+    """
+    cooperado = _cooperado_do_usuario(request)
+    ciclos = cooperado.ciclos.filter(status__in=Ciclo.ATIVOS).select_related('cultura', 'talhao__propriedade')
+    forms = {acao: classe(prefix=acao, initial={'data': timezone.localdate()}) for acao, classe in REGISTROS.items()}
+    recentes = Colheita.objects.filter(ciclo__cooperado=cooperado, data__gte=timezone.localdate() - timedelta(days=7))
+    estado = {
+        'enviar': reverse('caderno_enviar'),
+        'ciclos': [{'id': c.pk, 'rotulo': f'{c.cultura}{f" {c.variedade}" if c.variedade else ""} — {c.talhao.nome}',
+                    'status': c.status, 'area': str(c.area), 'lote': servicos.prefixo_do_lote(c),
+                    'unidade': c.cultura.unidade()} for c in ciclos],
+        'lotes': list(recentes.values_list('lote', flat=True)),
+    }
+    return render(request, 'caderno/campo.html', {'forms': forms, 'estado': estado, 'tem_ciclos': bool(estado['ciclos'])})
+
+
+@login_required
+@require_POST
+def caderno_enviar(request):
+    """Recebe um registro da fila do celular do produtor (JSON). Mesma chave não grava de novo."""
+    cooperado = _cooperado_do_usuario(request)
+    chave = request.POST.get('chave', '')[:40]
+    if servicos.registro_ja_recebido(chave):
+        return JsonResponse({'ok': True, 'mensagens': ['Já tinha sido recebido.'], 'avisos': []})
+    acao = request.POST.get('acao')
+    ciclo = Ciclo.objects.filter(pk=request.POST.get('ciclo') or 0, cooperado=cooperado).select_related(
+        'cultura', 'talhao').first()
+    try:
+        if acao not in REGISTROS or ciclo is None:
+            raise ValidationError('Registro sem ciclo válido.')
+        if acao == 'plantio' and ciclo.plantio:
+            return JsonResponse({'ok': True, 'mensagens': [f'Plantio de {ciclo.cultura} já estava registrado.'],
+                                 'avisos': []})
+        objeto = _gravar_registro(request, ciclo, acao, chave=chave,
+                                  capturado_em=parse_datetime(request.POST.get('capturado_em', '')))
+    except ValidationError as erro:
+        return JsonResponse({'ok': False, 'erros': erro.messages}, status=400)
+    avisos = []
+    if acao == 'colheita' and request.POST.get('lote') and objeto.lote != request.POST.get('lote', '').upper():
+        avisos.append(f'O lote anotado ({request.POST["lote"]}) já existia: o código certo é {objeto.lote}.')
+    texto = f'Lote {objeto.lote} recebido.' if acao == 'colheita' else f'{ciclo.cultura}: {NOMES[acao].lower()}'
+    return JsonResponse({'ok': True, 'mensagens': [texto], 'avisos': avisos})

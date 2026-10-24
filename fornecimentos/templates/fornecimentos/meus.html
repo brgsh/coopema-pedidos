@@ -14,6 +14,7 @@
     <div class="titulo"><strong>{{ f.produto }}</strong> — {{ f.quantidade|qtd }} {{ f.produto.unidade }}
       {% include 'fornecimentos/_status.html' with s=f.status texto=f.get_status_display %}
       {% if f.entrega_parcial %}<span class="selo selo-atencao">parcial</span>{% endif %}
+      {% if f.status == 'confirmado' or f.status == 'entregue' or f.status == 'conferido' %}{% if f.n_lotes %}<a href="{% url 'meus_lotes' f.pk %}" class="selo selo-ativo">lote informado</a>{% else %}<a href="{% url 'meus_lotes' f.pk %}" class="selo selo-neutro">informar lote</a>{% endif %}{% endif %}
       {% if f.status == 'entregue' or f.status == 'conferido' %}{% if f.n_notas %}<span class="selo selo-ativo">NF enviada</span>{% else %}<a href="{% url 'minhas_notas' %}?f={{ f.pk }}" class="selo selo-neutro">enviar NF</a>{% endif %}{% endif %}</div>
     <div class="discreto">Entrega {{ f.data_entrega|date:"d/m/Y" }} · {{ f.programa }} · {% if f.status == 'conferido' %}você recebe{% else %}previsto{% endif %} {{ f.valor_liquido|reais }}
       {% if f.quantidade_aceita is not None and f.quantidade_aceita != f.quantidade_entregue %} · aceitos {{ f.quantidade_aceita|qtd }} de {{ f.quantidade_entregue|qtd }}{% endif %}</div>

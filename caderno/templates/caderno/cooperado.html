@@ -9,6 +9,7 @@
     <p>{% if como_equipe %}Identificação, ciclos e notas de compra de insumos do produtor.{% else %}Registre aqui o plantio, os insumos aplicados, os tratos, as colheitas e as ocorrências de cada lavoura. É o que a fiscalização pede.{% endif %}</p></div>
   <div class="botoes">
     {% if como_equipe and 'caderno.editar' in permissoes %}<a href="{% url 'ciclo_novo' %}?cooperado={{ cooperado.pk }}" class="btn btn-primary">+ Compromisso</a>{% endif %}
+    {% if not como_equipe %}<a href="{% url 'caderno_campo' %}" class="btn btn-primary">📱 Registrar no campo</a>{% endif %}
     <a href="{% if como_equipe %}{% url 'caderno_imprimir' cooperado.pk %}{% else %}{% url 'meu_caderno_imprimir' %}{% endif %}" class="btn btn-secondary" target="_blank">🖨 Caderno para fiscalização</a>
   </div>
 </div>

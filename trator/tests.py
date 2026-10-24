@@ -495,7 +495,7 @@ class SemInternetTests(Base):
         self.assertContains(pagina, 'rel="manifest"')
         self.client.force_login(self.ana.user)
         portal = self.client.get(reverse('portal'))
-        self.assertNotContains(portal, 'fila.js')
+        self.assertContains(portal, 'fila.js', msg_prefix='o produtor também registra sem internet (caderno)')
         self.assertContains(portal, 'app.js')
 
 

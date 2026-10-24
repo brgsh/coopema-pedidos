@@ -7,6 +7,7 @@ from django.contrib.auth.models import User
 
 from cooperados.models import (Cooperado, DocumentoCooperado, GrupoCooperado, Propriedade, Representante, Talhao,
                                 UnidadeProdutiva, VinculoUnidade)
+from financeiro.models import Categoria as CategoriaFinanceira, Conta, ItemOrcamento, LinhaExtrato, Movimento, Projeto
 from assembleias.models import Cooperativa, Encontro, ItemPauta, Modelo, Presenca
 from atendimento.models import Aviso, Ciencia, Mensagem, Solicitacao
 from caderno.models import (Aplicacao, Ciclo, Colheita, Cultura, NotaInsumo, Ocorrencia, Operacao, OperacaoModelo,
@@ -25,7 +26,8 @@ MODELOS = [Pedido, ItemPedido, ClienteProduto, Contrato, Chamada, Cliente, Produ
            Servico, Equipamento, Manutencao, TipoServico, Configuracao,
            OrdemServico, Registro, PerguntaChecklist, Vistoria,
            Cultura, OperacaoModelo, Reuniao, Ciclo, Aplicacao, Operacao, Colheita, Ocorrencia, NotaInsumo,
-           ResponsavelTecnico, LoteEntregue, Cooperativa, Encontro, ItemPauta, Modelo, Presenca]
+           ResponsavelTecnico, LoteEntregue, Cooperativa, Encontro, ItemPauta, Modelo, Presenca,
+           Conta, CategoriaFinanceira, Movimento, LinhaExtrato, ItemOrcamento, Projeto]
 ACOES = {'+': 'Criou', '~': 'Alterou', '-': 'Removeu'}
 LIMITE = 2000
 # Campos que mudam sozinhos ou que não convém mostrar.

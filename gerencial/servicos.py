@@ -17,6 +17,9 @@ from atendimento.models import Aviso, Solicitacao
 from caderno.models import Ciclo
 from cooperados.models import Cooperado, DocumentoCooperado, UnidadeProdutiva
 from fornecimentos import servicos as fornecimentos
+from financeiro import analise as analise_financeira
+from financeiro import servicos as financeiro
+from financeiro.models import LinhaExtrato
 from fornecimentos.models import Fornecimento, Lancamento, NotaFiscal, RegraLimite
 from pedidos import prazo
 from pedidos.models import Cliente, Pedido
@@ -186,6 +189,37 @@ def _caderno(hoje):
     return itens
 
 
+def _financeiro(hoje):
+    itens = []
+    abertos = financeiro.totais_em_aberto(hoje)
+    pagar, receber = abertos['pagar'], abertos['receber']
+    if pagar['n_vencidos']:
+        itens.append(_item(f'{_plural(pagar["n_vencidos"], "conta a pagar vencida", "contas a pagar vencidas")} '
+                           f'(R$ {pagar["vencido"]:.2f})'.replace('.', ','), pagar['n_vencidos'],
+                           reverse('lancamentos') + '?situacao=vencidos&tipo=despesa', URGENTE))
+    if pagar['n_semana']:
+        itens.append(_item(f'{_plural(pagar["n_semana"], "conta vence", "contas vencem")} nos próximos 7 dias '
+                           f'(R$ {pagar["semana"]:.2f})'.replace('.', ','), pagar['n_semana'],
+                           reverse('lancamentos') + '?situacao=abertos&tipo=despesa'))
+    if receber['n_vencidos']:
+        itens.append(_item(f'{_plural(receber["n_vencidos"], "valor a receber atrasado", "valores a receber atrasados")} '
+                           f'(R$ {receber["vencido"]:.2f})'.replace('.', ','), receber['n_vencidos'],
+                           reverse('lancamentos') + '?situacao=vencidos&tipo=receita'))
+    conciliar = LinhaExtrato.objects.filter(movimento__isnull=True, ignorada=False).count()
+    if conciliar:
+        itens.append(_item(f'{_plural(conciliar, "linha do extrato do banco", "linhas do extrato do banco")} '
+                           'para conciliar', conciliar, reverse('extrato_banco'), INFO))
+    repasses = financeiro.repasses_nao_trazidos().count()
+    if repasses:
+        itens.append(_item(f'{_plural(repasses, "repasse aos cooperados", "repasses aos cooperados")} fora do financeiro',
+                           repasses, reverse('financeiro'), INFO))
+    previsao = analise_financeira.projetar(meses=3, hoje=hoje)
+    if previsao['negativo']:
+        itens.append(_item(f'o caixa deve ficar negativo em {previsao["menor"]["mes"]:%m/%Y}', 1,
+                           reverse('projecao'), URGENTE))
+    return itens
+
+
 def pendencias(user):
     """Grupos [{area, itens}] só com o que há para fazer e que o usuário pode ver. Mais urgente primeiro."""
     hoje = timezone.localdate()
@@ -216,6 +250,8 @@ def pendencias(user):
                                f'entrega de {info["entrega"]:%d/%m}', faltam, reverse('admin_painel'),
                                ATENCAO))
         grupo('Pedidos dos colégios', itens)
+    if pode(user, 'financeiro.ver'):
+        grupo('Financeiro', _financeiro(hoje))
     if pode(user, 'trator.gerir'):
         grupo('Trator', _trator(hoje, user))
     if pode(user, 'atendimento.ver'):

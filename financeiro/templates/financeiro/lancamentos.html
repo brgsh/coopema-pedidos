@@ -1,0 +1,44 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Lançamentos{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1></div>
+  {% if 'financeiro.editar' in permissoes %}<div class="botoes"><a href="{% url 'lancamento_novo' %}?tipo=despesa" class="btn btn-primary">+ Despesa</a><a href="{% url 'lancamento_novo' %}?tipo=receita" class="btn btn-secondary">+ Receita</a><a href="{% url 'lancamento_novo' %}?tipo=transferencia" class="btn btn-secondary">⇄ Transferência</a></div>{% endif %}</div>
+{% include 'financeiro/_abas.html' %}
+
+<form method="get" class="filtros">
+  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+    {% for v, r in situacoes %}<option value="{{ v }}" {% if situacao == v %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+  <select name="tipo" aria-label="Tipo" onchange="this.form.submit()"><option value="">Receitas e despesas</option>{% for v, r in tipos %}<option value="{{ v }}" {% if tipo == v %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+  <select name="categoria" aria-label="Categoria" onchange="this.form.submit()"><option value="">Todas as categorias</option>{% for c in categorias %}<option value="{{ c.pk }}" {% if categoria == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <select name="conta" aria-label="Conta" onchange="this.form.submit()"><option value="">Todas as contas</option>{% for c in contas %}<option value="{{ c.pk }}" {% if conta == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <input type="date" name="inicio" value="{{ inicio }}" aria-label="De"><input type="date" name="fim" value="{{ fim }}" aria-label="Até">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Descrição, fornecedor, nota" aria-label="Buscar">
+  <button type="submit" class="btn btn-secondary btn-sm">Filtrar</button>
+</form>
+
+<p class="discreto" style="margin-bottom:.5rem;">Receitas {{ total_receitas|reais }} · Despesas {{ total_despesas|reais }} · Diferença {{ diferenca|reais }}</p>
+<div class="lista">
+  {% for m in lancamentos %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo">{{ m.descricao }} — <strong>{{ m.valor|reais }}</strong> {% with s=m.situacao %}{% include 'financeiro/_situacao.html' %}{% endwith %}
+      {% if m.tipo == 'transferencia' %}<span class="selo selo-neutro">transferência</span>{% endif %}</div>
+    <div class="discreto">{{ m.get_tipo_display }}{% if m.categoria %} · {{ m.categoria }}{% endif %} · vence/competência {{ m.data|date:"d/m/Y" }}{% if m.data_pagamento %} · pago em {{ m.data_pagamento|date:"d/m/Y" }}{% endif %}{% if m.conta %} · {{ m.conta }}{% if m.conta_destino %} → {{ m.conta_destino }}{% endif %}{% endif %}{% if m.contraparte %} · {{ m.contraparte }}{% endif %}{% if m.documento %} · doc. {{ m.documento }}{% endif %}</div>
+    {% if m.cancelado %}<div class="discreto">Cancelado: {{ m.motivo_cancelamento }}</div>{% endif %}
+  </div>
+  {% if 'financeiro.editar' in permissoes and not m.cancelado %}
+  <div class="botoes">
+    {% if not m.pago %}<details><summary class="btn btn-primary btn-sm">{% if m.tipo == 'receita' %}Receber{% elif m.tipo == 'transferencia' %}Efetuar{% else %}Pagar{% endif %}</summary>
+      <form method="post" action="{% url 'lancamento_acao' m.pk 'baixar' %}" style="margin-top:.4rem;">{% csrf_token %}
+        <input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" required aria-label="Data"> <select name="conta" required aria-label="Conta">{% for c in contas %}{% if c.ativa %}<option value="{{ c.pk }}" {% if m.conta_id == c.pk %}selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}</select>
+        <button type="submit" class="btn btn-primary btn-sm">Confirmar</button></form></details>
+    {% else %}<details><summary class="btn btn-secondary btn-sm">Desfazer</summary>
+      <form method="post" action="{% url 'lancamento_acao' m.pk 'estornar' %}" style="margin-top:.4rem;">{% csrf_token %}<input name="motivo" placeholder="Motivo" required maxlength="200"> <button type="submit" class="btn btn-secondary btn-sm">Desfazer baixa</button></form></details>{% endif %}
+    <a href="{% url 'lancamento_editar' m.pk %}" class="btn btn-secondary btn-sm">Editar</a>
+    <details><summary class="btn btn-secondary btn-sm">Cancelar</summary>
+      <form method="post" action="{% url 'lancamento_acao' m.pk 'cancelar' %}" style="margin-top:.4rem;">{% csrf_token %}<input name="motivo" placeholder="Motivo" required maxlength="200"> <button type="submit" class="btn btn-danger btn-sm">Cancelar lançamento</button></form></details>
+  </div>{% endif %}</div>
+  {% empty %}<div class="card"><p class="vazio">Nenhum lançamento com esses filtros.</p></div>{% endfor %}
+</div>
+{% endblock %}

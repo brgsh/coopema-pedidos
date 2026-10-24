@@ -1,0 +1,20 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ projeto.nome }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'projetos' %}">← Viabilidade</a><h1>{{ projeto.nome }}</h1>{% if projeto.descricao %}<p>{{ projeto.descricao }}</p>{% endif %}</div>
+  {% if 'financeiro.editar' in permissoes %}<a href="{% url 'projeto_editar' projeto.pk %}" class="btn btn-secondary btn-sm">Editar</a>{% endif %}</div>
+<div class="aviso {% if a.viavel %}aviso-info{% else %}aviso-atencao{% endif %}"><strong>{% if a.viavel %}Compensa nas premissas informadas{% else %}Não compensa nas premissas informadas{% endif %}</strong>
+  {% if a.viavel %}O projeto rende mais do que o mínimo esperado ({{ a.taxa|floatformat:"-2" }}% ao ano).{% else %}O projeto rende menos do que o mínimo esperado ({{ a.taxa|floatformat:"-2" }}% ao ano). Teste outras premissas: mais receita, menos custo, prazo maior.{% endif %}</div>
+<div class="indicadores">
+  <div class="indicador"><div class="valor" style="color:{% if a.vpl >= 0 %}var(--verde){% else %}var(--perigo){% endif %};">{{ a.vpl|reais }}</div><div class="rotulo-ind">valor presente líquido (VPL)</div></div>
+  <div class="indicador"><div class="valor">{% if a.tir is not None %}{{ a.tir }}%{% else %}—{% endif %}</div><div class="rotulo-ind">taxa interna de retorno (TIR) ao ano</div></div>
+  <div class="indicador"><div class="valor">{% if a.retorno is not None %}{{ a.retorno }} anos{% else %}—{% endif %}</div><div class="rotulo-ind">para recuperar o investimento</div></div>
+  <div class="indicador"><div class="valor">{% if a.retorno_descontado is not None %}{{ a.retorno_descontado }} anos{% else %}—{% endif %}</div><div class="rotulo-ind">idem, com o desconto</div></div>
+</div>
+<div class="card card-tabela tabela"><table><thead><tr><th>Ano</th><th class="num">Receita</th><th class="num">Custo</th><th class="num so-largo">Valor residual</th><th class="num">Fluxo</th><th class="num">Acumulado</th><th class="num so-largo">Valor presente</th></tr></thead><tbody>
+  {% for l in a.linhas %}<tr><td>{{ l.ano }}</td><td class="num">{{ l.receita|reais }}</td><td class="num">{{ l.custo|reais }}</td><td class="num so-largo">{{ l.residual|reais }}</td><td class="num">{{ l.fluxo|reais }}</td><td class="num" {% if l.acumulado < 0 %}style="color:var(--perigo);"{% endif %}>{{ l.acumulado|reais }}</td><td class="num so-largo">{{ l.presente|reais }}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="discreto" style="margin-top:.5rem;">VPL positivo: o projeto rende mais que a taxa de desconto. A TIR é a taxa que zera o VPL. É uma estimativa; vale refazer com premissas mais prudentes.</p>
+{% endblock %}

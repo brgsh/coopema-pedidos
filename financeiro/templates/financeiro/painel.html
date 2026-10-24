@@ -1,0 +1,44 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Financeiro{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1>
+  <p>Controle gerencial para a direção decidir. A contabilidade oficial continua com o contador, que recebe os lançamentos por planilha.</p></div>
+  {% if 'financeiro.editar' in permissoes %}<div class="botoes"><a href="{% url 'lancamento_novo' %}?tipo=despesa" class="btn btn-primary">+ Despesa</a><a href="{% url 'lancamento_novo' %}?tipo=receita" class="btn btn-secondary">+ Receita</a></div>{% endif %}
+</div>
+{% include 'financeiro/_abas.html' %}
+
+{% if sem_conta %}<div class="aviso aviso-atencao"><strong>Comece pelas contas</strong>Cadastre as contas do banco e o caixa, com o saldo de hoje, em <a href="{% url 'contas_financeiras' %}">Contas e categorias</a>. O plano de contas padrão já está pronto.</div>{% endif %}
+{% if projecao.negativo %}<div class="aviso aviso-perigo"><strong>Atenção ao caixa</strong>Na projeção base, o saldo fica negativo em {{ projecao.menor.mes|date:"F/Y" }} ({{ projecao.menor.saldo|reais }}). <a href="{% url 'projecao' %}">Ver projeção</a></div>{% endif %}
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor" style="color:{% if total >= 0 %}var(--verde){% else %}var(--perigo){% endif %};">{{ total|reais }}</div><div class="rotulo-ind">saldo em caixa e bancos</div></div>
+  <div class="indicador"><div class="valor" {% if aberto.pagar.n_vencidos %}style="color:var(--perigo);"{% endif %}>{{ aberto.pagar.total|reais }}</div><div class="rotulo-ind">a pagar ({{ aberto.pagar.n }}){% if aberto.pagar.n_vencidos %} · {{ aberto.pagar.vencido|reais }} vencido{% endif %}</div></div>
+  <div class="indicador"><div class="valor">{{ aberto.receber.total|reais }}</div><div class="rotulo-ind">a receber ({{ aberto.receber.n }}){% if aberto.receber.n_vencidos %} · {{ aberto.receber.vencido|reais }} atrasado{% endif %}</div></div>
+  <div class="indicador"><div class="valor" style="color:{% if do_mes.resultado >= 0 %}var(--verde){% else %}var(--perigo){% endif %};">{{ do_mes.resultado|reais }}</div><div class="rotulo-ind">resultado de {{ mes_nome }}</div></div>
+</div>
+
+{% if a_conciliar or repasses %}
+<div class="aviso aviso-info"><strong>Para fazer</strong>
+  {% if a_conciliar %}<a href="{% url 'extrato_banco' %}">{{ a_conciliar }} linha{{ a_conciliar|pluralize }} do extrato para conciliar</a>. {% endif %}
+  {% if repasses and 'financeiro.editar' in permissoes and contas %}
+  <form method="post" action="{% url 'trazer_repasses' %}" style="display:inline-flex;gap:.4rem;align-items:center;flex-wrap:wrap;">{% csrf_token %}
+    {{ repasses }} repasse{{ repasses|pluralize }} aos cooperados no extrato deles ainda não está no financeiro. Trazer para a conta
+    <select name="conta" aria-label="Conta">{% for c, _ in contas %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select>
+    <button type="submit" class="btn btn-secondary btn-sm">Trazer</button></form>{% endif %}
+</div>
+{% endif %}
+
+<h2 class="secao">Contas</h2>
+<div class="card card-tabela tabela"><table><tbody>
+  {% for c, saldo in contas %}<tr><td>{{ c }}</td><td class="num">{{ saldo|reais }}</td></tr>{% empty %}<tr><td class="vazio">Nenhuma conta.</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2 class="secao">Vencendo nos próximos 7 dias</h2>
+<div class="lista">
+  {% for m in vencidos %}<div class="linha-lista"><div class="info"><div class="titulo">{{ m.descricao }} <span class="discreto">— {{ m.valor|reais }} · {{ m.data|date:"d/m" }}{% if m.data < hoje %} <strong class="saldo-zero">vencido</strong>{% endif %}</span></div><div class="discreto">A pagar{% if m.contraparte %} · {{ m.contraparte }}{% endif %}</div></div></div>{% endfor %}
+  {% for m in a_receber %}<div class="linha-lista"><div class="info"><div class="titulo">{{ m.descricao }} <span class="discreto">— {{ m.valor|reais }} · {{ m.data|date:"d/m" }}{% if m.data < hoje %} <strong class="saldo-zero">atrasado</strong>{% endif %}</span></div><div class="discreto">A receber{% if m.contraparte %} · {{ m.contraparte }}{% endif %}</div></div></div>{% endfor %}
+  {% if not vencidos and not a_receber %}<div class="card"><p class="vazio">Nada vencendo na semana.</p></div>{% endif %}
+</div>
+{% endblock %}

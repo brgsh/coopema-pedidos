@@ -1,0 +1,27 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Projeção do caixa{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1>
+  <p>Como o caixa deve ficar nos próximos meses. Em cada categoria vale o maior entre o orçado e o já lançado (contas a pagar e a receber); inclui a taxa dos pedidos em andamento no sistema. Três cenários mostram o que acontece se as receitas ou as despesas fugirem do esperado.</p></div></div>
+{% include 'financeiro/_abas.html' %}
+<form method="get" class="card" style="margin-bottom:1.25rem;">
+  <div class="grade-form">
+    <div class="campo"><label>Meses à frente</label><input type="number" name="meses" value="{{ meses }}" min="1" max="24"></div>
+    <div class="campo"><label>Pessimista: receitas (%)</label><input name="pess_r" value="{{ pess_r }}"></div>
+    <div class="campo"><label>Pessimista: despesas (%)</label><input name="pess_d" value="{{ pess_d }}"></div>
+    <div class="campo"><label>Otimista: receitas (%)</label><input name="otim_r" value="{{ otim_r }}"></div>
+    <div class="campo"><label>Otimista: despesas (%)</label><input name="otim_d" value="{{ otim_d }}"></div>
+  </div>
+  <button type="submit" class="btn btn-secondary btn-sm">Recalcular</button>
+</form>
+<p class="discreto">Saldo hoje: <strong>{{ saldo_hoje|reais }}</strong></p>
+{% for nome, r, d, p in cenarios %}
+<h2 class="secao">{{ nome }} <span class="discreto">(receitas {{ r }}%, despesas {{ d }}%)</span></h2>
+{% if p.negativo %}<div class="aviso aviso-perigo"><strong>O saldo fica negativo</strong>Menor saldo: {{ p.menor.saldo|reais }} em {{ p.menor.mes|date:"m/Y" }}.</div>{% endif %}
+<div class="card card-tabela tabela"><table><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Líquido</th><th class="num">Saldo</th></tr></thead><tbody>
+  {% for l in p.linhas %}<tr><td>{{ l.mes|date:"m/Y" }}</td><td class="num">{{ l.entradas|reais }}</td><td class="num">{{ l.saidas|reais }}</td><td class="num">{{ l.liquido|reais }}</td><td class="num" {% if l.saldo < 0 %}style="color:var(--perigo);"{% endif %}><strong>{{ l.saldo|reais }}</strong></td></tr>{% endfor %}
+</tbody></table></div>
+{% endfor %}
+{% endblock %}

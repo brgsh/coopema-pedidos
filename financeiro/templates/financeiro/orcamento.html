@@ -1,0 +1,28 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Orçamento{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1><p>Orçamento de {{ ano }}: quanto se espera receber e gastar em cada categoria, mês a mês. Alimenta a projeção do caixa e é comparado com o realizado.</p></div></div>
+{% include 'financeiro/_abas.html' %}
+<form method="get" class="filtros"><select name="ano" onchange="this.form.submit()">{% for a in anos %}<option value="{{ a }}" {% if a == ano %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></form>
+{% if tem_anterior and 'financeiro.editar' in permissoes %}<form method="post" style="margin-bottom:1rem;">{% csrf_token %}<input type="hidden" name="copiar" value="{{ ano|add:'-1' }}"><button type="submit" class="btn btn-secondary">Copiar o orçamento de {{ ano|add:'-1' }}</button></form>{% endif %}
+
+{% if analise %}
+<h2 class="secao" style="margin-top:0;">Orçado × realizado</h2>
+<div class="card card-tabela tabela" style="margin-bottom:1.25rem;"><table><thead><tr><th>Categoria</th><th class="num">Orçado</th><th class="num">Realizado</th><th class="num">Diferença</th></tr></thead><tbody>
+  {% for l in analise %}<tr><td>{{ l.categoria.nome }}</td><td class="num">{{ l.orcado|reais }}</td><td class="num">{{ l.realizado|reais }}</td>
+    <td class="num" style="color:{% if l.categoria.tipo == 'despesa' and l.diferenca > 0 or l.categoria.tipo == 'receita' and l.diferenca < 0 %}var(--perigo){% else %}var(--verde){% endif %};">{{ l.diferenca|reais }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+
+<h2 class="secao">Valores por mês</h2>
+<form method="post">
+  {% csrf_token %}
+  <div class="card card-tabela tabela" style="overflow-x:auto;"><table>
+    <thead><tr><th>Categoria</th>{% for n in meses %}<th class="num">{{ n }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for linha in tabela %}<tr><td style="white-space:nowrap;">{{ linha.categoria.nome }}<br><span class="discreto">{{ linha.categoria.get_tipo_display }}</span></td>
+      {% for m in linha.meses %}<td><input name="o_{{ linha.categoria.pk }}_{{ m.mes }}" value="{{ m.valor }}" inputmode="decimal" style="width:5.5rem;text-align:right;" {% if 'financeiro.editar' not in permissoes %}readonly{% endif %}></td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% if 'financeiro.editar' in permissoes %}<button type="submit" class="btn btn-primary" style="margin-top:.75rem;">Salvar orçamento</button>{% endif %}
+</form>
+{% endblock %}

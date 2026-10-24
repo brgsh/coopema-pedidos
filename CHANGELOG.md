@@ -5,6 +5,16 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: financeiro gerencial completo
+- Contas (banco e caixa), plano de contas padrão, lançamentos a pagar e a receber (com parcelas, anexo, baixa,
+  estorno e cancelamento com motivo) e transferências entre contas.
+- Importação do extrato do banco (OFX, CSV, Excel) e conciliação com os lançamentos; repasses dos cooperados trazidos
+  do extrato deles.
+- Resultado gerencial, fluxo de caixa, orçamento anual × realizado e projeção do caixa em três cenários.
+- Análise de viabilidade de projetos (VPL, TIR, retorno) e planilha de lançamentos para o contador (Excel/CSV).
+- A Visão geral passou a mostrar contas vencidas, a vencer, extrato por conciliar e caixa previsto negativo.
+- Só administrador e direção têm acesso.
+
 ### Novo: reuniões, assembleias e atas
 - Convocação (edital), lista de presença, pauta, deliberações e ata, com modelos prontos e editáveis para
   assembleia ordinária e extraordinária, conselho de administração, conselho fiscal, planejamento de plantio e

@@ -1,0 +1,17 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Viabilidade{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1><p>Compare projetos (equipamento, obra, nova linha de produto) pelo retorno: valor presente líquido, taxa interna de retorno e prazo para recuperar o investimento.</p></div>
+  {% if 'financeiro.editar' in permissoes %}<a href="{% url 'projeto_novo' %}" class="btn btn-primary">+ Projeto</a>{% endif %}</div>
+{% include 'financeiro/_abas.html' %}
+<div class="lista">
+  {% for p, a in projetos %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo"><a href="{% url 'projeto' p.pk %}">{{ p.nome }}</a> <span class="selo {% if a.viavel %}selo-ativo{% else %}selo-cancelado{% endif %}">{% if a.viavel %}retorno acima de {{ a.taxa|floatformat:"-2" }}%{% else %}retorno abaixo de {{ a.taxa|floatformat:"-2" }}%{% endif %}</span></div>
+    <div class="discreto">Investimento {{ p.investimento|reais }} · VPL {{ a.vpl|reais }}{% if a.tir is not None %} · TIR {{ a.tir }}% ao ano{% endif %}{% if a.retorno is not None %} · retorno em {{ a.retorno }} anos{% else %} · não se paga no horizonte{% endif %}</div>
+  </div></div>
+  {% empty %}<div class="card"><p class="vazio">Nenhum projeto analisado.</p></div>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Fluxo de caixa{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1><p>Fluxo de caixa de {{ ano }}: o que entrou e saiu das contas (pagamentos e recebimentos efetivos). Transferências entre contas não entram.</p></div></div>
+{% include 'financeiro/_abas.html' %}
+<form method="get" class="filtros"><select name="ano" onchange="this.form.submit()">{% for a in anos %}<option value="{{ a }}" {% if a == ano %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></form>
+<p class="discreto">Saldo no início do ano: <strong>{{ inicial|reais }}</strong></p>
+<div class="card card-tabela tabela"><table><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Líquido</th><th class="num">Saldo</th></tr></thead><tbody>
+  {% for l in linhas %}<tr><td>{{ l.mes }}/{{ ano }}</td><td class="num">{{ l.entradas|reais }}</td><td class="num">{{ l.saidas|reais }}</td><td class="num" {% if l.liquido < 0 %}style="color:var(--perigo);"{% endif %}>{{ l.liquido|reais }}</td><td class="num"><strong>{{ l.saldo|reais }}</strong></td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

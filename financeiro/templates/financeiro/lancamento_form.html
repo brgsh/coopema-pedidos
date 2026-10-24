@@ -1,0 +1,13 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Lançamento{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'lancamentos' %}">← Lançamentos</a>
+  <h1>{% if movimento %}Editar lançamento{% else %}Novo lançamento{% endif %}</h1>
+  <p>Sem data de pagamento, o lançamento fica em aberto (a pagar ou a receber). Transferência não precisa de categoria.</p></div></div>
+<form method="post" enctype="multipart/form-data" class="card">
+  {% csrf_token %}
+  <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  <div class="botoes"><button type="submit" class="btn btn-primary">Salvar</button>{% if not movimento %}<button type="submit" name="outro" value="1" class="btn btn-secondary">Salvar e lançar outro</button>{% endif %}</div>
+</form>
+{% endblock %}

@@ -31,6 +31,7 @@
         {% if 'pedidos' in permissoes %}<a href="{% url 'admin_painel' %}" {% if nome == 'admin_painel' or nome == 'admin_pedidos_cliente' or nome == 'admin_novo_pedido' %}class="ativo"{% endif %}>Painel</a>{% endif %}
         {% if 'gerencial.ver' in permissoes %}<a href="{% url 'visao_geral' %}" {% if area == 'gerencial' %}class="ativo"{% endif %}>Visão geral</a>{% endif %}
         {% if 'fornecimentos.ver' in permissoes %}<a href="{% url 'distribuir' %}" {% if area == 'fornecimentos' %}class="ativo"{% endif %}>Fornecimentos</a>{% endif %}
+        {% if 'financeiro.ver' in permissoes %}<a href="{% url 'financeiro' %}" {% if area == 'financeiro' %}class="ativo"{% endif %}>Financeiro</a>{% endif %}
         {% if 'assembleias.ver' in permissoes %}<a href="{% url 'encontros' %}" {% if area == 'assembleias' %}class="ativo"{% endif %}>Atas e assembleias</a>{% endif %}
         {% if 'atendimento.ver' in permissoes %}<a href="{% url 'solicitacoes' %}" {% if area == 'atendimento' %}class="ativo"{% endif %}>Atendimento{% if novidades_atendimento %} ({{ novidades_atendimento }}){% endif %}</a>{% endif %}
         {% if 'cooperados.ver' in permissoes %}<a href="{% url 'cooperados_lista' %}" {% if area == 'cooperados' %}class="ativo"{% endif %}>Cooperados</a>{% endif %}

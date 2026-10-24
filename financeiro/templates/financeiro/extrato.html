@@ -1,0 +1,45 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Extrato do banco{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1>
+  <p>Importe o extrato do banco (OFX, CSV ou Excel) e concilie com os lançamentos. Importar duas vezes o mesmo extrato não duplica.</p></div></div>
+{% include 'financeiro/_abas.html' %}
+
+{% if 'financeiro.editar' in permissoes %}
+<form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:1.25rem;">
+  {% csrf_token %}
+  <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  <p class="discreto" style="margin-bottom:.5rem;">CSV e Excel: uma coluna "Data", uma "Descrição" (ou "Histórico") e uma "Valor" (negativo = saída) — ou "Crédito" e "Débito".</p>
+  <button type="submit" class="btn btn-primary">Importar</button>
+</form>
+{% endif %}
+
+<form method="get" class="filtros"><select name="ver" onchange="this.form.submit()" aria-label="Mostrar">
+  {% for v, r in opcoes %}<option value="{{ v }}" {% if mostrar == v %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></form>
+
+<div class="lista">
+  {% for l, sugestoes in linhas %}
+  <div class="card" style="margin-bottom:.6rem;">
+    <div class="titulo"><strong>{{ l.valor|reais }}</strong> — {{ l.descricao }} <span class="discreto">· {{ l.data|date:"d/m/Y" }} · {{ l.conta }}</span>
+      {% if l.movimento %}<span class="selo selo-ativo">conciliada</span>{% elif l.ignorada %}<span class="selo selo-neutro">ignorada</span>{% endif %}</div>
+    {% if l.movimento %}<div class="discreto">Lançamento: {{ l.movimento.descricao }}{% if l.movimento.categoria %} ({{ l.movimento.categoria }}){% endif %}</div>{% endif %}
+    {% if 'financeiro.editar' in permissoes %}
+    {% if l.pendente %}
+      {% for m in sugestoes %}<form method="post" action="{% url 'extrato_acao' l.pk 'conciliar' %}" style="margin-top:.4rem;">{% csrf_token %}<input type="hidden" name="movimento" value="{{ m.pk }}">
+        <span class="discreto">Parece ser:</span> {{ m.descricao }} ({{ m.data|date:"d/m" }}){% if m.contraparte %} · {{ m.contraparte }}{% endif %} <button type="submit" class="btn btn-primary btn-sm">Conciliar com este</button></form>{% endfor %}
+      <details style="margin-top:.4rem;"><summary class="btn btn-secondary btn-sm">Criar lançamento</summary>
+        <form method="post" action="{% url 'extrato_acao' l.pk 'criar' %}" class="grade-form" style="margin-top:.4rem;">{% csrf_token %}
+          <div class="campo"><label>Categoria</label><select name="categoria" required>{% for c in categorias %}{% if c.tipo == 'receita' and l.valor > 0 or c.tipo == 'despesa' and l.valor < 0 %}<option value="{{ c.pk }}">{{ c.grupo }} · {{ c.nome }}</option>{% endif %}{% endfor %}</select></div>
+          <div class="campo"><label>Descrição</label><input name="descricao" value="{{ l.descricao }}" maxlength="250"></div>
+          <div class="campo"><label>De/para quem</label><input name="contraparte" maxlength="200"></div>
+          <div class="campo"><button type="submit" class="btn btn-primary btn-sm">Criar e conciliar</button></div></form></details>
+      <form method="post" action="{% url 'extrato_acao' l.pk 'ignorar' %}" style="display:inline;">{% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">Ignorar</button></form>
+    {% elif l.movimento %}<form method="post" action="{% url 'extrato_acao' l.pk 'desfazer' %}" style="margin-top:.4rem;" onsubmit="return confirm('Desfazer a conciliação?');">{% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">Desfazer conciliação</button></form>
+    {% elif l.ignorada %}<form method="post" action="{% url 'extrato_acao' l.pk 'restaurar' %}">{% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">Voltar a conciliar</button></form>{% endif %}
+    {% endif %}
+  </div>
+  {% empty %}<div class="card"><p class="vazio">Nada por aqui.</p></div>{% endfor %}
+</div>
+{% endblock %}

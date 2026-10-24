@@ -1,0 +1,15 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Para o contador{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1><p>Planilha com todos os lançamentos do período (datas, categoria, documento, conta, valor e situação) para o contador.</p></div></div>
+{% include 'financeiro/_abas.html' %}
+<form method="get" class="card">
+  <div class="grade-form">
+    <div class="campo"><label for="i">De</label><input id="i" type="date" name="inicio" value="{{ inicio|date:'Y-m-d' }}"></div>
+    <div class="campo"><label for="f">Até</label><input id="f" type="date" name="fim" value="{{ fim|date:'Y-m-d' }}"></div>
+  </div>
+  <p class="discreto" style="margin-bottom:.75rem;">{{ n }} lançamento{{ n|pluralize }} neste período (os cancelados vão marcados).</p>
+  <div class="botoes"><button type="submit" name="formato" value="xlsx" class="btn btn-primary">↓ Excel (.xlsx)</button><button type="submit" name="formato" value="csv" class="btn btn-secondary">↓ CSV (Excel em português)</button></div>
+</form>
+{% endblock %}

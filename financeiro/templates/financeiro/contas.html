@@ -1,0 +1,19 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Contas e categorias{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1></div></div>
+{% include 'financeiro/_abas.html' %}
+<div class="botoes" style="margin-bottom:.75rem;">{% if 'financeiro.editar' in permissoes %}<a href="{% url 'conta_nova' %}" class="btn btn-primary btn-sm">+ Conta</a><a href="{% url 'categoria_nova' %}" class="btn btn-secondary btn-sm">+ Categoria</a>{% endif %}</div>
+<h2 class="secao" style="margin-top:0;">Contas</h2>
+<div class="card card-tabela tabela"><table><thead><tr><th>Conta</th><th class="num">Saldo hoje</th><th></th></tr></thead><tbody>
+  {% for c, saldo in contas %}<tr><td>{{ c }}{% if not c.ativa %} <span class="selo selo-cancelado">inativa</span>{% endif %}<br><span class="discreto">{{ c.get_tipo_display }} · saldo inicial {{ c.saldo_inicial|reais }} em {{ c.data_saldo|date:"d/m/Y" }}</span></td><td class="num">{{ saldo|reais }}</td>
+    <td class="acoes-celula">{% if 'financeiro.editar' in permissoes %}<a href="{% url 'conta_editar' c.pk %}" class="btn btn-secondary btn-sm">Editar</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="3" class="vazio">Nenhuma conta.</td></tr>{% endfor %}
+</tbody></table></div>
+<h2 class="secao">Plano de contas</h2>
+<div class="card card-tabela tabela"><table><thead><tr><th>Categoria</th><th>Tipo</th><th class="so-largo">Grupo</th><th></th></tr></thead><tbody>
+  {% for c in categorias %}<tr><td>{{ c.nome }}{% if not c.ativa %} <span class="selo selo-cancelado">inativa</span>{% endif %}</td><td>{{ c.get_tipo_display }}</td><td class="so-largo">{{ c.grupo }}</td>
+    <td class="acoes-celula">{% if 'financeiro.editar' in permissoes %}<a href="{% url 'categoria_editar' c.pk %}" class="btn btn-secondary btn-sm">Editar</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Resultado{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Financeiro</h1><p>Receitas e despesas do {{ periodo }}{% if so_pagos %} — só o que já foi pago ou recebido (caixa){% else %} — pela data de vencimento/competência{% endif %}.</p></div></div>
+{% include 'financeiro/_abas.html' %}
+<form method="get" class="filtros">
+  <select name="ano" onchange="this.form.submit()" aria-label="Ano">{% for a in anos %}<option value="{{ a }}" {% if a == ano %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+  <select name="mes" onchange="this.form.submit()" aria-label="Mês"><option value="">Ano todo</option>{% for n, nome in nomes_meses %}<option value="{{ n }}" {% if n == mes %}selected{% endif %}>{{ nome|capfirst }}</option>{% endfor %}</select>
+  <select name="base" onchange="this.form.submit()" aria-label="Base"><option value="">Competência (tudo)</option><option value="caixa" {% if so_pagos %}selected{% endif %}>Só o que foi pago</option></select>
+</form>
+<div class="indicadores">
+  <div class="indicador"><div class="valor" style="color:var(--verde);">{{ r.total_receitas|reais }}</div><div class="rotulo-ind">receitas</div></div>
+  <div class="indicador"><div class="valor">{{ r.total_despesas|reais }}</div><div class="rotulo-ind">despesas</div></div>
+  <div class="indicador"><div class="valor" style="color:{% if r.resultado >= 0 %}var(--verde){% else %}var(--perigo){% endif %};">{{ r.resultado|reais }}</div><div class="rotulo-ind">resultado ({% if r.resultado >= 0 %}sobra{% else %}déficit{% endif %})</div></div>
+</div>
+{% for titulo, grupos, total in blocos %}
+<h2 class="secao">{{ titulo }} — {{ total|reais }}</h2>
+<div class="card card-tabela tabela"><table><tbody>
+  {% for g in grupos %}<tr><th colspan="2" style="background:var(--marrom-claro);">{{ g.grupo }}</th><th class="num" style="background:var(--marrom-claro);">{{ g.total|reais }}</th></tr>
+    {% for i in g.itens %}<tr><td style="padding-left:1.5rem;" colspan="2">{{ i.categoria.nome }}</td><td class="num">{{ i.valor|reais }}</td></tr>{% endfor %}{% empty %}<tr><td class="vazio">Nada no período.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endfor %}
+<h2 class="secao">Mês a mês — {{ ano }}</h2>
+<div class="card card-tabela tabela"><table><thead><tr><th>Mês</th><th class="num">Receitas</th><th class="num">Despesas</th><th class="num">Resultado</th></tr></thead><tbody>
+  {% for m in meses_ano %}<tr><td>{{ m.mes }}/{{ ano }}</td><td class="num">{{ m.receitas|reais }}</td><td class="num">{{ m.despesas|reais }}</td><td class="num" {% if m.resultado < 0 %}style="color:var(--perigo);"{% endif %}>{{ m.resultado|reais }}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="discreto" style="margin-top:.5rem;">Resultado gerencial: serve para decidir, não substitui o balanço do contador. O que sobra após os fundos legais é definido na assembleia.</p>
+{% endblock %}

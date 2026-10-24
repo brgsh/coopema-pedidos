@@ -54,6 +54,9 @@ PERMISSOES = {
     'assembleias.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     'assembleias.editar': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
     'assembleias.configurar': {ADMINISTRADOR, DIRECAO},
+    # Financeiro (caixa, contas a pagar e receber, orçamento): só administrador e direção.
+    'financeiro.ver': {ADMINISTRADOR, DIRECAO},
+    'financeiro.editar': {ADMINISTRADOR, DIRECAO},
     # Caderno de campo: o responsável técnico só enxerga o caderno, onde é administrador (culturas, reuniões de
     # planejamento, ciclos e registros de todos os cooperados).
     'caderno.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO, TECNICO},

@@ -1,0 +1,414 @@
+"""
+Telas do financeiro. Só administrador e direção ('financeiro.ver' consulta, 'financeiro.editar' lança e concilia).
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Q, Sum
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+
+from cooperados.views import _erros
+from fornecimentos.views import _mensagens
+from pedidos.perfis import pode, requer
+
+from . import analise, extrato, servicos
+from .forms import (BaixaForm, CategoriaForm, ContaForm, ImportarForm, MovimentoForm, ProjetoForm)
+from .models import Categoria, Conta, ItemOrcamento, LinhaExtrato, Movimento, Projeto
+
+AREA = {'area': 'financeiro'}
+MESES = ['', 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro',
+         'novembro', 'dezembro']
+
+
+def _data(texto, padrao):
+    try:
+        return date.fromisoformat(texto) if texto else padrao
+    except ValueError:
+        raise Http404
+
+
+def _ano(request):
+    try:
+        ano = int(request.GET.get('ano') or timezone.localdate().year)
+    except ValueError:
+        raise Http404
+    if not 2000 <= ano <= 2100:
+        raise Http404
+    return ano
+
+
+# ─── Painel ──────────────────────────────────────────────────────────────────
+
+@requer('financeiro.ver')
+def painel(request):
+    hoje = timezone.localdate()
+    contas, total = servicos.saldos()
+    inicio = date(hoje.year, hoje.month, 1)
+    do_mes = servicos.resultado(inicio, servicos._mais_meses(inicio, 1) - timedelta(days=1))
+    return render(request, 'financeiro/painel.html', {
+        **AREA, 'aba': 'painel', 'contas': contas, 'total': total, 'aberto': servicos.totais_em_aberto(hoje),
+        'do_mes': do_mes, 'mes_nome': MESES[hoje.month], 'hoje': hoje,
+        'vencidos': servicos.em_aberto(Movimento.DESPESA, hoje, 7)[:8],
+        'a_receber': servicos.em_aberto(Movimento.RECEITA, hoje, 7)[:8],
+        'a_conciliar': LinhaExtrato.objects.filter(movimento__isnull=True, ignorada=False).count(),
+        'repasses': servicos.repasses_nao_trazidos().count(),
+        'sem_conta': not Conta.objects.filter(ativa=True).exists(),
+        'projecao': analise.projetar(meses=4),
+    })
+
+
+# ─── Lançamentos ─────────────────────────────────────────────────────────────
+
+@requer('financeiro.ver')
+def lancamentos(request):
+    hoje = timezone.localdate()
+    situacao = request.GET.get('situacao', 'abertos')
+    lista = Movimento.objects.select_related('categoria', 'conta')
+    if situacao == 'abertos':
+        lista = lista.filter(cancelado=False, data_pagamento__isnull=True)
+    elif situacao == 'vencidos':
+        lista = lista.filter(cancelado=False, data_pagamento__isnull=True, data__lt=hoje)
+    elif situacao == 'pagos':
+        lista = lista.filter(cancelado=False, data_pagamento__isnull=False)
+    elif situacao == 'cancelados':
+        lista = lista.filter(cancelado=True)
+    tipo = request.GET.get('tipo', '')
+    if tipo in dict(Movimento.TIPOS):
+        lista = lista.filter(tipo=tipo)
+    categoria = request.GET.get('categoria', '')
+    if categoria.isdigit():
+        lista = lista.filter(categoria_id=int(categoria))
+    conta = request.GET.get('conta', '')
+    if conta.isdigit():
+        lista = lista.filter(Q(conta_id=int(conta)) | Q(conta_destino_id=int(conta)))
+    inicio, fim = request.GET.get('inicio', ''), request.GET.get('fim', '')
+    if inicio:
+        lista = lista.filter(data__gte=_data(inicio, None))
+    if fim:
+        lista = lista.filter(data__lte=_data(fim, None))
+    busca = request.GET.get('q', '').strip()
+    if busca:
+        lista = lista.filter(Q(descricao__icontains=busca) | Q(contraparte__icontains=busca) | Q(documento__icontains=busca))
+    lista = list(lista.order_by('data', 'pk')[:500])
+    ativos = [m for m in lista if not m.cancelado and m.tipo != Movimento.TRANSFERENCIA]
+    return render(request, 'financeiro/lancamentos.html', {
+        **AREA, 'aba': 'lancamentos', 'lancamentos': lista, 'situacao': situacao, 'tipo': tipo, 'categoria': categoria,
+        'conta': conta, 'inicio': inicio, 'fim': fim, 'busca': busca, 'hoje': hoje, 'tipos': Movimento.TIPOS,
+        'categorias': Categoria.objects.all(), 'contas': Conta.objects.all(),
+        'situacoes': [('abertos', 'Em aberto (a pagar e a receber)'), ('vencidos', 'Vencidos'), ('pagos', 'Pagos e recebidos'),
+                      ('cancelados', 'Cancelados'), ('todos', 'Todos')],
+        'total_receitas': sum((m.valor for m in ativos if m.tipo == Movimento.RECEITA), Decimal('0')),
+        'total_despesas': sum((m.valor for m in ativos if m.tipo == Movimento.DESPESA), Decimal('0')),
+        'diferenca': sum((m.com_sinal() for m in ativos), Decimal('0')),
+    })
+
+
+@requer('financeiro.editar')
+def lancamento_form(request, movimento_id=None):
+    movimento = get_object_or_404(Movimento, pk=movimento_id) if movimento_id else None
+    if movimento and movimento.cancelado:
+        raise Http404
+    inicial = {'tipo': request.GET.get('tipo', Movimento.DESPESA), 'data': timezone.localdate(),
+               'conta': (Conta.objects.filter(ativa=True).first() or None)}
+    form = MovimentoForm(request.POST or None, request.FILES or None, instance=movimento, initial=inicial)
+    if request.method == 'POST':
+        if form.is_valid():
+            try:
+                if movimento:
+                    objeto = form.save(commit=False)
+                    servicos._validar(objeto)
+                    servicos._gravar(objeto, 'editado')
+                    messages.success(request, 'Lançamento salvo.')
+                else:
+                    criados = servicos.lancar(form.save(commit=False), request.user, parcelas=form.cleaned_data['parcelas'])
+                    messages.success(request, f'{len(criados)} lançamento{"s" if len(criados) > 1 else ""} criado'
+                                              f'{"s" if len(criados) > 1 else ""}.')
+                if request.POST.get('outro'):
+                    return redirect(request.path)
+                return redirect('lancamentos')
+            except ValidationError as erro:
+                _mensagens(request, erro)
+        else:
+            _erros(request, form)
+    return render(request, 'financeiro/lancamento_form.html', {
+        **AREA, 'aba': 'lancamentos', 'form': form, 'movimento': movimento})
+
+
+@requer('financeiro.editar')
+def lancamento_acao(request, movimento_id, acao):
+    if request.method != 'POST':
+        raise Http404
+    movimento = get_object_or_404(Movimento, pk=movimento_id)
+    try:
+        if acao == 'baixar':
+            form = BaixaForm(request.POST)
+            if not form.is_valid():
+                raise ValidationError('Informe a data e a conta.')
+            servicos.baixar(movimento, request.user, data=form.cleaned_data['data'], conta=form.cleaned_data['conta'])
+            messages.success(request, f'"{movimento.descricao}": pago.' if movimento.tipo == Movimento.DESPESA
+                             else f'"{movimento.descricao}": recebido.')
+        elif acao == 'estornar':
+            servicos.estornar(movimento, request.user, request.POST.get('motivo'))
+            messages.success(request, 'Baixa desfeita: voltou a ficar em aberto.')
+        elif acao == 'cancelar':
+            servicos.cancelar(movimento, request.user, request.POST.get('motivo'))
+            messages.success(request, 'Lançamento cancelado.')
+        else:
+            raise Http404
+    except ValidationError as erro:
+        _mensagens(request, erro)
+    return redirect(request.POST.get('voltar') or 'lancamentos')
+
+
+# ─── Contas e categorias ─────────────────────────────────────────────────────
+
+@requer('financeiro.ver')
+def contas(request):
+    return render(request, 'financeiro/contas.html', {
+        **AREA, 'aba': 'contas', 'contas': [(c, servicos.saldo_da_conta(c)) for c in Conta.objects.all()],
+        'categorias': Categoria.objects.all()})
+
+
+def _form_simples(request, modelo, formulario, instancia_id, destino, titulo, aba):
+    objeto = get_object_or_404(modelo, pk=instancia_id) if instancia_id else None
+    form = formulario(request.POST or None, instance=objeto)
+    if request.method == 'POST':
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Salvo.')
+            return redirect(destino)
+        _erros(request, form)
+    return render(request, 'financeiro/form_simples.html', {
+        **AREA, 'aba': aba, 'form': form, 'titulo': titulo if not objeto else str(objeto), 'voltar': destino})
+
+
+@requer('financeiro.editar')
+def conta_form(request, conta_id=None):
+    return _form_simples(request, Conta, ContaForm, conta_id, 'contas_financeiras', 'Nova conta', 'contas')
+
+
+@requer('financeiro.editar')
+def categoria_form(request, categoria_id=None):
+    return _form_simples(request, Categoria, CategoriaForm, categoria_id, 'contas_financeiras', 'Nova categoria', 'contas')
+
+
+# ─── Extrato do banco e conciliação ──────────────────────────────────────────
+
+@requer('financeiro.ver')
+def extrato_banco(request):
+    form = ImportarForm(request.POST or None, request.FILES or None)
+    if request.method == 'POST':
+        if not pode(request.user, 'financeiro.editar'):
+            raise PermissionDenied
+        if form.is_valid():
+            try:
+                novas, repetidas = extrato.importar(form.cleaned_data['conta'], form.cleaned_data['arquivo'].name,
+                                                    form.cleaned_data['arquivo'].read())
+            except ValidationError as erro:
+                _mensagens(request, erro)
+            else:
+                messages.success(request, f'{novas} linha{"s" if novas != 1 else ""} nova{"s" if novas != 1 else ""} '
+                                          f'importada{"s" if novas != 1 else ""}'
+                                          + (f' ({repetidas} já estavam no sistema)' if repetidas else '') + '.')
+                return redirect('extrato_banco')
+        else:
+            _erros(request, form)
+    mostrar = request.GET.get('ver', 'pendentes')
+    linhas = LinhaExtrato.objects.select_related('conta', 'movimento')
+    linhas = linhas.filter(movimento__isnull=True, ignorada=False) if mostrar == 'pendentes' else (
+        linhas.filter(ignorada=True) if mostrar == 'ignoradas' else linhas.filter(movimento__isnull=False)
+        if mostrar == 'conciliadas' else linhas)
+    linhas = list(linhas.order_by('data', 'pk')[:300])
+    return render(request, 'financeiro/extrato.html', {
+        **AREA, 'aba': 'extrato', 'form': form, 'mostrar': mostrar,
+        'linhas': [(l, extrato.sugestoes(l) if l.pendente() else []) for l in linhas],
+        'categorias': Categoria.objects.filter(ativa=True),
+        'opcoes': [('pendentes', 'Para conciliar'), ('conciliadas', 'Conciliadas'), ('ignoradas', 'Ignoradas'), ('todas', 'Todas')],
+        'n_pendentes': LinhaExtrato.objects.filter(movimento__isnull=True, ignorada=False).count()})
+
+
+@requer('financeiro.editar')
+def extrato_acao(request, linha_id, acao):
+    if request.method != 'POST':
+        raise Http404
+    linha = get_object_or_404(LinhaExtrato, pk=linha_id)
+    try:
+        if acao == 'conciliar':
+            extrato.conciliar(linha, get_object_or_404(Movimento, pk=request.POST.get('movimento')), request.user)
+            messages.success(request, 'Conciliado.')
+        elif acao == 'criar':
+            categoria = get_object_or_404(Categoria, pk=request.POST.get('categoria'))
+            extrato.criar_lancamento(linha, request.user, categoria, request.POST.get('descricao', ''),
+                                     request.POST.get('contraparte', ''))
+            messages.success(request, 'Lançamento criado e conciliado.')
+        elif acao == 'ignorar':
+            extrato.ignorar(linha, True)
+            messages.success(request, 'Linha ignorada.')
+        elif acao == 'restaurar':
+            extrato.ignorar(linha, False)
+        elif acao == 'desfazer':
+            extrato.desfazer(linha, request.user)
+            messages.success(request, 'Conciliação desfeita.')
+        else:
+            raise Http404
+    except ValidationError as erro:
+        _mensagens(request, erro)
+    return redirect(request.POST.get('voltar') or 'extrato_banco')
+
+
+@requer('financeiro.editar')
+def trazer_repasses(request):
+    if request.method != 'POST':
+        raise Http404
+    conta = get_object_or_404(Conta, pk=request.POST.get('conta'), ativa=True)
+    try:
+        n = servicos.trazer_repasses(conta, request.user)
+    except ValidationError as erro:
+        _mensagens(request, erro)
+    else:
+        messages.success(request, f'{n} repasse{"s" if n != 1 else ""} dos cooperados trazido{"s" if n != 1 else ""} '
+                                  f'para o financeiro.')
+    return redirect('financeiro')
+
+
+# ─── Resultado, caixa, orçamento e projeção ──────────────────────────────────
+
+@requer('financeiro.ver')
+def resultado(request):
+    ano = _ano(request)
+    try:
+        mes = int(request.GET['mes']) if request.GET.get('mes') else None
+    except ValueError:
+        raise Http404
+    if mes is not None and not 1 <= mes <= 12:
+        raise Http404
+    inicio = date(ano, mes or 1, 1)
+    fim = servicos._mais_meses(inicio, 1 if mes else 12) - timedelta(days=1)
+    so_pagos = request.GET.get('base') == 'caixa'
+    r = servicos.resultado(inicio, fim, so_pagos)
+    return render(request, 'financeiro/resultado.html', {
+        **AREA, 'aba': 'resultado', 'ano': ano, 'mes': mes, 'r': r,
+        'meses_ano': servicos.resultado_por_mes(ano), 'so_pagos': so_pagos, 'anos': range(date.today().year - 4,
+                                                                                     date.today().year + 2),
+        'nomes_meses': list(enumerate(MESES))[1:], 'periodo': f'{MESES[mes]} de {ano}' if mes else f'ano de {ano}',
+        'blocos': [('Receitas', r['receitas'], r['total_receitas']), ('Despesas', r['despesas'], r['total_despesas'])]})
+
+
+@requer('financeiro.ver')
+def fluxo(request):
+    ano = _ano(request)
+    inicial, linhas = servicos.fluxo_de_caixa(ano)
+    return render(request, 'financeiro/fluxo.html', {
+        **AREA, 'aba': 'fluxo', 'ano': ano, 'inicial': inicial, 'linhas': linhas, 'nomes': MESES,
+        'anos': range(date.today().year - 4, date.today().year + 2)})
+
+
+def _decimal(texto):
+    try:
+        return Decimal(str(texto).strip().replace('.', '').replace(',', '.') if ',' in str(texto) else str(texto).strip() or '0')
+    except InvalidOperation:
+        raise ValidationError(f'"{texto}" não é um valor.')
+
+
+@requer('financeiro.ver')
+def orcamento(request):
+    ano = _ano(request)
+    if request.method == 'POST':
+        if not pode(request.user, 'financeiro.editar'):
+            raise PermissionDenied
+        try:
+            if request.POST.get('copiar'):
+                n = servicos.copiar_orcamento(int(request.POST['copiar']), ano)
+                messages.success(request, f'Orçamento de {request.POST["copiar"]} copiado ({n} itens).')
+            else:
+                valores = {}
+                for chave, valor in request.POST.items():
+                    if chave.startswith('o_'):
+                        _, categoria, mes = chave.split('_')
+                        valores[(int(categoria), int(mes))] = _decimal(valor)
+                servicos.salvar_orcamento(ano, valores)
+                messages.success(request, f'Orçamento de {ano} salvo.')
+        except (ValidationError, ValueError) as erro:
+            _mensagens(request, erro if isinstance(erro, ValidationError) else ValidationError('Valor inválido.'))
+        return redirect(f'{request.path}?ano={ano}')
+    itens = {(i.categoria_id, i.mes): i.valor for i in ItemOrcamento.objects.filter(ano=ano)}
+    tabela = []
+    for categoria in Categoria.objects.filter(ativa=True):
+        tabela.append({'categoria': categoria, 'meses': [{'mes': m, 'valor': itens.get((categoria.pk, m), '')}
+                                                         for m in range(1, 13)]})
+    return render(request, 'financeiro/orcamento.html', {
+        **AREA, 'aba': 'orcamento', 'ano': ano, 'tabela': tabela, 'analise': servicos.orcamento(ano),
+        'anos': range(date.today().year - 1, date.today().year + 3), 'meses': MESES[1:], 'tem_anterior': ItemOrcamento.objects.filter(
+            ano=ano - 1).exists() and not ItemOrcamento.objects.filter(ano=ano).exists()})
+
+
+@requer('financeiro.ver')
+def projecao(request):
+    try:
+        meses = max(1, min(24, int(request.GET.get('meses') or 6)))
+        pess_r, pess_d = (Decimal(request.GET.get('pess_r') or '-15'), Decimal(request.GET.get('pess_d') or '10'))
+        otim_r, otim_d = (Decimal(request.GET.get('otim_r') or '10'), Decimal(request.GET.get('otim_d') or '-5'))
+    except (ValueError, InvalidOperation):
+        raise Http404
+    cenarios = [(nome, r, d, analise.projetar(meses, r, d)) for nome, r, d in
+                (('Pessimista', pess_r, pess_d), ('Base', Decimal('0'), Decimal('0')), ('Otimista', otim_r, otim_d))]
+    return render(request, 'financeiro/projecao.html', {
+        **AREA, 'aba': 'projecao', 'meses': meses, 'cenarios': cenarios, 'saldo_hoje': servicos.saldos()[1],
+        'pess_r': pess_r, 'pess_d': pess_d, 'otim_r': otim_r, 'otim_d': otim_d, 'nomes': MESES})
+
+
+# ─── Viabilidade ─────────────────────────────────────────────────────────────
+
+@requer('financeiro.ver')
+def projetos(request):
+    return render(request, 'financeiro/projetos.html', {
+        **AREA, 'aba': 'viabilidade', 'projetos': [(p, analise.analisar(p)) for p in Projeto.objects.all()]})
+
+
+@requer('financeiro.editar')
+def projeto_form(request, projeto_id=None):
+    projeto = get_object_or_404(Projeto, pk=projeto_id) if projeto_id else None
+    form = ProjetoForm(request.POST or None, instance=projeto)
+    if request.method == 'POST':
+        if form.is_valid():
+            objeto = form.save(commit=False)
+            if not objeto.pk:
+                objeto.criado_por = request.user
+            objeto.save()
+            return redirect('projeto', objeto.pk)
+        _erros(request, form)
+    return render(request, 'financeiro/projeto_form.html', {**AREA, 'aba': 'viabilidade', 'form': form, 'projeto': projeto})
+
+
+@requer('financeiro.ver')
+def projeto(request, projeto_id):
+    projeto = get_object_or_404(Projeto, pk=projeto_id)
+    return render(request, 'financeiro/projeto.html', {
+        **AREA, 'aba': 'viabilidade', 'projeto': projeto, 'a': analise.analisar(projeto)})
+
+
+# ─── Exportação para o contador ──────────────────────────────────────────────
+
+@requer('financeiro.ver')
+def exportar(request):
+    hoje = timezone.localdate()
+    inicio = _data(request.GET.get('inicio'), date(hoje.year, 1, 1))
+    fim = _data(request.GET.get('fim'), hoje)
+    formato = request.GET.get('formato')
+    if formato in ('xlsx', 'csv'):
+        nome = f'lancamentos_{inicio:%Y%m%d}_{fim:%Y%m%d}.{formato}'
+        if formato == 'xlsx':
+            resposta = HttpResponse(analise.exportar_xlsx(inicio, fim), content_type=(
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))
+        else:
+            resposta = HttpResponse(analise.exportar_csv(inicio, fim), content_type='text/csv; charset=utf-8')
+        resposta['Content-Disposition'] = f'attachment; filename="{nome}"'
+        return resposta
+    return render(request, 'financeiro/exportar.html', {
+        **AREA, 'aba': 'exportar', 'inicio': inicio, 'fim': fim,
+        'n': Movimento.objects.filter(data__range=(inicio, fim)).count()})

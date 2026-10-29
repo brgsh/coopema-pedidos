@@ -22,6 +22,8 @@ VICE_PRESIDENTE = 'vice_presidente'
 TESOUREIRO = 'tesoureiro'
 SECRETARIO = 'secretario'
 CONSELHO_FISCAL = 'conselho_fiscal'
+# Contabilidade externa (art. 36, § 1º, e; art. 48): só consulta o que precisa para a escrituração.
+CONTADOR = 'contador'
 COOPERADO = 'cooperado'
 CLIENTE = 'cliente'
 
@@ -36,6 +38,7 @@ PERFIS_EQUIPE = [
     (TESOUREIRO, 'Tesoureiro'),
     (SECRETARIO, 'Secretário'),
     (CONSELHO_FISCAL, 'Conselho Fiscal'),
+    (CONTADOR, 'Contador(a)'),
 ]
 NOMES = dict(PERFIS_EQUIPE, **{COOPERADO: 'Cooperado', CLIENTE: 'Cliente'})
 
@@ -48,6 +51,9 @@ CARGOS = CARGOS_ADMINISTRACAO + (CONSELHO_FISCAL,)
 GESTAO = {ADMINISTRADOR, DIRECAO, PRESIDENTE, VICE_PRESIDENTE}
 # O Conselho Fiscal tem acesso a quaisquer livros, contas e documentos (art. 44, § 1º), mas só para consultar.
 CONSULTA = {CONSELHO_FISCAL}
+# O contador consulta o dinheiro e o que o comprova: financeiro (com a exportação), capital e Livro de Matrícula,
+# vendas e repasses aos cooperados e as atas (aprovação de contas, sobras, autorizações). Não grava nada.
+CONTABIL = {CONTADOR}
 
 # Ação → perfis que podem. Ações novas entram aqui, nunca espalhadas pelas views.
 PERMISSOES = {
@@ -55,14 +61,14 @@ PERMISSOES = {
     # Pedidos dos colégios, clientes, produtos, contratos: gestão e administrativo (consulta e edição juntas).
     'pedidos': GESTAO | {ADMINISTRATIVO},
     'auditoria': GESTAO | CONSULTA,
-    'cooperados.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, SECRETARIO, TESOUREIRO},
+    'cooperados.ver': GESTAO | CONSULTA | CONTABIL | {ADMINISTRATIVO, SECRETARIO, TESOUREIRO},
     # Cadastro dos cooperados e Livro de Matrícula: administrativo e secretário.
     'cooperados.editar': {ADMINISTRADOR, ADMINISTRATIVO, SECRETARIO},
     # Capital social e Livro de Matrícula (art. 16 e 47): tesoureiro recebe as parcelas, secretário escritura o livro.
     'capital.editar': GESTAO | {TESOUREIRO, SECRETARIO},
     # Pedidos aos cooperados, conferência de entregas e de NFs, lançamentos do extrato. O tesoureiro efetua os
     # pagamentos aos associados (art. 41), então lança repasses.
-    'fornecimentos.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TESOUREIRO},
+    'fornecimentos.ver': GESTAO | CONSULTA | CONTABIL | {ADMINISTRATIVO, TESOUREIRO},
     'fornecimentos.editar': {ADMINISTRADOR, ADMINISTRATIVO, TESOUREIRO},
     # Solicitações dos cooperados à direção e avisos/convocações.
     'atendimento.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, SECRETARIO},
@@ -76,11 +82,11 @@ PERMISSOES = {
     'gerencial.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, SECRETARIO, TESOUREIRO},
     'gerencial.financeiro': GESTAO | CONSULTA | {TESOUREIRO},
     # Reuniões, assembleias e atas: o secretário lavra as atas e guarda os livros (art. 39).
-    'assembleias.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, SECRETARIO, TESOUREIRO},
+    'assembleias.ver': GESTAO | CONSULTA | CONTABIL | {ADMINISTRATIVO, SECRETARIO, TESOUREIRO},
     'assembleias.editar': GESTAO | {ADMINISTRATIVO, SECRETARIO},
     'assembleias.configurar': GESTAO | {SECRETARIO},
     # Financeiro (caixa, contas a pagar e receber, orçamento): gestão e tesoureiro; Conselho Fiscal só consulta.
-    'financeiro.ver': GESTAO | CONSULTA | {TESOUREIRO},
+    'financeiro.ver': GESTAO | CONSULTA | CONTABIL | {TESOUREIRO},
     'financeiro.editar': GESTAO | {TESOUREIRO},
     # Caderno de campo: o responsável técnico só enxerga o caderno, onde é administrador (culturas, reuniões de
     # planejamento, ciclos e registros de todos os cooperados).

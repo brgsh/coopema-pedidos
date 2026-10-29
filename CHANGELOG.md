@@ -5,6 +5,10 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: perfil Contador(a)
+- Acesso só de consulta ao financeiro (com a exportação), capital e Livro de Matrícula, cooperados, vendas e repasses e atas.
+  Cadastra-se em Cadastros → Equipe, com o perfil "Contador(a)"; ao entrar, cai direto no Financeiro.
+
 ### Novo: plano de contas completo e ligado
 - 74 categorias com código (1 receitas, 2 despesas, 3 patrimoniais), operação, marca patrimonial e exigência de assembleia.
   Vendas separadas por programa; despesas de comercialização, trator, pessoal, administração, impostos e financeiras; contas de

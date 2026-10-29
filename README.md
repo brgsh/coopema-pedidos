@@ -243,6 +243,7 @@ do mandato (o fim sai sozinho: 3 anos no Conselho de Administração, 1 ano no C
 | **Presidente** e **Vice-Presidente** | Gestão como a Direção: pedidos, financeiro, atas, trator, auditoria. Não cuidam da equipe. |
 | **Tesoureiro** | Financeiro (lança, concilia, orçamento), repasses aos cooperados, números; consulta cooperados, atas e entregas. |
 | **Secretário** | Atas e assembleias (inclusive modelos), cadastro dos cooperados (Livro de Matrícula), atendimento e avisos. |
+| **Contador(a)** | Só consulta, sem gravar nada: financeiro inteiro (lançamentos, extrato do banco, resultado, sobras e fundos, fluxo, orçamento, plano de contas e a exportação para o contador), capital social e Livro de Matrícula, cooperados, vendas e repasses (Fornecimentos) e as atas. Entra direto no Financeiro. Não precisa ser associado nem tem mandato. |
 | **Conselho Fiscal** | **Só consulta, em tudo** (financeiro, extratos e conciliação, atas, cooperados, entregas, trator, caderno, auditoria); não altera nada. |
 
 Regras conferidas no cadastro: uma pessoa por cargo do Conselho de Administração; 3 titulares no Conselho Fiscal;

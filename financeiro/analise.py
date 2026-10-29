@@ -144,7 +144,7 @@ def projetar(meses=6, var_receitas=ZERO, var_despesas=ZERO, hoje=None, usar_taxa
 # ─── Exportação para o contador ──────────────────────────────────────────────
 
 CABECALHO = ['Data (vencimento/competência)', 'Data do pagamento', 'Tipo', 'Categoria', 'Grupo', 'Descrição',
-             'De/para quem', 'Documento', 'Conta', 'Conta destino', 'Valor', 'Situação']
+             'De/para quem', 'Documento', 'Conta', 'Conta destino', 'Valor', 'Situação', 'Código da categoria']
 
 
 def linhas_para_o_contador(inicio, fim):
@@ -154,7 +154,7 @@ def linhas_para_o_contador(inicio, fim):
         yield [m.data, m.data_pagamento, m.get_tipo_display().split(' (')[0],
                m.categoria.nome if m.categoria else '', m.categoria.grupo if m.categoria else '', m.descricao,
                m.contraparte, m.documento, m.conta.nome if m.conta else '', m.conta_destino.nome if m.conta_destino else '',
-               m.valor, m.situacao()]
+               m.valor, m.situacao(), m.categoria.codigo if m.categoria else '']
 
 
 def exportar_xlsx(inicio, fim):
@@ -168,7 +168,7 @@ def exportar_xlsx(inicio, fim):
         celula.font = Font(bold=True)
     for linha in linhas_para_o_contador(inicio, fim):
         planilha.append(linha)
-    for coluna, largura in zip('ABCDEFGHIJKL', (14, 14, 13, 38, 18, 50, 28, 16, 24, 24, 14, 12)):
+    for coluna, largura in zip('ABCDEFGHIJKLM', (14, 14, 13, 38, 18, 50, 28, 16, 24, 24, 14, 12, 12)):
         planilha.column_dimensions[coluna].width = largura
     for linha in planilha.iter_rows(min_row=2):
         linha[0].number_format = linha[1].number_format = 'DD/MM/YYYY'

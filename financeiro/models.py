@@ -53,14 +53,17 @@ class Categoria(models.Model):
     RECEITA, DESPESA = 'receita', 'despesa'
     TIPOS = [(RECEITA, 'Receita'), (DESPESA, 'Despesa')]
 
+    codigo = models.CharField('código', max_length=20, blank=True,
+                              help_text='Posição no plano de contas, ex.: 2.4.01 (1 receitas, 2 despesas, 3 patrimoniais).')
     nome = models.CharField(max_length=120)
     tipo = models.CharField(max_length=10, choices=TIPOS)
     grupo = models.CharField(max_length=80, blank=True, help_text='Agrupa no resultado. Ex.: Pessoal, Máquinas.')
     chave = models.SlugField(max_length=40, blank=True, help_text='Uso interno do sistema; não mude.')
     ativa = models.BooleanField(default=True)
-    COMERCIALIZACAO, TRATOR, OUTRAS = 'comercializacao', 'trator', 'outras'
+    COMERCIALIZACAO, TRATOR, OUTRAS, NAO_ASSOCIADOS = 'comercializacao', 'trator', 'outras', 'nao_associados'
     OPERACOES = [('', 'Administrativa (rateada entre as operações)'), (COMERCIALIZACAO, 'Comercialização da produção'),
-                 (TRATOR, 'Serviços de trator'), (OUTRAS, 'Outras operações')]
+                 (TRATOR, 'Serviços de trator'), (OUTRAS, 'Outras operações'),
+                 (NAO_ASSOCIADOS, 'Operações com não associados (resultado vai ao FATES)')]
     operacao = models.CharField(
         'operação', max_length=20, choices=OPERACOES, blank=True,
         help_text='Para apurar as sobras por natureza da operação (art. 50 do estatuto). Despesa sem operação é '
@@ -78,12 +81,13 @@ class Categoria(models.Model):
     class Meta:
         verbose_name = 'Categoria'
         verbose_name_plural = 'Categorias'
-        ordering = ['tipo', 'grupo', 'nome']
+        ordering = ['codigo', 'tipo', 'grupo', 'nome']
         constraints = [models.UniqueConstraint(fields=['tipo', 'nome'], name='categoria_unica'),
-                       models.UniqueConstraint(fields=['chave'], condition=~Q(chave=''), name='categoria_chave_unica')]
+                       models.UniqueConstraint(fields=['chave'], condition=~Q(chave=''), name='categoria_chave_unica'),
+                       models.UniqueConstraint(fields=['codigo'], condition=~Q(codigo=''), name='categoria_codigo_unico')]
 
     def __str__(self):
-        return self.nome
+        return f'{self.codigo} {self.nome}' if self.codigo else self.nome
 
 
 class Movimento(models.Model):

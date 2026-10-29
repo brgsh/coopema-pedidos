@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: plano de contas completo e ligado
+- 74 categorias com código (1 receitas, 2 despesas, 3 patrimoniais), operação, marca patrimonial e exigência de assembleia.
+  Vendas separadas por programa; despesas de comercialização, trator, pessoal, administração, impostos e financeiras; contas de
+  uso do FATES.
+- Operações com não associados: resultado positivo vai inteiro ao FATES (Lei 5.764/71, art. 87).
+- Categorias antigas aproveitadas e religadas sem apagar nada; aviso das categorias fora do plano; código na exportação ao contador.
+- "Compra de equipamentos e obras" passou a ser patrimonial (investimento não é despesa do exercício).
+
 ### Novo: sobras e fundos, autorização da assembleia, livros e restituição parcelada
 - **Sobras e fundos** (arts. 49 a 52): resultado por natureza da operação, administrativas rateadas, 10% Reserva e 5% FATES
   (mínimos), restante decidido pela assembleia, distribuição e perdas pelo movimento de cada associado, lançadas nos extratos.

@@ -12,8 +12,13 @@
     <td class="acoes-celula">{% if 'financeiro.editar' in permissoes %}<a href="{% url 'conta_editar' c.pk %}" class="btn btn-secondary btn-sm">Editar</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="3" class="vazio">Nenhuma conta.</td></tr>{% endfor %}
 </tbody></table></div>
 <h2 class="secao">Plano de contas</h2>
-<div class="card card-tabela tabela"><table><thead><tr><th>Categoria</th><th>Tipo</th><th class="so-largo">Grupo</th><th></th></tr></thead><tbody>
-  {% for c in categorias %}<tr><td>{{ c.nome }}{% if not c.ativa %} <span class="selo selo-cancelado">inativa</span>{% endif %}</td><td>{{ c.get_tipo_display }}</td><td class="so-largo">{{ c.grupo }}</td>
+<p class="discreto" style="margin-bottom:.5rem;">1 receitas, 2 despesas, 3 movimentos patrimoniais (entram no caixa, ficam fora do resultado). A operação diz onde a categoria entra na apuração das sobras (art. 50 do estatuto); despesa sem operação é administrativa e é rateada.</p>
+{% if fora_do_plano %}<div class="aviso aviso-atencao">{{ fora_do_plano }} categoria{{ fora_do_plano|pluralize }} ativa{{ fora_do_plano|pluralize }} sem código, fora do plano: abra e informe código e operação para entrarem certo nas sobras.</div>{% endif %}
+<div class="card card-tabela tabela"><table><thead><tr><th>Código</th><th>Categoria</th><th class="so-largo">Operação</th><th></th></tr></thead><tbody>
+  {% for c in categorias %}{% ifchanged c.grupo %}<tr><td colspan="4"><strong>{{ c.grupo|default:"Sem grupo" }}</strong> <span class="discreto">· {{ c.get_tipo_display|lower }}</span></td></tr>{% endifchanged %}
+  <tr><td>{{ c.codigo|default:"—" }}</td>
+    <td>{{ c.nome }}{% if not c.ativa %} <span class="selo selo-cancelado">inativa</span>{% endif %}{% if c.patrimonial %} <span class="selo selo-neutro">fora do resultado</span>{% endif %}{% if c.autorizacao %} <span class="selo selo-atencao">{% if c.autorizacao == 'extraordinaria' %}exige AGE{% else %}exige assembleia{% endif %}</span>{% endif %}</td>
+    <td class="so-largo">{% if c.patrimonial %}—{% else %}{{ c.get_operacao_display }}{% endif %}</td>
     <td class="acoes-celula">{% if 'financeiro.editar' in permissoes %}<a href="{% url 'categoria_editar' c.pk %}" class="btn btn-secondary btn-sm">Editar</a>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
 {% endblock %}

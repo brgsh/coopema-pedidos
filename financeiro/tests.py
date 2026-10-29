@@ -30,7 +30,7 @@ class Base(TestCase):
         self.vendas = Categoria.objects.get(chave='vendas')
         self.taxa = Categoria.objects.get(chave='taxa_vendas')
         self.repasses = Categoria.objects.get(chave='repasses')
-        self.energia = Categoria.objects.get(nome='Energia, água e internet')
+        self.energia = Categoria.objects.get(chave='energia')
 
     def _equipe(self, nome, perfil):
         user = User.objects.create_user(nome, password='x', is_staff=True)

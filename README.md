@@ -187,6 +187,25 @@ tesoureiro e secretário; os demais só consultam.
 - A Visão geral avisa de parcelas atrasadas, de desligados com capital a restituir e de capital realizado abaixo de R$ 3.000
   (o art. 16 é ambíguo nesse ponto: confirme com a assessoria jurídica).
 
+### Plano de contas (Financeiro → Contas e categorias)
+Plano gerencial completo, com código, em três blocos: **1 Receitas**, **2 Despesas** e **3 Movimentos patrimoniais** (entram e
+saem do caixa mas não são receita nem despesa: capital social, financiamentos, imóveis, máquinas e obras, uso do FATES).
+- **Receitas:** vendas separadas por programa (PNAE Estadual, PNAE Municipal, PAA, GHC e contratos, vendas diretas e outras), taxa
+  administrativa, serviços de trator (horas, deslocamento, aluguel de implementos), contribuições, projetos e convênios, receitas
+  financeiras, operações com não associados e outras.
+- **Despesas:** comercialização (repasses, fretes, combustível e manutenção das entregas, embalagens, certificação, Funrural),
+  máquinas e trator, pessoal, administração (contador, auditoria, cartório e registro de atas, editais, OCB/OCERGS...), impostos,
+  despesas financeiras, compras de não associados e outras.
+- **Ligação de cada categoria:** a **operação** (onde entra na apuração das sobras; despesa sem operação é administrativa e é
+  rateada), se é **patrimonial** (fora do resultado) e se **exige autorização da assembleia** (auditoria, financiamentos, compra de
+  imóveis; venda ou oneração de imóveis exige extraordinária).
+- **Operações com não associados** (Lei 5.764/71, arts. 85 a 87): o resultado positivo vai **todo ao FATES**, sem distribuição.
+- O uso do FATES tem três contas (assistência técnica, educação cooperativista, assistência social, art. 52) e todas baixam o saldo do fundo.
+- Ao atualizar, as categorias antigas são aproveitadas (pela chave ou pelo nome) e ganham código e ligação; **nada é apagado**.
+  Categorias criadas pela equipe ficam sem código e a tela avisa, para que se informe código e operação.
+- A exportação para o contador leva o código da categoria. **O contador deve conferir** o plano e a correspondência com o plano
+  contábil oficial (NBC ITG 2004, ato cooperativo e não cooperativo).
+
 ### Sobras, perdas e fundos (Financeiro → Sobras e fundos)
 Conforme os arts. 49 a 52 do estatuto. Quem pode apurar: administrador, direção, presidente, vice e tesoureiro; o Conselho Fiscal consulta.
 - **Resultado por natureza da operação (art. 50):** cada categoria do plano de contas tem uma *operação* (comercialização,

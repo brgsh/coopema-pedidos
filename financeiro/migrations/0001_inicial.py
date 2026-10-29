@@ -10,9 +10,39 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+# Plano inicial (congelado aqui: o plano atual está em financeiro/padroes.py)
+CATEGORIAS = [
+    # Receitas
+    ('receita', 'Vendas', 'Vendas de produtos dos cooperados (valor bruto)', 'vendas'),
+    ('receita', 'Taxa e serviços', 'Taxa administrativa sobre vendas', 'taxa_vendas'),
+    ('receita', 'Taxa e serviços', 'Serviços de trator', 'trator'),
+    ('receita', 'Taxa e serviços', 'Contribuições e mensalidades dos cooperados', 'contribuicoes'),
+    ('receita', 'Outras receitas', 'Subvenções, convênios e projetos', 'subvencoes'),
+    ('receita', 'Outras receitas', 'Rendimentos de aplicações', 'rendimentos'),
+    ('receita', 'Outras receitas', 'Outras receitas', ''),
+    # Despesas
+    ('despesa', 'Cooperados', 'Repasses aos cooperados (pagamento da produção)', 'repasses'),
+    ('despesa', 'Pessoal', 'Salários e encargos', ''),
+    ('despesa', 'Pessoal', 'Pró-labore e honorários', ''),
+    ('despesa', 'Máquinas', 'Combustível do trator', 'combustivel'),
+    ('despesa', 'Máquinas', 'Manutenção e peças do trator e implementos', 'manutencao'),
+    ('despesa', 'Operação', 'Transporte e fretes', ''),
+    ('despesa', 'Operação', 'Embalagens e caixas', ''),
+    ('despesa', 'Operação', 'Energia, água e internet', ''),
+    ('despesa', 'Operação', 'Material de escritório e limpeza', ''),
+    ('despesa', 'Administração', 'Contador e assessoria jurídica', ''),
+    ('despesa', 'Administração', 'Aluguel e condomínio', ''),
+    ('despesa', 'Administração', 'Tarifas bancárias', ''),
+    ('despesa', 'Administração', 'Reuniões, assembleias e eventos', ''),
+    ('despesa', 'Impostos', 'Impostos e taxas', ''),
+    ('despesa', 'Cooperados', 'Assistência técnica e capacitação (FATES)', 'fates'),
+    ('despesa', 'Investimentos', 'Compra de equipamentos e obras', 'investimentos'),
+    ('despesa', 'Outras despesas', 'Outras despesas', ''),
+]
+
+
 def plano_de_contas(apps, schema_editor):
     """Cria o plano de contas padrão (editável depois)."""
-    from financeiro.padroes import CATEGORIAS
     Categoria = apps.get_model('financeiro', 'Categoria')
     for tipo, grupo, nome, chave in CATEGORIAS:
         Categoria.objects.get_or_create(tipo=tipo, nome=nome, defaults={'grupo': grupo, 'chave': chave})

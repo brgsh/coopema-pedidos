@@ -171,7 +171,8 @@ def lancamento_acao(request, movimento_id, acao):
 def contas(request):
     return render(request, 'financeiro/contas.html', {
         **AREA, 'aba': 'contas', 'contas': [(c, servicos.saldo_da_conta(c)) for c in Conta.objects.all()],
-        'categorias': Categoria.objects.all()})
+        'categorias': sorted(Categoria.objects.all(), key=lambda c: (c.codigo == '', c.codigo, c.tipo, c.nome)),
+        'fora_do_plano': Categoria.objects.filter(codigo='', ativa=True).count()})
 
 
 def _form_simples(request, modelo, formulario, instancia_id, destino, titulo, aba):

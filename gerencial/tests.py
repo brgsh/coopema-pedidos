@@ -191,7 +191,7 @@ class FinanceiroNaVisaoGeralTests(Base):
     def test_pendencias_financeiras(self):
         from financeiro.models import Categoria, Conta, LinhaExtrato, Movimento
         conta = Conta.objects.create(nome='Banco', saldo_inicial=D('100'), data_saldo=self.hoje - timedelta(days=30))
-        luz = Categoria.objects.get(nome='Energia, água e internet')
+        luz = Categoria.objects.get(chave='energia')
         for dias, valor in ((-5, '200'), (3, '50')):
             Movimento.objects.create(tipo='despesa', descricao='Conta', categoria=luz, valor=D(valor),
                                      data=self.hoje + timedelta(days=dias), criado_por=self.admin)

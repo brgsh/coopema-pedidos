@@ -25,7 +25,7 @@ from .models import Apuracao, Categoria, Movimento, RateioSobra
 ZERO = D('0.00')
 CENTAVO = D('0.01')
 OPERACOES = [(Categoria.COMERCIALIZACAO, 'Comercialização da produção'), (Categoria.TRATOR, 'Serviços de trator'),
-             (Categoria.OUTRAS, 'Outras operações')]
+             (Categoria.OUTRAS, 'Outras operações'), (Categoria.NAO_ASSOCIADOS, 'Operações com não associados')]
 
 
 def _q(valor):
@@ -84,7 +84,8 @@ def saldo_do_fates(antes_de=None):
     apuradas = Apuracao.objects.filter(status=Apuracao.APROVADA)
     if antes_de:
         apuradas = apuradas.filter(ano__lt=antes_de)
-    gasto = Movimento.objects.filter(cancelado=False, categoria__chave='fates', tipo=Movimento.DESPESA)
+    from .padroes import CHAVES_FATES
+    gasto = Movimento.objects.filter(cancelado=False, categoria__chave__in=CHAVES_FATES, tipo=Movimento.DESPESA)
     if antes_de:
         gasto = gasto.filter(data__year__lt=antes_de)
     return sum((a.fates for a in apuradas), ZERO) - (gasto.aggregate(t=Sum('valor'))['t'] or ZERO)
@@ -109,7 +110,7 @@ def resultado_por_operacao(ano):
     if sum(base) == ZERO:
         base = [l['receitas'] for l in linhas]
     if sum(base) == ZERO:
-        base = [ZERO, ZERO, D('1')]  # nada para proporcionar: tudo em "outras"
+        base = [D('1') if o == Categoria.OUTRAS else ZERO for o, _ in OPERACOES]  # nada a proporcionar: tudo em "outras"
     total_base = sum(base)
     rateios = [_q(indiretas * b / total_base) for b in base]
     rateios[base.index(max(base))] += indiretas - sum(rateios)
@@ -135,8 +136,12 @@ def apurar(ano, *, perc_reserva=None, perc_fates=None):
     sobras = perdas = reserva = fates = restante = ZERO
     sobra_de, perda_de = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
     for l in linhas:
-        mov = movimentos[l['operacao']] or movimentos[Categoria.OUTRAS]
-        if l['resultado'] > ZERO:
+        mov = movimentos.get(l['operacao']) or movimentos[Categoria.OUTRAS]
+        if l['resultado'] > ZERO and l['operacao'] == Categoria.NAO_ASSOCIADOS:
+            # Resultado de operações com não associados vai todo ao FATES (Lei 5.764/71, art. 87): não se distribui.
+            l.update(sobra=l['resultado'], reserva=ZERO, fates=l['resultado'], restante=ZERO, perda=ZERO)
+            sobras, fates = sobras + l['sobra'], fates + l['fates']
+        elif l['resultado'] > ZERO:
             r, f = _q(l['resultado'] * pr / 100), _q(l['resultado'] * pf / 100)
             l.update(sobra=l['resultado'], reserva=r, fates=f, restante=l['resultado'] - r - f, perda=ZERO)
             sobras, reserva, fates, restante = sobras + l['sobra'], reserva + r, fates + f, restante + l['restante']
@@ -149,7 +154,7 @@ def apurar(ano, *, perc_reserva=None, perc_fates=None):
     rateada = perdas - coberta
     for l in linhas:
         if l['perda'] and rateada:
-            mov = movimentos[l['operacao']] or movimentos[Categoria.OUTRAS]
+            mov = movimentos.get(l['operacao']) or movimentos[Categoria.OUTRAS]
             for c, v in _partes(_q(rateada * l['perda'] / perdas), mov).items():
                 perda_de[c] += v
     apuracao.perc_reserva, apuracao.perc_fates = pr, pf

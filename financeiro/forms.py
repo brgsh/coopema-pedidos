@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Case, When
 
 from pedidos.forms import DATA
 from pedidos.models import _validar_arquivo
@@ -23,8 +24,10 @@ class MovimentoForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['categoria'].queryset = Categoria.objects.filter(ativa=True)
-        self.fields['categoria'].label_from_instance = lambda c: f'{c.get_tipo_display()} — {c.grupo + " · " if c.grupo else ""}{c.nome}'
+        self.fields['categoria'].queryset = Categoria.objects.filter(ativa=True).order_by(
+            Case(When(codigo='', then=1), default=0), 'codigo', 'tipo', 'nome')
+        self.fields['categoria'].label_from_instance = lambda c: (f'{c.codigo + " " if c.codigo else ""}'
+                                                                  f'{c.grupo + " · " if c.grupo else ""}{c.nome}')
         self.fields['conta'].queryset = self.fields['conta_destino'].queryset = Conta.objects.filter(ativa=True)
         from assembleias.models import Encontro
         self.fields['autorizacao'].queryset = Encontro.objects.filter(
@@ -53,7 +56,7 @@ class ContaForm(forms.ModelForm):
 class CategoriaForm(forms.ModelForm):
     class Meta:
         model = Categoria
-        fields = ['nome', 'tipo', 'grupo', 'operacao', 'autorizacao', 'ativa']
+        fields = ['codigo', 'nome', 'tipo', 'grupo', 'operacao', 'patrimonial', 'autorizacao', 'ativa']
 
 
 class ImportarForm(forms.Form):

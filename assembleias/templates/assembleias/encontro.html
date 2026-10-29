@@ -11,11 +11,13 @@
 </div>
 
 {% for a in avisos %}<div class="aviso aviso-atencao">{{ a }}</div>{% endfor %}
+{% for a in avisos_ata %}<div class="aviso aviso-perigo">{{ a }}</div>{% endfor %}
+{% if orientacao_age %}<div class="aviso aviso-info"><strong>Assembleia extraordinária</strong>{{ orientacao_age }}</div>{% endif %}
 {% if encontro.travada %}<div class="aviso aviso-info"><strong>Ata assinada e arquivada.</strong> Para mudar algo, reabra com um motivo (no fim desta página).{% if encontro.arquivo %} <a href="{% url 'encontro_ata_arquivo' encontro.pk %}" target="_blank">📄 Ver a ata assinada</a>{% endif %}</div>{% endif %}
-{% if encontro.assembleia %}
+{% if encontro.exige_quorum %}
 <div class="indicadores">
-  <div class="indicador"><div class="valor">{{ aptos }}</div><div class="rotulo-ind">associados em condições de votar</div></div>
-  <div class="indicador"><div class="valor">{{ quorum }}</div><div class="rotulo-ind">quórum da {{ encontro.get_convocacao_display }}</div></div>
+  {% if encontro.assembleia %}<div class="indicador"><div class="valor">{{ aptos }}</div><div class="rotulo-ind">associados existentes na data do edital</div></div>{% endif %}
+  <div class="indicador"><div class="valor">{{ quorum }}</div><div class="rotulo-ind">quórum exigido: {{ regra_do_quorum }}</div></div>
   <div class="indicador"><div class="valor" style="color:{% if presentes >= quorum %}var(--verde){% else %}var(--perigo){% endif %};">{{ presentes }}</div><div class="rotulo-ind">presentes {% if presentes >= quorum %}— quórum atingido{% else %}— falta quórum{% endif %}</div></div>
 </div>
 {% endif %}
@@ -66,8 +68,12 @@
   {% csrf_token %}<input type="hidden" name="acao" value="presenca"><input type="hidden" name="ancora" value="presenca">
   <div class="botoes" style="margin-bottom:.75rem;"><a href="{% url 'encontro_presenca' encontro.pk %}" class="btn btn-secondary btn-sm" target="_blank">🖨 Lista de presença para assinar</a></div>
   <div style="columns:2 14rem;">
-    {% for p in presencas %}<label class="caixa" style="break-inside:avoid;"><input type="checkbox" name="presente" value="{{ p.pk }}" {% if p.presente %}checked{% endif %}> {{ p.nome }}</label>{% endfor %}
+    {% for p in presencas %}<label class="caixa" style="break-inside:avoid;"><input type="checkbox" name="presente" value="{{ p.pk }}" {% if p.presente %}checked{% endif %}> {{ p.nome }}</label>{% empty %}<p class="discreto">Ninguém na lista. {% if encontro.tipo == 'administracao' or encontro.tipo == 'fiscal' %}Cadastre os conselheiros em Cadastros → Equipe (cargo e mandato) ou inclua os nomes abaixo.{% endif %}</p>{% endfor %}
   </div>
+  {% if encontro.tipo == 'administracao' %}
+  <details style="margin-top:.5rem;" {% if encontro.presencas.all %}open{% endif %}><summary class="discreto">Justificativa de ausência (perde o cargo quem faltar sem justificativa a 3 reuniões ordinárias seguidas ou a 6 no ano, art. 35)</summary>
+    {% for p in presencas %}{% if p.cooperado %}<div class="campo"><label for="just-{{ p.pk }}">{{ p.nome }}</label><input id="just-{{ p.pk }}" name="just_{{ p.pk }}" value="{{ p.justificativa }}" maxlength="200" placeholder="Só se estiver ausente"></div>{% endif %}{% endfor %}
+  </details>{% endif %}
   <div class="campo" style="margin-top:.75rem;"><label for="convidados">Convidados e não cooperados presentes <span class="discreto">(um nome por linha)</span></label><textarea id="convidados" name="convidados" rows="2"></textarea></div>
   <button type="submit" class="btn btn-primary btn-sm">Salvar presença</button>
 </form>

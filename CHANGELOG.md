@@ -5,6 +5,19 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Mudou: edital, atas e reuniões conforme o Estatuto Social
+- Modelos de edital e de ata corrigidos conforme o estatuto: base do quórum = associados existentes na data do edital;
+  pauta da ordinária com os 5 itens do art. 29 (sai o item de honorários); expressão e intervalo mínimo de 1 hora entre
+  as chamadas (art. 19); registro da deliberação do Conselho de Administração que convocou (art. 18); coordenador da
+  prestação de contas (art. 25); impedimentos de voto (art. 24); assinaturas da ata (art. 27); 2/3 dos presentes nas
+  matérias do art. 31 da extraordinária.
+- Atas do Conselho de Administração (quórum de 3 dos 4 membros, voto de desempate) e do Conselho Fiscal (mínimo de 3,
+  relator), com a lista de presença dos conselheiros cadastrados e a situação financeira pré-preenchida.
+- Controle de faltas dos conselheiros de administração (3 seguidas ou 6 no ano sem justificativa) e aviso de reunião
+  mensal dos conselhos sem registro, na Visão geral.
+- Dados da cooperativa preenchidos com o estatuto (CNPJ, sede, município, denominação). Modelos antigos são trocados pelos
+  corrigidos, menos os que alguém já editou.
+
 ### Novo: perfis dos cargos do estatuto
 - Perfis **Presidente**, **Vice-Presidente**, **Tesoureiro**, **Secretário** e **Conselho Fiscal** (este só consulta, em
   tudo, conforme o art. 44, § 1º do estatuto), com o cadastro de quem ocupa cada cargo: associado, início e fim do

@@ -16,6 +16,8 @@ class NovoEncontroForm(forms.Form):
     local = forms.CharField(max_length=250, required=False, help_text='Em branco: o endereço da sede.')
     titulo = forms.CharField(label='Título', max_length=200, required=False,
                              help_text='Opcional. Ex.: AGO 2026 — prestação de contas de 2025.')
+    extraordinaria = forms.BooleanField(label='Reunião extraordinária', required=False,
+                                        help_text='Só nos conselhos. As reuniões ordinárias são mensais (art. 35 e 43).')
     planejamento = forms.ModelChoiceField(label='Reunião de planejamento (caderno de campo)', required=False,
                                           queryset=Planejamento.objects.all(),
                                           help_text='Só para planejamento de plantio: traz os compromissos para a ata.')
@@ -24,24 +26,35 @@ class NovoEncontroForm(forms.Form):
 class EncontroForm(forms.ModelForm):
     class Meta:
         model = Encontro
-        fields = ['titulo', 'data', 'hora', 'hora_fim', 'local', 'convocacao', 'hora_segunda', 'hora_terceira',
-                  'convocada_por', 'edital_em', 'aptos', 'presidente_mesa', 'secretario_mesa', 'planejamento']
-        widgets = {'data': DATA, 'edital_em': DATA, 'hora': HORA, 'hora_fim': HORA, 'hora_segunda': HORA,
-                   'hora_terceira': HORA}
+        fields = ['titulo', 'data', 'hora', 'hora_fim', 'local', 'extraordinaria', 'convocacao', 'hora_segunda',
+                  'hora_terceira', 'convocada_por', 'edital_em', 'ca_deliberou_em', 'aptos', 'presidente_mesa',
+                  'secretario_mesa', 'coordenador_contas', 'secretario_contas', 'comissao_ata', 'planejamento']
+        widgets = {'data': DATA, 'edital_em': DATA, 'ca_deliberou_em': DATA, 'hora': HORA, 'hora_fim': HORA,
+                   'hora_segunda': HORA, 'hora_terceira': HORA, 'comissao_ata': forms.Textarea(attrs={'rows': 3})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if not self.instance.assembleia():
-            for campo in ('convocacao', 'hora_segunda', 'hora_terceira', 'aptos'):
-                del self.fields[campo]
-        if self.instance.tipo != Encontro.PLANEJAMENTO:
-            del self.fields['planejamento']
+        e = self.instance
+        retirar = []
+        if not e.assembleia():
+            retirar += ['convocacao', 'hora_segunda', 'hora_terceira', 'aptos', 'ca_deliberou_em', 'comissao_ata']
+        if e.tipo != Encontro.AGO:
+            retirar += ['coordenador_contas', 'secretario_contas']
+        if e.tipo not in Encontro.CONSELHOS:
+            retirar += ['extraordinaria']
+        if e.tipo != Encontro.PLANEJAMENTO:
+            retirar += ['planejamento']
+        for campo in retirar:
+            del self.fields[campo]
+        if e.tipo == Encontro.FISCAL:
+            self.fields['presidente_mesa'].label = 'relator'
+            self.fields['secretario_mesa'].required = False
 
 
 class ItemPautaForm(forms.ModelForm):
     class Meta:
         model = ItemPauta
-        fields = ['titulo', 'discussao', 'deliberacao', 'favor', 'contra', 'abstencoes']
+        fields = ['titulo', 'discussao', 'deliberacao', 'favor', 'contra', 'abstencoes', 'exclusiva', 'secreta']
         widgets = {'discussao': forms.Textarea(attrs={'rows': 3}), 'deliberacao': forms.Textarea(attrs={'rows': 3})}
 
 

@@ -126,6 +126,58 @@ escrituração fiscal continuam com o contador, que recebe os lançamentos em pl
 (categoria "Taxa administrativa"). Não use os dois ao mesmo tempo para a mesma venda, para não contar em dobro.
 
 ### Atas e assembleias (menu Atas e assembleias)
+Convocação, lista de presença, pauta, deliberações e ata, com **modelos prontos conforme o Estatuto Social** (registrado
+na Junta Comercial em 20/11/2024) para: assembleia geral ordinária e extraordinária, **Conselho de Administração**,
+**Conselho Fiscal**, planejamento de plantio e reunião geral. Os dados da cooperativa (CNPJ, sede, município) já vêm do
+estatuto; os modelos são editáveis em "Modelos de edital e ata". O que o estatuto manda para o **Regimento Interno**
+(que ainda não existe) e os **setores** (que ainda não foram formados) ficam de fora até lá.
+
+O que o sistema confere, com o artigo do estatuto:
+- **Convocação (art. 18 e 19):** a assembleia é convocada pelo presidente após deliberação do Conselho de Administração
+  (registre a data); o edital leva a expressão "Convocação de Assembleia Geral...", local, dia e hora de cada chamada
+  com **intervalo mínimo de 1 hora** (o sistema recusa a publicação se não houver), a sequência das chamadas, a ordem do
+  dia, o **número de associados existentes na data do edital** (base do quórum) e data e assinatura. Prazo de 10 dias.
+- **Quórum (art. 20, 35 e 43):** assembleia 2/3, metade mais um e no mínimo 10; Conselho de Administração, maioria dos
+  4 membros; Conselho Fiscal, no mínimo 3. Só encerra com o quórum.
+- **Assembleia ordinária (art. 29):** pauta com os 5 itens do estatuto (sem item de honorários); mesa e ata (art. 22);
+  coordenador escolhido pelo plenário para a prestação de contas, com a mesa fora (art. 25); impedimento de voto dos
+  ocupantes de cargos (art. 24 e 29, § 1º); votação a descoberto ou secreta (art. 23).
+- **Assembleia extraordinária (art. 31):** itens marcados "matéria do art. 31" exigem **2/3 dos associados presentes**;
+  o sistema calcula, avisa e registra na ata se a deliberação foi ou não aprovada.
+- **Ata (art. 27):** lavrada, lida, aprovada e assinada ao final pelos integrantes dos Conselhos presentes (com o
+  cargo, tirados do cadastro da equipe), por uma comissão de associados designada e por quem quiser.
+- **Conselhos (art. 35 a 44):** a lista de presença é dos conselheiros cadastrados; a ata sai com a situação financeira
+  (saldos, contas a pagar e receber e extrato a conferir) e as assinaturas dos presentes. **Controle de faltas**: perde o
+  cargo quem faltar sem justificativa a 3 reuniões ordinárias seguidas ou a 6 no ano, e a Visão geral avisa antes.
+  Também avisa quando a reunião mensal de cada conselho não foi registrada.
+
+### Financeiro (menu Financeiro — só administrador e direção)
+Controle **gerencial** do caixa da cooperativa, para a direção decidir. Não é contabilidade: o balanço e a
+escrituração fiscal continuam com o contador, que recebe os lançamentos em planilha ("Para o contador").
+
+0. **Contas e categorias**: cadastre as contas (cada conta no banco e o caixa) com o saldo de hoje. O **plano de
+   contas padrão** já vem pronto (receitas: vendas, taxa administrativa, trator, contribuições, subvenções;
+   despesas: repasses aos cooperados, pessoal, combustível, manutenção, administração, impostos, FATES...) e é editável.
+1. **Lançamentos**: receitas e despesas; sem data de pagamento ficam **a pagar / a receber** (e aparecem como vencidos).
+   Dá para parcelar (um lançamento por mês), anexar o documento, pagar/receber, desfazer a baixa (com motivo) e
+   cancelar (nada é apagado; o histórico guarda tudo). Transferência entre contas não conta como receita nem despesa.
+2. **Extrato do banco**: importe o OFX (ou CSV/Excel com colunas Data, Descrição, Valor — ou Crédito e Débito). Importar
+   duas vezes o mesmo extrato não duplica. Cada linha pode ser **conciliada** com um lançamento em aberto (o sistema
+   sugere pelo valor e data), virar um **lançamento novo** já pago, ou ser ignorada. Conciliação pode ser desfeita.
+3. **Repasses aos cooperados**: os repasses e adiantamentos lançados no extrato do cooperado podem ser trazidos para o
+   financeiro com um botão (uma vez só cada um), como saída de caixa.
+4. **Resultado** (DRE gerencial por mês ou ano, por competência ou só o pago) e **Fluxo de caixa** (entradas, saídas e
+   saldo mês a mês).
+5. **Orçamento** anual por categoria e mês, comparado com o realizado; dá para copiar o do ano anterior.
+6. **Projeção do caixa** nos próximos meses em três cenários (pessimista, base, otimista), a partir do orçamento, dos
+   lançamentos em aberto e da taxa dos pedidos em andamento; avisa se o saldo fica negativo.
+7. **Viabilidade**: análise de projetos (equipamento, obra, nova linha de produto) com valor presente líquido, taxa
+   interna de retorno e prazo para recuperar o investimento.
+
+**Como registrar as vendas:** ou lance o valor bruto das vendas (categoria "Vendas") e os repasses, ou só a taxa
+(categoria "Taxa administrativa"). Não use os dois ao mesmo tempo para a mesma venda, para não contar em dobro.
+
+### Atas e assembleias (menu Atas e assembleias)
 Convocação, lista de presença, pauta, deliberações e ata, com **modelos prontos** para: Assembleia Geral Ordinária,
 Assembleia Geral Extraordinária, Conselho de Administração/Diretoria, Conselho Fiscal, planejamento de plantio e
 reunião geral. Os textos seguem a Lei 5.764/71 (edital: art. 38; quórum de instalação: art. 40 — 2/3 na 1ª

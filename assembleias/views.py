@@ -18,7 +18,7 @@ from fornecimentos.views import _mensagens
 from pedidos.perfis import pode, requer
 from pedidos.views import _arquivo
 
-from . import servicos
+from . import padroes, servicos
 from .forms import (AtaAssinadaForm, CooperativaForm, EncontroForm, ItemPautaForm, ModeloForm, NovoEncontroForm)
 from .models import Cooperativa, Encontro, ItemPauta, Modelo
 
@@ -52,7 +52,7 @@ def encontro_novo(request):
             try:
                 encontro = servicos.criar_encontro(usuario=request.user, tipo=d['tipo'], data=d['data'],
                                                    hora=d['hora'], local=d['local'], titulo=d['titulo'],
-                                                   planejamento=d['planejamento'])
+                                                   planejamento=d['planejamento'], extraordinaria=d['extraordinaria'])
             except ValidationError as erro:
                 _mensagens(request, erro)
             else:
@@ -92,8 +92,9 @@ def _acao(request, encontro):
         form.save()
         return 'Item da pauta salvo.'
     if acao == 'presenca':
+        justificativas = {int(k[5:]): v for k, v in request.POST.items() if k.startswith('just_') and k[5:].isdigit()}
         servicos.registrar_presencas(encontro, request.POST.getlist('presente'),
-                                     request.POST.get('convidados', '').splitlines())
+                                     request.POST.get('convidados', '').splitlines(), justificativas)
         return f'Presença registrada: {encontro.presentes()} presentes.'
     if acao == 'convocar':
         servicos.convocar_no_portal(encontro, request.user)
@@ -146,7 +147,9 @@ def encontro(request, encontro_id):
     return render(request, 'assembleias/encontro.html', {
         **AREA, 'aba': 'encontros', 'encontro': encontro, 'form': EncontroForm(instance=encontro),
         'itens': itens, 'presencas': presencas, 'edital': edital,
-        'avisos': servicos.avisos_da_convocacao(encontro),
+        'avisos': servicos.avisos_da_convocacao(encontro), 'avisos_ata': servicos.avisos_da_ata(encontro),
+        'orientacao_age': padroes.ORIENTACAO_AGE if encontro.tipo == Encontro.AGE else '',
+        'regra_do_quorum': encontro.regra_do_quorum(),
         'texto_modelo': servicos.gerar_ata(encontro) if not encontro.texto.strip() else '',
         'quorum': encontro.quorum(), 'presentes': encontro.presentes(), 'aptos': encontro.total_aptos(),
         'assinar': AtaAssinadaForm(),

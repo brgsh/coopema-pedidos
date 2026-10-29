@@ -19,7 +19,10 @@ from pedidos.models import _validar_arquivo
 PRIMEIRA, SEGUNDA, TERCEIRA = 1, 2, 3
 ORDINAIS = {PRIMEIRA: 'primeira', SEGUNDA: 'segunda', TERCEIRA: 'terceira'}
 ANTECEDENCIA_EDITAL = 10  # dias corridos (Lei 5.764/71, art. 38, §1º)
-MINIMO_TERCEIRA = 10  # associados (art. 40, III)
+MINIMO_TERCEIRA = 10  # associados (art. 40, III da Lei; art. 20 do Estatuto)
+INTERVALO_CHAMADAS = timedelta(hours=1)  # intervalo mínimo entre as chamadas (Estatuto, art. 19, § 4º, c)
+CONSELHEIROS_ADMINISTRACAO = 4  # Conselho de Administração (Estatuto, art. 33)
+MINIMO_FISCAL = 3  # participação mínima nas reuniões do Conselho Fiscal (Estatuto, art. 43)
 
 
 def quorum_minimo(convocacao, aptos):
@@ -91,12 +94,14 @@ class Encontro(models.Model):
     TIPOS = [
         (AGO, 'Assembleia Geral Ordinária'),
         (AGE, 'Assembleia Geral Extraordinária'),
-        (ADMINISTRACAO, 'Reunião do Conselho de Administração / Diretoria'),
+        (ADMINISTRACAO, 'Reunião do Conselho de Administração'),
         (FISCAL, 'Reunião do Conselho Fiscal'),
         (PLANEJAMENTO, 'Reunião de planejamento de plantio'),
         (INFORMATIVA, 'Reunião geral com os cooperados'),
     ]
     ASSEMBLEIAS = (AGO, AGE)
+    COM_QUORUM = (AGO, AGE, ADMINISTRACAO, FISCAL)
+    CONSELHOS = (ADMINISTRACAO, FISCAL)
 
     RASCUNHO, CONVOCADA, REALIZADA, ASSINADA = 'rascunho', 'convocada', 'realizada', 'assinada'
     STATUS = [(RASCUNHO, 'Em preparação'), (CONVOCADA, 'Convocada'), (REALIZADA, 'Realizada, ata a assinar'),
@@ -118,8 +123,19 @@ class Encontro(models.Model):
     convocada_por = models.CharField('convocada por', max_length=150, blank=True,
                                      help_text='Quem assina o edital (ex.: o presidente).')
     edital_em = models.DateField('data do edital', null=True, blank=True)
-    aptos = models.PositiveIntegerField('associados em condições de votar', null=True, blank=True,
-                                        help_text='Base do quórum. Em branco: os cooperados ativos.')
+    aptos = models.PositiveIntegerField('associados existentes na data do edital', null=True, blank=True,
+                                        help_text='Base do quórum (Estatuto, art. 19 e 20). Em branco: os associados '
+                                                  'cadastrados (ativos e afastados) hoje.')
+    ca_deliberou_em = models.DateField('Conselho de Administração deliberou a convocação em', null=True, blank=True,
+                                       help_text='A assembleia é convocada pelo presidente após deliberação do '
+                                                 'Conselho de Administração (Estatuto, art. 18).')
+    extraordinaria = models.BooleanField('reunião extraordinária', default=False,
+                                         help_text='Conselhos: as ordinárias são mensais (art. 35 e 43).')
+    coordenador_contas = models.CharField('coordenador da prestação de contas', max_length=150, blank=True,
+                                          help_text='Indicado pelo plenário (art. 25).')
+    secretario_contas = models.CharField('secretário do coordenador', max_length=150, blank=True)
+    comissao_ata = models.TextField('comissão de associados que assina a ata', blank=True,
+                                    help_text='Um nome por linha, designados pela assembleia (art. 27).')
 
     presidente_mesa = models.CharField('presidente da mesa', max_length=150, blank=True)
     secretario_mesa = models.CharField('secretário', max_length=150, blank=True)
@@ -148,18 +164,34 @@ class Encontro(models.Model):
     def travada(self):
         return self.status == self.ASSINADA
 
+    def exige_quorum(self):
+        return self.tipo in self.COM_QUORUM
+
     def total_aptos(self):
-        return self.aptos if self.aptos is not None else Cooperado.objects.filter(situacao=Cooperado.ATIVO).count()
+        if self.aptos is not None:
+            return self.aptos
+        return Cooperado.objects.exclude(situacao=Cooperado.DESLIGADO).count()
 
     def quorum(self):
+        if self.tipo == self.ADMINISTRACAO:
+            return CONSELHEIROS_ADMINISTRACAO // 2 + 1  # maioria dos membros (art. 35, II)
+        if self.tipo == self.FISCAL:
+            return MINIMO_FISCAL
         return quorum_minimo(self.convocacao, self.total_aptos())
+
+    def regra_do_quorum(self):
+        if self.tipo == self.ADMINISTRACAO:
+            return f'maioria dos {CONSELHEIROS_ADMINISTRACAO} membros do Conselho de Administração (art. 35, II)'
+        if self.tipo == self.FISCAL:
+            return f'participação mínima de {MINIMO_FISCAL} membros do Conselho Fiscal (art. 43)'
+        return f'quórum de instalação da {ORDINAIS[self.convocacao]} chamada (art. 20)'
 
     def presentes(self):
         return self.presencas.filter(presente=True).count()
 
     def instalada(self):
-        """A assembleia só se instala com o quórum do art. 40; as demais reuniões não têm quórum legal."""
-        return not self.assembleia() or self.presentes() >= self.quorum()
+        """Assembleias e conselhos só se instalam com o quórum do estatuto; as demais reuniões não têm quórum."""
+        return not self.exige_quorum() or self.presentes() >= self.quorum()
 
     def prazo_do_edital(self):
         """Data limite para publicar o edital (10 dias antes da 1ª convocação)."""
@@ -175,6 +207,9 @@ class Presenca(models.Model):
                                   related_name='presencas')
     nome = models.CharField(max_length=200, help_text='Convidado ou quem não é cooperado.')
     presente = models.BooleanField(default=False)
+    justificativa = models.CharField('justificativa da ausência', max_length=200, blank=True,
+                                     help_text='Conselho de Administração: perde o cargo quem faltar sem justificativa a '
+                                               '3 reuniões ordinárias seguidas ou a 6 intercaladas no ano (art. 35).')
     history = HistoricalRecords()
 
     class Meta:
@@ -193,6 +228,10 @@ class ItemPauta(models.Model):
     titulo = models.CharField('assunto', max_length=250)
     discussao = models.TextField('o que foi tratado', blank=True)
     deliberacao = models.TextField('deliberação', blank=True, help_text='O que foi decidido.')
+    exclusiva = models.BooleanField('matéria do art. 31', default=False,
+                                    help_text='Competência exclusiva da assembleia extraordinária: a validade exige os '
+                                              'votos de 2/3 dos associados presentes.')
+    secreta = models.BooleanField('votação secreta', default=False)
     favor = models.PositiveIntegerField('votos a favor', null=True, blank=True)
     contra = models.PositiveIntegerField('votos contra', null=True, blank=True)
     abstencoes = models.PositiveIntegerField('abstenções', null=True, blank=True)

@@ -211,8 +211,8 @@ class GovernancaNaVisaoGeralTests(Base):
         self.assertIn('convoque a eleição', vencido['texto'])
         self.assertTrue(any('Tereza Tesoureira' in t and 'vence em' in t for t in itens))
         self.assertFalse(any('Pedro Vice' in t for t in itens))
-        self.assertTrue(all(i['url'] == reverse('equipe_lista') for i in itens.values()))
+        self.assertTrue(all(i['url'] == reverse('equipe_lista') for t, i in itens.items() if 'mandato' in t or 'cargo' in t))
         # quem não cuida da equipe é levado às reuniões e assembleias
         presidente = User.objects.get(username='maria')
         textos = {i['url'] for g in gerencial.pendencias(presidente) if g['area'] == 'Cargos do estatuto' for i in g['itens']}
-        self.assertEqual(textos, {reverse('encontros')})
+        self.assertEqual(textos, {reverse('encontros')}, 'quem não cuida da equipe vai para as reuniões e assembleias')

@@ -13,6 +13,7 @@ from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone
 
+from assembleias import servicos as assembleias
 from atendimento.models import Aviso, Solicitacao
 from caderno.models import Ciclo
 from cooperados.models import Cooperado, DocumentoCooperado, UnidadeProdutiva
@@ -250,6 +251,19 @@ def _governanca(hoje, user):
         elif dias <= cargos_do_estatuto.AVISO_MANDATO_DIAS:
             itens.append(_item(f'mandato de {nome} ({membro.get_perfil_display()}) vence em {membro.mandato_fim:%d/%m/%Y}: '
                                'prepare a eleição na assembleia', 1, destino))
+    destino_reunioes = reverse('encontros')
+    for conselho in assembleias.reunioes_dos_conselhos(hoje):
+        if conselho['atrasada']:
+            quando = (f'a última foi em {conselho["ultima"]:%d/%m/%Y}' if conselho['ultima'] else 'nenhuma registrada')
+            itens.append(_item(f'reunião mensal do {conselho["nome"]} sem registro ({quando})', 1, destino_reunioes))
+    for f in assembleias.controle_de_faltas(hoje):
+        quem = f['cooperado'].nome
+        if f['perde_o_cargo']:
+            itens.append(_item(f'{quem} atingiu o limite de faltas sem justificativa ({f["seguidas"]} seguidas, '
+                               f'{f["no_ano"]} no ano): perde o cargo (art. 35)', 1, destino_reunioes, URGENTE))
+        elif f['seguidas'] >= assembleias.FALTAS_SEGUIDAS - 1 or f['no_ano'] >= assembleias.FALTAS_NO_ANO - 2:
+            itens.append(_item(f'{quem} tem {f["seguidas"]} falta(s) seguida(s) e {f["no_ano"]} no ano sem justificativa '
+                               '(perde o cargo com 3 seguidas ou 6 no ano)', 1, destino_reunioes))
     return itens
 
 

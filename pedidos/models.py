@@ -22,6 +22,11 @@ class MembroEquipe(models.Model):
 
     user = models.OneToOneField(User, on_delete=models.PROTECT, related_name='equipe')
     perfil = models.CharField(max_length=20, choices=perfis.PERFIS_EQUIPE, default=perfis.ADMINISTRADOR)
+    # Cargos do estatuto (presidente, vice, tesoureiro, secretário, conselho fiscal): quem ocupa é associado, com mandato.
+    cooperado = models.OneToOneField('cooperados.Cooperado', on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name='cargo', verbose_name='associado que ocupa o cargo')
+    mandato_inicio = models.DateField('início do mandato', null=True, blank=True)
+    mandato_fim = models.DateField('fim do mandato', null=True, blank=True)
     history = HistoricalRecords()
 
     class Meta:

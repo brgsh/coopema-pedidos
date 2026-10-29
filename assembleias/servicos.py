@@ -10,6 +10,8 @@ from django.utils import timezone
 from atendimento.models import Aviso
 from cooperados.models import Cooperado
 
+from pedidos import cargos
+
 from .models import (ANTECEDENCIA_EDITAL, ORDINAIS, PRIMEIRA, SEGUNDA, TERCEIRA, Cooperativa, Encontro, ItemPauta,
                      Modelo, Presenca, quorum_minimo)
 
@@ -144,11 +146,14 @@ def criar_encontro(*, usuario, tipo, data, hora=None, local='', titulo='', plane
     if tipo not in dict(Encontro.TIPOS):
         raise ValidationError('Tipo de encontro inválido.')
     cooperativa = Cooperativa.atual()
+    # Quem ocupa o cargo hoje (cadastrado em Equipe, com mandato) vale mais do que o nome digitado nos dados da cooperativa.
+    presidente = cargos.nome_do_titular('presidente') or cooperativa.presidente
+    secretario = cargos.nome_do_titular('secretario') or cooperativa.secretario
     with transaction.atomic():
         encontro = Encontro.objects.create(
             tipo=tipo, data=data, hora=hora, local=local or cooperativa.sede, titulo=titulo, criado_por=usuario,
-            presidente_mesa=cooperativa.presidente, secretario_mesa=cooperativa.secretario,
-            convocada_por=f'seu presidente, {cooperativa.presidente}' if cooperativa.presidente else '',
+            presidente_mesa=presidente, secretario_mesa=secretario,
+            convocada_por=f'seu presidente, {presidente}' if presidente else '',
             planejamento=planejamento, aptos=Cooperado.objects.filter(situacao=Cooperado.ATIVO).count() or None)
         modelo = Modelo.objects.filter(finalidade=Modelo.ATA, tipo=tipo, ativo=True).first()
         if modelo:

@@ -65,9 +65,10 @@ class Base(TestCase):
 
 class PendenciasTests(Base):
     def test_sem_nada_parado(self):
-        self.assertEqual(servicos.pendencias(self.admin), [])
-        self.client.force_login(self.admin)
-        self.assertContains(self.client.get(reverse('visao_geral')), 'nada parado esperando a equipe')
+        # Sem ninguém nos cargos do estatuto, a visão geral só lembra de cadastrá-los.
+        self.assertEqual([g['area'] for g in servicos.pendencias(self.admin)], ['Cargos do estatuto'])
+        sem_cargos = [g for g in servicos.pendencias(self.admin) if g['area'] != 'Cargos do estatuto']
+        self.assertEqual(sem_cargos, [])
 
     def test_pedidos_aos_cooperados(self):
         antigo = self.pedido()
@@ -124,7 +125,7 @@ class PendenciasTests(Base):
         from fornecimentos.models import Fornecimento
         Fornecimento.objects.update(criado_em=timezone.now() - timedelta(days=5))
         areas = lambda u: {g['area'] for g in servicos.pendencias(u)}
-        self.assertEqual(areas(self.admin), {'Pedidos aos cooperados', 'Atendimento'})
+        self.assertEqual(areas(self.admin), {'Pedidos aos cooperados', 'Atendimento', 'Cargos do estatuto'})
         self.assertEqual(areas(self.tecnico), set(), 'o técnico só vê o caderno')
 
 

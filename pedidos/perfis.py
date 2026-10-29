@@ -16,6 +16,12 @@ DIRECAO = 'direcao'
 ADMINISTRATIVO = 'administrativo'
 OPERADOR = 'operador'
 TECNICO = 'tecnico'
+# Cargos do estatuto: Conselho de Administração (art. 33) e Conselho Fiscal (art. 42).
+PRESIDENTE = 'presidente'
+VICE_PRESIDENTE = 'vice_presidente'
+TESOUREIRO = 'tesoureiro'
+SECRETARIO = 'secretario'
+CONSELHO_FISCAL = 'conselho_fiscal'
 COOPERADO = 'cooperado'
 CLIENTE = 'cliente'
 
@@ -25,41 +31,58 @@ PERFIS_EQUIPE = [
     (ADMINISTRATIVO, 'Administrativo'),
     (OPERADOR, 'Operador de máquinas'),
     (TECNICO, 'Responsável técnico'),
+    (PRESIDENTE, 'Presidente'),
+    (VICE_PRESIDENTE, 'Vice-Presidente'),
+    (TESOUREIRO, 'Tesoureiro'),
+    (SECRETARIO, 'Secretário'),
+    (CONSELHO_FISCAL, 'Conselho Fiscal'),
 ]
 NOMES = dict(PERFIS_EQUIPE, **{COOPERADO: 'Cooperado', CLIENTE: 'Cliente'})
+
+# Quem ocupa estes cargos é associado, com mandato (veja cargos.py).
+CARGOS_ADMINISTRACAO = (PRESIDENTE, VICE_PRESIDENTE, TESOUREIRO, SECRETARIO)
+CARGOS = CARGOS_ADMINISTRACAO + (CONSELHO_FISCAL,)
+
+# Quem gere a cooperativa: o administrador do sistema, a direção e o presidente e o vice (que supervisionam tudo e
+# movimentam as contas, arts. 38 e 40 do estatuto).
+GESTAO = {ADMINISTRADOR, DIRECAO, PRESIDENTE, VICE_PRESIDENTE}
+# O Conselho Fiscal tem acesso a quaisquer livros, contas e documentos (art. 44, § 1º), mas só para consultar.
+CONSULTA = {CONSELHO_FISCAL}
 
 # Ação → perfis que podem. Ações novas entram aqui, nunca espalhadas pelas views.
 PERMISSOES = {
     'equipe': {ADMINISTRADOR},
-    # Pedidos dos colégios, clientes, produtos, contratos: toda a equipe, menos o operador de máquinas.
-    'pedidos': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
-    'auditoria': {ADMINISTRADOR, DIRECAO},
-    'cooperados.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
-    'cooperados.editar': {ADMINISTRADOR, ADMINISTRATIVO},
-    # Pedidos aos cooperados, conferência de entregas e de NFs, lançamentos do extrato.
-    'fornecimentos.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
-    'fornecimentos.editar': {ADMINISTRADOR, ADMINISTRATIVO},
+    # Pedidos dos colégios, clientes, produtos, contratos: gestão e administrativo (consulta e edição juntas).
+    'pedidos': GESTAO | {ADMINISTRATIVO},
+    'auditoria': GESTAO | CONSULTA,
+    'cooperados.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, SECRETARIO, TESOUREIRO},
+    # Cadastro dos cooperados e Livro de Matrícula: administrativo e secretário.
+    'cooperados.editar': {ADMINISTRADOR, ADMINISTRATIVO, SECRETARIO},
+    # Pedidos aos cooperados, conferência de entregas e de NFs, lançamentos do extrato. O tesoureiro efetua os
+    # pagamentos aos associados (art. 41), então lança repasses.
+    'fornecimentos.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TESOUREIRO},
+    'fornecimentos.editar': {ADMINISTRADOR, ADMINISTRATIVO, TESOUREIRO},
     # Solicitações dos cooperados à direção e avisos/convocações.
-    'atendimento.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
-    'atendimento.editar': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
+    'atendimento.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, SECRETARIO},
+    'atendimento.editar': GESTAO | {ADMINISTRATIVO, SECRETARIO},
     # Trator: agenda e serviços (ver), lançar horímetro e execução (operar), aprovar, agendar, conferir valores
     # e cuidar dos equipamentos (gerir). Preço dos serviços e taxa de deslocamento ficam em 'configuracao'.
-    'trator.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO, OPERADOR},
+    'trator.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, OPERADOR},
     'trator.operar': {ADMINISTRADOR, ADMINISTRATIVO, OPERADOR},
-    'trator.gerir': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
-    # Visão geral da gestão: o que está parado esperando a equipe. Os números do dinheiro só a direção vê.
-    'gerencial.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
-    'gerencial.financeiro': {ADMINISTRADOR, DIRECAO},
-    # Reuniões, assembleias e atas: a equipe prepara e escreve; modelos e dados da cooperativa são da direção.
-    'assembleias.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
-    'assembleias.editar': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO},
-    'assembleias.configurar': {ADMINISTRADOR, DIRECAO},
-    # Financeiro (caixa, contas a pagar e receber, orçamento): só administrador e direção.
-    'financeiro.ver': {ADMINISTRADOR, DIRECAO},
-    'financeiro.editar': {ADMINISTRADOR, DIRECAO},
+    'trator.gerir': GESTAO | {ADMINISTRATIVO},
+    # Visão geral da gestão: o que está parado esperando a equipe. Os números do dinheiro só quem cuida do caixa.
+    'gerencial.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, SECRETARIO, TESOUREIRO},
+    'gerencial.financeiro': GESTAO | CONSULTA | {TESOUREIRO},
+    # Reuniões, assembleias e atas: o secretário lavra as atas e guarda os livros (art. 39).
+    'assembleias.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, SECRETARIO, TESOUREIRO},
+    'assembleias.editar': GESTAO | {ADMINISTRATIVO, SECRETARIO},
+    'assembleias.configurar': GESTAO | {SECRETARIO},
+    # Financeiro (caixa, contas a pagar e receber, orçamento): gestão e tesoureiro; Conselho Fiscal só consulta.
+    'financeiro.ver': GESTAO | CONSULTA | {TESOUREIRO},
+    'financeiro.editar': GESTAO | {TESOUREIRO},
     # Caderno de campo: o responsável técnico só enxerga o caderno, onde é administrador (culturas, reuniões de
     # planejamento, ciclos e registros de todos os cooperados).
-    'caderno.ver': {ADMINISTRADOR, DIRECAO, ADMINISTRATIVO, TECNICO},
+    'caderno.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TECNICO},
     'caderno.editar': {ADMINISTRADOR, ADMINISTRATIVO, TECNICO},
     'caderno.configurar': {ADMINISTRADOR, TECNICO},
     # Tabelas de preços, grupos de cooperados, programas e limites PNAE/PAA.

@@ -14,6 +14,9 @@
   <div class="grade-form">
     {% include 'pedidos/cadastros/_campo.html' with campo=form.nome largo=True %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.perfil largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.cooperado largo=True %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.mandato_inicio %}
+    {% include 'pedidos/cadastros/_campo.html' with campo=form.mandato_fim %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.usuario %}
     {% include 'pedidos/cadastros/_campo.html' with campo=form.email %}
     {% if form.senha %}{% include 'pedidos/cadastros/_campo.html' with campo=form.senha largo=True %}{% endif %}

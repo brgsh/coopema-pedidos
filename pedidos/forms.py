@@ -95,13 +95,26 @@ class ClienteForm(_ComUsuario):
         return cliente
 
 
+_DATA_HTML = forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')
+
+
 class EquipeForm(_ComUsuario):
     nome = forms.CharField(label='Nome', max_length=300)
     perfil = forms.ChoiceField(
-        label='Perfil', choices=perfis.PERFIS_EQUIPE,
-        help_text='Administrador: tudo, inclusive a equipe. Direção: consulta os cooperados e a auditoria. '
-                  'Administrativo: pedidos e cadastros, sem equipe e auditoria.',
+        label='Perfil ou cargo', choices=perfis.PERFIS_EQUIPE,
+        help_text='Administrador: tudo, inclusive a equipe. Direção, Presidente e Vice-Presidente: gestão. '
+                  'Tesoureiro: financeiro. Secretário: atas e cadastro dos cooperados. Conselho Fiscal: só consulta, '
+                  'em tudo. Administrativo: pedidos e cadastros. Operador e Responsável técnico: só a sua área.',
     )
+    cooperado = forms.ModelChoiceField(
+        label='Associado que ocupa o cargo', required=False, queryset=None,
+        help_text='Presidente, Vice, Tesoureiro, Secretário e Conselho Fiscal são associados (estatuto, art. 33 e 42). '
+                  'Não podem ser parentes entre si até o 2º grau, e ninguém acumula o Conselho de Administração com o '
+                  'Fiscal.')
+    mandato_inicio = forms.DateField(label='Início do mandato', required=False, widget=_DATA_HTML)
+    mandato_fim = forms.DateField(
+        label='Fim do mandato', required=False, widget=_DATA_HTML,
+        help_text='Em branco: 3 anos (Conselho de Administração) ou 1 ano (Conselho Fiscal) a partir do início.')
 
     class Meta:
         model = User
@@ -111,10 +124,17 @@ class EquipeForm(_ComUsuario):
         instancia = kwargs.get('instance')
         self.editor = editor
         super().__init__(*args, user=instancia, **kwargs)
-        self.order_fields(['nome', 'perfil', 'usuario', 'senha', 'email'])
+        self.order_fields(['nome', 'perfil', 'cooperado', 'mandato_inicio', 'mandato_fim', 'usuario', 'senha', 'email'])
+        from cooperados.models import Cooperado
+        self.fields['cooperado'].queryset = Cooperado.objects.filter(situacao=Cooperado.ATIVO)
         if instancia is not None:
             self.fields['nome'].initial = instancia.get_full_name()
             self.fields['perfil'].initial = perfis.perfil(instancia)
+            membro = getattr(instancia, 'equipe', None)
+            if membro is not None:
+                self.fields['cooperado'].initial = membro.cooperado
+                self.fields['mandato_inicio'].initial = membro.mandato_inicio
+                self.fields['mandato_fim'].initial = membro.mandato_fim
 
     def clean_perfil(self):
         novo = self.cleaned_data['perfil']
@@ -122,12 +142,51 @@ class EquipeForm(_ComUsuario):
             raise forms.ValidationError('Você não pode tirar o próprio perfil de administrador.')
         return novo
 
+    def clean(self):
+        """Cargo do estatuto: associado ativo, idade mínima, mandato, e uma pessoa por cargo."""
+        dados = super().clean()
+        perfil = dados.get('perfil')
+        if perfil not in perfis.CARGOS:
+            dados['cooperado'] = dados['mandato_inicio'] = dados['mandato_fim'] = None
+            return dados
+        from . import cargos
+        cooperado, inicio = dados.get('cooperado'), dados.get('mandato_inicio')
+        rotulo = perfis.NOMES[perfil]
+        if cooperado is None:
+            self.add_error('cooperado', f'O cargo de {rotulo} é de um associado: escolha o cooperado.')
+        else:
+            outro = MembroEquipe.objects.filter(cooperado=cooperado).exclude(user=self.user)
+            if outro.exists():
+                self.add_error('cooperado', f'{cooperado} já ocupa o cargo de {outro.first().get_perfil_display()}. '
+                                            'Quem é do Conselho de Administração não pode ser do Fiscal.')
+            if cooperado.nascimento and cargos.idade(cooperado.nascimento) < cargos.IDADE_MINIMA[perfil]:
+                self.add_error('cooperado', f'{rotulo} exige no mínimo {cargos.IDADE_MINIMA[perfil]} anos '
+                                            f'(estatuto, art. {"6º, b" if perfil == perfis.CONSELHO_FISCAL else "33"}).')
+        if inicio is None:
+            self.add_error('mandato_inicio', 'Informe quando o mandato começou (data da posse).')
+        else:
+            dados['mandato_fim'] = dados.get('mandato_fim') or cargos.fim_padrao(perfil, inicio)
+            if dados['mandato_fim'] < inicio:
+                self.add_error('mandato_fim', 'O fim do mandato é antes do início.')
+        ocupantes = [m for m in cargos.ocupantes(perfil) if m.user_id != getattr(self.user, 'pk', None)]
+        if perfil == perfis.CONSELHO_FISCAL:
+            if len(ocupantes) >= cargos.TITULARES_FISCAL:
+                self.add_error('perfil', f'O Conselho Fiscal tem {cargos.TITULARES_FISCAL} titulares '
+                                         '(estatuto, art. 42) e já estão todos cadastrados.')
+        elif ocupantes:
+            nome = ocupantes[0].cooperado or ocupantes[0].user.get_full_name() or ocupantes[0].user.username
+            self.add_error('perfil', f'Já há {rotulo}: {nome}. Troque o perfil dessa pessoa antes (fim de mandato) '
+                                     'ou bloqueie o acesso dela.')
+        return dados
+
     def save(self, commit=True):
         perfil = self.cleaned_data['perfil']
         # Só o administrador entra no /admin/ do Django.
         user = self.salvar_usuario(self.cleaned_data['nome'].strip(), staff=True,
                                    superuser=perfil == perfis.ADMINISTRADOR)
-        MembroEquipe.objects.update_or_create(user=user, defaults={'perfil': perfil})
+        MembroEquipe.objects.update_or_create(user=user, defaults={
+            'perfil': perfil, 'cooperado': self.cleaned_data['cooperado'],
+            'mandato_inicio': self.cleaned_data['mandato_inicio'], 'mandato_fim': self.cleaned_data['mandato_fim']})
         return user
 
 

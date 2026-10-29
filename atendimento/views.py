@@ -112,7 +112,8 @@ def solicitacao_detalhe(request, solicitacao_id):
                 return redirect('solicitacao_detalhe', solicitacao.pk)
         else:
             _erros(request, form)
-    else:
+    elif pode(request.user, 'atendimento.editar'):
+        # Quem só consulta (Conselho Fiscal) não tira a marca de "mensagem nova" de quem responde.
         servicos.marcar_vista(solicitacao, pela_equipe=True)
     outras = (solicitacao.cooperado.solicitacoes.exclude(pk=solicitacao.pk)
               .filter(status__in=Solicitacao.EM_ANDAMENTO))

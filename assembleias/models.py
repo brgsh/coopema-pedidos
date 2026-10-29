@@ -39,8 +39,10 @@ class Cooperativa(models.Model):
     cnpj = models.CharField('CNPJ', max_length=20, blank=True)
     sede = models.CharField('endereço da sede', max_length=250, blank=True)
     municipio = models.CharField('município e estado', max_length=100, blank=True, help_text='Ex.: Gravataí/RS.')
-    presidente = models.CharField('presidente', max_length=150, blank=True)
-    secretario = models.CharField('secretário', max_length=150, blank=True)
+    presidente = models.CharField('presidente', max_length=150, blank=True,
+                                  help_text='Em branco ou sem uso: vale quem ocupa o cargo em Cadastros → Equipe.')
+    secretario = models.CharField('secretário', max_length=150, blank=True,
+                                  help_text='Em branco ou sem uso: vale quem ocupa o cargo em Cadastros → Equipe.')
     jornal_edital = models.CharField('jornal onde o edital é publicado', max_length=150, blank=True)
     fim_exercicio_mes = models.PositiveSmallIntegerField('mês de fechamento do exercício', default=12)
     history = HistoricalRecords()

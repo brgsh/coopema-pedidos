@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: perfis dos cargos do estatuto
+- Perfis **Presidente**, **Vice-Presidente**, **Tesoureiro**, **Secretário** e **Conselho Fiscal** (este só consulta, em
+  tudo, conforme o art. 44, § 1º do estatuto), com o cadastro de quem ocupa cada cargo: associado, início e fim do
+  mandato (3 anos no Conselho de Administração, 1 ano no Fiscal) e as regras do estatuto na hora de cadastrar.
+- A Visão geral avisa de cargos vagos, Conselho Fiscal incompleto e mandatos vencidos ou perto de vencer; atas e editais
+  usam o nome de quem ocupa a presidência e a secretaria. Cada cargo cai na página inicial certa.
+- Quem só consulta (Conselho Fiscal) não tira mais a marca de "mensagem nova" das solicitações ao abri-las.
+
 ### Novo: financeiro gerencial completo
 - Contas (banco e caixa), plano de contas padrão, lançamentos a pagar e a receber (com parcelas, anexo, baixa,
   estorno e cancelamento com motivo) e transferências entre contas.

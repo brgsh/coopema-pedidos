@@ -21,6 +21,7 @@ from financeiro import analise as analise_financeira
 from financeiro import servicos as financeiro
 from financeiro.models import LinhaExtrato
 from fornecimentos.models import Fornecimento, Lancamento, NotaFiscal, RegraLimite
+from pedidos import cargos as cargos_do_estatuto
 from pedidos import prazo
 from pedidos.models import Cliente, Pedido
 from pedidos.perfis import pode
@@ -220,6 +221,38 @@ def _financeiro(hoje):
     return itens
 
 
+NOMES_CARGOS = {'presidente': 'Presidente', 'vice_presidente': 'Vice-Presidente', 'tesoureiro': 'Tesoureiro',
+                'secretario': 'Secretário'}
+
+
+def _governanca(hoje, user):
+    """Cargos do estatuto: vagas e mandatos (Conselho de Administração: art. 33 e 34; Conselho Fiscal: art. 42)."""
+    itens = []
+    # Quem não cuida da equipe é levado às reuniões e assembleias (onde se prepara a eleição).
+    destino = reverse('equipe_lista') if pode(user, 'equipe') else reverse('encontros')
+    situacao = cargos_do_estatuto.situacao(hoje)
+    if situacao['nenhum']:
+        return [_item('Nenhuma pessoa cadastrada nos cargos do estatuto (presidente, vice-presidente, tesoureiro, '
+                      'secretário e Conselho Fiscal). Cadastre em Cadastros → Equipe.', 1, destino, INFO)]
+    if situacao['vagos']:
+        itens.append(_item(f'{_plural(len(situacao["vagos"]), "cargo vago", "cargos vagos")} no Conselho de Administração: '
+                           + ', '.join(NOMES_CARGOS[c] for c in situacao['vagos']), len(situacao['vagos']),
+                           destino))
+    if situacao['fiscal_faltam']:
+        itens.append(_item(f'{_plural(situacao["fiscal_faltam"], "titular", "titulares")} a menos no Conselho Fiscal '
+                           f'(são {cargos_do_estatuto.TITULARES_FISCAL})', situacao['fiscal_faltam'],
+                           destino))
+    for membro, dias in situacao['mandatos']:
+        nome = membro.cooperado.nome if membro.cooperado else membro.user.get_full_name() or membro.user.username
+        if dias < 0:
+            itens.append(_item(f'mandato de {nome} ({membro.get_perfil_display()}) venceu em '
+                               f'{membro.mandato_fim:%d/%m/%Y}: convoque a eleição', 1, destino, URGENTE))
+        elif dias <= cargos_do_estatuto.AVISO_MANDATO_DIAS:
+            itens.append(_item(f'mandato de {nome} ({membro.get_perfil_display()}) vence em {membro.mandato_fim:%d/%m/%Y}: '
+                               'prepare a eleição na assembleia', 1, destino))
+    return itens
+
+
 def pendencias(user):
     """Grupos [{area, itens}] só com o que há para fazer e que o usuário pode ver. Mais urgente primeiro."""
     hoje = timezone.localdate()
@@ -250,6 +283,8 @@ def pendencias(user):
                                f'entrega de {info["entrega"]:%d/%m}', faltam, reverse('admin_painel'),
                                ATENCAO))
         grupo('Pedidos dos colégios', itens)
+    if pode(user, 'assembleias.ver'):
+        grupo('Cargos do estatuto', _governanca(hoje, user))
     if pode(user, 'financeiro.ver'):
         grupo('Financeiro', _financeiro(hoje))
     if pode(user, 'trator.gerir'):

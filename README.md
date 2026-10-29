@@ -146,6 +146,24 @@ convocação, metade mais um na 2ª, no mínimo 10 na 3ª; assembleia ordinária
    gerado de novo. Na reunião de planejamento de plantio, os compromissos dos produtores entram na ata.
 5. **Assinada**: anexa-se a foto ou o PDF da ata assinada; ela fica travada (só reabre com motivo, no histórico).
 
+### Cargos do estatuto (Cadastros → Equipe)
+Além de Administrador, Direção, Administrativo, Operador e Responsável técnico, a equipe tem os cargos do estatuto
+(art. 33 e 42). Quem ocupa é **associado**, com **mandato**: ao cadastrar, escolhe-se o perfil, o associado e o início
+do mandato (o fim sai sozinho: 3 anos no Conselho de Administração, 1 ano no Conselho Fiscal).
+
+| Cargo | O que vê e faz |
+|---|---|
+| **Presidente** e **Vice-Presidente** | Gestão como a Direção: pedidos, financeiro, atas, trator, auditoria. Não cuidam da equipe. |
+| **Tesoureiro** | Financeiro (lança, concilia, orçamento), repasses aos cooperados, números; consulta cooperados, atas e entregas. |
+| **Secretário** | Atas e assembleias (inclusive modelos), cadastro dos cooperados (Livro de Matrícula), atendimento e avisos. |
+| **Conselho Fiscal** | **Só consulta, em tudo** (financeiro, extratos e conciliação, atas, cooperados, entregas, trator, caderno, auditoria); não altera nada. |
+
+Regras conferidas no cadastro: uma pessoa por cargo do Conselho de Administração; 3 titulares no Conselho Fiscal;
+ninguém acumula os dois conselhos; idade mínima (21 anos no Conselho de Administração, 18 no Fiscal, se a data de
+nascimento estiver no cadastro do cooperado). A Visão geral avisa de cargo vago, de Conselho Fiscal incompleto e de
+mandato vencido ou perto de vencer (90 dias). As atas e editais passam a usar o nome de quem ocupa a presidência e a
+secretaria. O parentesco até o 2º grau entre os conselheiros (art. 33 e 42) o sistema não consegue conferir.
+
 ### Visão geral da gestão (menu Visão geral)
 Uma tela só com **o que está parado esperando a equipe**, de todas as áreas a que o perfil tem acesso, com o
 número, o link direto e a marcação de urgente: pedidos sem resposta do cooperado há 2+ dias, ajustes pedidos,

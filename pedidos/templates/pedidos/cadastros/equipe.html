@@ -9,9 +9,11 @@
 {% include 'pedidos/cadastros/_abas.html' %}
 
 <p class="discreto" style="margin-bottom:1rem;">
-  A equipe vê todos os pedidos, faz cadastros e não tem prazo para pedidos. O perfil define o resto:
-  <strong>Administrador</strong> faz tudo, inclusive cuidar da equipe; <strong>Direção</strong> consulta os cooperados
-  e a auditoria; <strong>Administrativo</strong> cadastra cooperados, sem acesso à equipe e à auditoria.
+  O perfil define o que cada pessoa vê e faz. <strong>Administrador</strong> faz tudo, inclusive cuidar da equipe;
+  <strong>Direção</strong>, <strong>Presidente</strong> e <strong>Vice-Presidente</strong> gerem a cooperativa;
+  <strong>Tesoureiro</strong> cuida do financeiro; <strong>Secretário</strong> lavra as atas e cadastra os cooperados;
+  <strong>Conselho Fiscal</strong> consulta tudo, sem alterar nada; <strong>Administrativo</strong> faz pedidos e cadastros.
+  Os cargos do estatuto são de associados, com mandato (3 anos no Conselho de Administração, 1 ano no Fiscal).
 </p>
 
 <div class="lista">
@@ -24,6 +26,7 @@
         {% if m == user %}<span class="selo selo-neutro">você</span>{% endif %}
         {% if not m.is_active %}<span class="selo selo-bloqueado">sem acesso</span>{% endif %}
       </div>
+      {% if m.equipe.cooperado %}<div class="discreto">Associado: {{ m.equipe.cooperado }}{% if m.equipe.mandato_fim %} · mandato até {{ m.equipe.mandato_fim|date:"d/m/Y" }}{% endif %}</div>{% endif %}
       <div class="discreto">{{ m.username }}{% if m.email %} · {{ m.email }}{% endif %}{% if m.last_login %} · último acesso {{ m.last_login|date:"d/m/Y H:i" }}{% endif %}</div>
     </div>
     <div class="botoes"><a href="{% url 'equipe_editar' m.pk %}" class="btn btn-secondary btn-sm">Editar</a></div>

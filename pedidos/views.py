@@ -77,6 +77,8 @@ def inicio(request):
     if request.user.is_staff:
         if pode(request.user, 'pedidos'):
             return redirect('admin_painel')
+        if pode(request.user, 'gerencial.ver'):
+            return redirect('visao_geral')
         return redirect('trator' if pode(request.user, 'trator.ver') else 'caderno')
     if hasattr(request.user, 'cooperado'):
         return redirect('portal')

@@ -20,5 +20,6 @@ urlpatterns = [
     path('', include('gerencial.urls')),
     path('', include('assembleias.urls')),
     path('', include('financeiro.urls')),
+    path('', include('fiscal.urls')),
     path('', include('pedidos.urls')),
 ]

@@ -1,0 +1,21 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Configuração da NF-e{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Notas fiscais</h1><p>Emitente, numeração e certificado digital</p></div></div>
+{% include 'fiscal/_abas.html' %}
+<h2 class="secao" style="margin-top:0;">Certificado digital A1</h2>
+<div class="card" style="margin-bottom:1rem;">
+  {% if certificado.erro %}<div class="aviso aviso-atencao">{{ certificado.erro }}</div>
+  <p class="discreto">O arquivo .pfx fica no servidor, fora do sistema: quem administra o servidor copia para <code>/etc/coopema-pedidos/certificado.pfx</code> e informa <code>FISCAL_CERTIFICADO</code> e <code>FISCAL_CERTIFICADO_SENHA</code> no arquivo <code>/etc/coopema-pedidos/env</code>. Ele nunca é enviado pela tela.</p>
+  {% else %}
+  <p><strong>{{ certificado.titular }}</strong> · CNPJ {{ certificado.cnpj|default:"não identificado" }} · válido até {{ certificado.validade|date:"d/m/Y" }}</p>
+  {% for p in certificado.problemas %}<div class="aviso aviso-perigo">{{ p }}</div>{% empty %}<p class="discreto">Certificado em ordem para assinar as notas da {{ cooperativa.razao_social }}.</p>{% endfor %}
+  {% endif %}
+</div>
+<h2 class="secao">Emitente e numeração</h2>
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  {% if editar %}<div class="acoes"><button type="submit" class="btn btn-primary">Salvar</button></div>{% endif %}
+</form>
+{% endblock %}

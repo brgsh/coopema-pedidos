@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     'gerencial',
     'assembleias',
     'financeiro',
+    'fiscal',
 ]
 
 MIDDLEWARE = [

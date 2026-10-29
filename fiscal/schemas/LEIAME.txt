@@ -1,0 +1,3 @@
+Esquemas XSD oficiais da NF-e, versão 4.00, pacote PL_010_V1.30 (já com os grupos da reforma tributária, IBS/CBS),
+copiados do espelho mantido pelo projeto sped-nfe (github.com/nfephp-org/sped-nfe/schemes). Quando a SEFAZ publicar
+um pacote novo (Portal Nacional da NF-e, "Esquemas XML"), troque os arquivos desta pasta e rode os testes do app fiscal.

@@ -1,0 +1,40 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}{{ nota }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'fiscal_notas' %}">← Notas fiscais</a><h1>{{ nota }}</h1>
+  <p>{{ nota.get_tipo_display }} · {{ nota.regra }} · {{ nota.get_status_display }}{% if nota.ambiente == 2 %} · homologação (sem valor fiscal){% endif %}</p></div>
+  {% if nota.xml %}<a class="btn btn-secondary" href="{% url 'fiscal_xml' nota.pk %}">⬇ XML</a>{% endif %}</div>
+
+{% if nota.motivo %}<div class="aviso aviso-perigo">{{ nota.motivo }}</div>{% endif %}
+<div class="card" style="margin-bottom:1rem;">
+  <p><strong>{% if nota.tipo == 1 %}Destinatário{% else %}Remetente{% endif %}:</strong> <a href="{% url 'fiscal_participante' nota.participante.pk %}">{{ nota.participante }}</a> · {{ nota.participante.documento }} · {{ nota.participante.municipio }}/{{ nota.participante.uf }}</p>
+  {% if nota.chave %}<p><strong>Chave de acesso:</strong> <code>{{ nota.chave }}</code> · emitida em {{ nota.emissao|date:"d/m/Y H:i" }}</p>{% endif %}
+  {% if nota.pedido %}<p><strong>Pedido:</strong> nº {{ nota.pedido.pk }} de {{ nota.pedido.cliente }}</p>{% endif %}
+  {% if nota.referencias %}<p><strong>Notas referenciadas:</strong> {% for r in nota.lista_de_referencias %}<code>{{ r }}</code> {% endfor %}</p>{% endif %}
+  {% if nota.informacoes %}<p><strong>Informações complementares:</strong> {{ nota.informacoes }}</p>{% endif %}
+</div>
+
+<div class="card card-tabela tabela" style="margin-bottom:1rem;"><table>
+  <thead><tr><th>Produto</th><th>NCM</th><th class="num">Quantidade</th><th class="num">Unitário</th><th class="num">Total</th><th></th></tr></thead>
+  <tbody>{% for i in itens %}<tr><td>{{ i.descricao|default:i.produto.nome }}</td><td>{% if i.produto.fiscal %}{{ i.produto.fiscal.ncm }}{% else %}<span class="selo selo-atencao">sem NCM</span>{% endif %}</td>
+    <td class="num">{{ i.quantidade|floatformat:"-4" }} {% if i.produto.fiscal %}{{ i.produto.fiscal.unidade }}{% endif %}</td><td class="num">{{ i.valor_unitario|floatformat:"-4" }}</td><td class="num">{{ i.valor_total|reais }}</td>
+    <td>{% if nota.editavel and 'fiscal.emitir' in permissoes %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="remover"><input type="hidden" name="item" value="{{ i.pk }}"><button class="btn btn-secondary btn-sm">Retirar</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="vazio">Nenhum item.</td></tr>{% endfor %}
+  <tr><td colspan="4"><strong>Total da nota</strong></td><td class="num"><strong>{{ total|reais }}</strong></td><td></td></tr></tbody>
+</table></div>
+
+{% if nota.editavel and 'fiscal.emitir' in permissoes %}
+<form method="post" class="card grade-form" style="margin-bottom:1rem;">
+  {% csrf_token %}<input type="hidden" name="acao" value="item">
+  {% for campo in item_form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}
+  <div><button class="btn btn-secondary btn-sm">+ Incluir item</button></div>
+</form>
+<div class="botoes">
+  <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="preparar"><button class="btn btn-primary">Numerar, assinar e validar</button></form>
+  {% if not nota.numero %}<form method="post" onsubmit="return confirm('Excluir este rascunho?');">{% csrf_token %}<input type="hidden" name="acao" value="excluir"><button class="btn btn-secondary">Excluir rascunho</button></form>{% endif %}
+</div>
+<p class="discreto" style="margin-top:.5rem;">Ao numerar, o número fica reservado: se a nota não for transmitida, ele precisa ser inutilizado na SEFAZ.</p>
+{% endif %}
+{% if nota.status == 'pronta' %}<div class="aviso aviso-info">Nota assinada e validada contra o esquema oficial. A transmissão à SEFAZ-RS entra na próxima etapa.</div>{% endif %}
+{% endblock %}

@@ -5,6 +5,13 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: emissão de NF-e, etapa 1 (preparar, assinar e validar)
+- App `fiscal`: configuração do emitente e numeração, certificado A1 lido do servidor, regras fiscais (conferidas pela
+  contadora antes de valer em produção), NCM dos produtos, destinatários, nota de venda a partir do pedido e de entrada a
+  partir das entregas (com referência às notas de produtor), XML 4.00 assinado e validado contra o esquema oficial (PL_010).
+- Novas dependências: lxml, cryptography e requests. Falta a etapa 2: transmissão à SEFAZ-RS, DANFE, cancelamento,
+  inutilização e carta de correção.
+
 ### Novo: perfil Contador(a)
 - Acesso só de consulta ao financeiro (com a exportação), capital e Livro de Matrícula, cooperados, vendas e repasses e atas.
   Cadastra-se em Cadastros → Equipe, com o perfil "Contador(a)"; ao entrar, cai direto no Financeiro.

@@ -88,6 +88,10 @@ PERMISSOES = {
     # Financeiro (caixa, contas a pagar e receber, orçamento): gestão e tesoureiro; Conselho Fiscal só consulta.
     'financeiro.ver': GESTAO | CONSULTA | CONTABIL | {TESOUREIRO},
     'financeiro.editar': GESTAO | {TESOUREIRO},
+    # Notas fiscais (NF-e): ver, preparar e assinar (emitir) e as regras fiscais, que a contadora confere.
+    'fiscal.ver': GESTAO | CONSULTA | CONTABIL | {ADMINISTRATIVO, TESOUREIRO},
+    'fiscal.emitir': GESTAO | {ADMINISTRATIVO, TESOUREIRO},
+    'fiscal.configurar': {ADMINISTRADOR, CONTADOR},
     # Caderno de campo: o responsável técnico só enxerga o caderno, onde é administrador (culturas, reuniões de
     # planejamento, ciclos e registros de todos os cooperados).
     'caderno.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TECNICO},

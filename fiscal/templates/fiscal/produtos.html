@@ -1,0 +1,16 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Produtos — dados fiscais{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Notas fiscais</h1><p>NCM e unidade fiscal de cada produto. Sem NCM o produto não entra em nota.</p></div></div>
+{% include 'fiscal/_abas.html' %}
+<div class="lista">{% for p in produtos %}
+  <form method="post" class="linha-lista" id="p{{ p.pk }}" style="flex-wrap:wrap;gap:.4rem;">
+    {% csrf_token %}<input type="hidden" name="produto" value="{{ p.pk }}">
+    <div class="info"><div class="titulo">{{ p }}{% if not p.ativo %} <span class="selo selo-cancelado">inativo</span>{% endif %}{% if not p.fiscal %} <span class="selo selo-atencao">sem NCM</span>{% endif %}</div><div class="discreto">unidade nos pedidos: {{ p.unidade }}</div></div>
+    <input name="ncm" value="{{ p.fiscal.ncm|default:'' }}" placeholder="NCM (8 números)" inputmode="numeric" maxlength="8" aria-label="NCM" required {% if 'fiscal.emitir' not in permissoes %}disabled{% endif %}>
+    <input name="cest" value="{{ p.fiscal.cest|default:'' }}" placeholder="CEST" inputmode="numeric" maxlength="7" aria-label="CEST" style="width:6rem;" {% if 'fiscal.emitir' not in permissoes %}disabled{% endif %}>
+    <select name="unidade" aria-label="Unidade fiscal" {% if 'fiscal.emitir' not in permissoes %}disabled{% endif %}>{% for u in unidades %}<option {% if p.fiscal.unidade == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select>
+    <input type="hidden" name="origem" value="0">
+    {% if 'fiscal.emitir' in permissoes %}<button class="btn btn-secondary btn-sm">Salvar</button>{% endif %}
+  </form>{% endfor %}</div>
+{% endblock %}

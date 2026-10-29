@@ -1,0 +1,35 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Notas fiscais{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Notas fiscais</h1><p>NF-e (modelo 55) emitida pela COOPEMA</p></div>
+  {% if 'fiscal.emitir' in permissoes %}<a class="btn btn-primary" href="{% url 'fiscal_nota_nova' %}">Nova nota</a>{% endif %}</div>
+{% include 'fiscal/_abas.html' %}
+
+{% if 'fiscal.emitir' in permissoes %}
+<div class="grade-form" style="margin-bottom:1rem;">
+  <form method="post" action="{% url 'fiscal_gerar' 'pedido' %}" class="card">
+    {% csrf_token %}<h2 class="secao" style="margin-top:0;font-size:1rem;">Venda: a partir de um pedido</h2>
+    <div class="campo"><label for="g-ped">Pedido</label><select id="g-ped" name="pedido" required><option value="">---</option>{% for p in pedidos %}<option value="{{ p.pk }}">{{ p.cliente }} — entrega {{ p.data_entrega|date:"d/m/Y" }} (nº {{ p.pk }})</option>{% endfor %}</select>
+      <div class="ajuda">Aparecem os pedidos de compradores com endereço fiscal cadastrado e ainda sem nota.</div></div>
+    <div class="campo"><label for="g-rs">Regra fiscal</label><select id="g-rs" name="regra" required>{% for r in regras_saida %}<option value="{{ r.pk }}">{{ r.nome }}</option>{% endfor %}</select></div>
+    <button class="btn btn-secondary btn-sm">Criar nota de venda</button>
+  </form>
+  <div class="card">
+    <h2 class="secao" style="margin-top:0;font-size:1rem;">Entrada: produção de um cooperado</h2>
+    <p class="discreto">Escolha o cooperado para ver as entregas conferidas ainda sem nota.</p>
+    <div class="lista">{% for c in cooperados %}<a class="btn btn-secondary btn-sm" style="margin:.15rem;" href="{% url 'fiscal_entrada' c.pk %}">{{ c }}</a>{% empty %}<p class="vazio">Cadastre o endereço fiscal dos cooperados em Destinatários.</p>{% endfor %}</div>
+  </div>
+</div>
+{% endif %}
+
+<form method="get" class="filtros"><select name="situacao" onchange="this.form.submit()" aria-label="Situação"><option value="">Todas</option>{% for v, r in situacoes %}<option value="{{ v }}" {% if v == situacao %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></form>
+<div class="card card-tabela tabela"><table>
+  <thead><tr><th>Nº</th><th>Tipo</th><th>Destinatário / remetente</th><th class="num">Valor</th><th>Situação</th></tr></thead>
+  <tbody>{% for n in notas %}<tr>
+    <td><a href="{% url 'fiscal_nota' n.pk %}">{% if n.numero %}{{ n.numero }}{% else %}rascunho{% endif %}</a></td>
+    <td>{{ n.get_tipo_display }}</td><td>{{ n.participante }}</td><td class="num">{{ n.valor_total|reais }}</td>
+    <td>{{ n.get_status_display }}{% if n.ambiente == 2 %} <span class="selo selo-neutro">teste</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5" class="vazio">Nenhuma nota.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

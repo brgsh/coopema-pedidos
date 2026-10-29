@@ -1,0 +1,10 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{{ titulo }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url voltar %}">← Voltar</a><h1>{{ titulo }}</h1></div></div>
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  <div class="acoes"><button type="submit" class="btn btn-primary">Salvar</button></div>
+</form>
+{% endblock %}

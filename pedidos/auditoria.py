@@ -9,6 +9,7 @@ from cooperados.models import (LancamentoCapital, ParcelaCapital, Admissao, Coop
                                 UnidadeProdutiva, VinculoUnidade)
 from financeiro.models import Apuracao, RateioSobra, Categoria as CategoriaFinanceira, Conta, ItemOrcamento, LinhaExtrato, Movimento, Projeto
 from assembleias.models import Cooperativa, Encontro, ItemPauta, Modelo, Presenca, Livro, ReuniaoPreparatoria
+from fiscal.models import Configuracao as ConfiguracaoFiscal, ItemNota, Nota, Participante, ProdutoFiscal, RegraFiscal
 from atendimento.models import Aviso, Ciencia, Mensagem, Solicitacao
 from caderno.models import (Aplicacao, Ciclo, Colheita, Cultura, NotaInsumo, Ocorrencia, Operacao, OperacaoModelo,
                             ResponsavelTecnico, Reuniao, LoteEntregue)
@@ -28,6 +29,7 @@ MODELOS = [Pedido, ItemPedido, ClienteProduto, Contrato, Chamada, Cliente, Produ
            Cultura, OperacaoModelo, Reuniao, Ciclo, Aplicacao, Operacao, Colheita, Ocorrencia, NotaInsumo,
            ResponsavelTecnico, LoteEntregue, Cooperativa, Encontro, ItemPauta, Modelo, Presenca,
            Setor, Admissao, Desligamento, ReuniaoPreparatoria, Livro, LancamentoCapital, ParcelaCapital,
+           ConfiguracaoFiscal, RegraFiscal, ProdutoFiscal, Participante, Nota, ItemNota,
            Conta, CategoriaFinanceira, Apuracao, RateioSobra, Movimento, LinhaExtrato, ItemOrcamento, Projeto]
 ACOES = {'+': 'Criou', '~': 'Alterou', '-': 'Removeu'}
 LIMITE = 2000

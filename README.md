@@ -187,6 +187,29 @@ tesoureiro e secretário; os demais só consultam.
 - A Visão geral avisa de parcelas atrasadas, de desligados com capital a restituir e de capital realizado abaixo de R$ 3.000
   (o art. 16 é ambíguo nesse ponto: confirme com a assessoria jurídica).
 
+### Notas fiscais — NF-e (menu Notas fiscais)
+A COOPEMA emite NF-e (modelo 55) direto na SEFAZ-RS, sem serviço intermediário: **nota de venda** aos compradores e **nota
+de entrada** da produção recebida dos associados. Etapa atual: **preparar, numerar, assinar e validar**; a transmissão à
+SEFAZ entra na próxima etapa (depende do credenciamento da inscrição estadual como emissora).
+- **Configuração:** inscrição estadual, regime (CRT), série, próximo número, endereço e ambiente (homologação/teste ou
+  produção). Mostra a situação do certificado (titular, CNPJ, validade) e avisa se venceu ou é de outro CNPJ.
+- **Certificado A1:** fica **só no servidor**, nunca no banco nem enviado pela tela. Como root:
+  `install -o root -g coopema -m 640 certificado.pfx /etc/coopema-pedidos/certificado.pfx` e, em `/etc/coopema-pedidos/env`,
+  `FISCAL_CERTIFICADO=/etc/coopema-pedidos/certificado.pfx` e `FISCAL_CERTIFICADO_SENHA=...`; depois reinicie o serviço.
+- **Regras fiscais:** natureza da operação, CFOP, CST e alíquotas de ICMS, PIS e COFINS, cBenef, forma de pagamento e texto
+  padrão. Vêm duas regras de ponto de partida (venda a órgão público e entrada da produção) **marcadas "a conferir"**: só a
+  contadora (ou o administrador) altera e marca como conferida, e **em produção o sistema não emite com regra não conferida**.
+- **Produtos (NCM):** NCM, CEST e unidade fiscal de cada produto; sem NCM o produto não entra em nota.
+- **Destinatários:** endereço fiscal, CPF/CNPJ, situação perante o ICMS e IE de compradores e cooperados.
+- **Gerar a nota:** venda a partir de um pedido de colégio (itens, preços e nº da AF); entrada a partir das entregas
+  conferidas de um cooperado, já **referenciando as notas de produtor** que ele anexou. Ou nota avulsa.
+- **Numerar, assinar e validar:** reserva o número, monta o XML 4.00 (pacote PL_010, com os grupos da reforma tributária
+  disponíveis), assina (XMLDSig RSA-SHA1, como o Manual de Orientação exige) e valida contra o **esquema oficial**; o XML
+  pode ser baixado. Em homologação o destinatário sai com o nome obrigatório de teste. Número reservado e não transmitido
+  precisa ser inutilizado na SEFAZ.
+- Permissões: ver — gestão, Conselho Fiscal, contadora, administrativo e tesoureiro; emitir — gestão, administrativo e
+  tesoureiro; configuração e regras — administrador e contadora.
+
 ### Plano de contas (Financeiro → Contas e categorias)
 Plano gerencial completo, com código, em três blocos: **1 Receitas**, **2 Despesas** e **3 Movimentos patrimoniais** (entram e
 saem do caixa mas não são receita nem despesa: capital social, financiamentos, imóveis, máquinas e obras, uso do FATES).

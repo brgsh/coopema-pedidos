@@ -1,0 +1,421 @@
+"""
+Montagem, assinatura e validação da NF-e 4.00 (leiaute PL_010, com os grupos da reforma tributária disponíveis).
+
+O certificado A1 (.pfx) fica no servidor, fora da pasta do sistema e do banco: caminho em FISCAL_CERTIFICADO e senha em
+FISCAL_CERTIFICADO_SENHA, no arquivo de ambiente (/etc/coopema-pedidos/env). Nunca vai para o banco nem para a tela.
+"""
+
+import os
+import random
+import re
+import unicodedata
+from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
+from functools import lru_cache
+from pathlib import Path
+
+import base64
+import hashlib
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives.serialization import pkcs12
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.utils import timezone
+from lxml import etree
+
+from .models import HOMOLOGACAO, PRODUCAO, Configuracao, Nota, Participante, RegraFiscal
+
+NS = 'http://www.portalfiscal.inf.br/nfe'
+VERSAO = '4.00'
+UF_CODIGO = {'RS': '43', 'SC': '42', 'PR': '41', 'SP': '35'}
+MODELO = '55'
+XSD = Path(__file__).resolve().parent / 'schemas' / 'nfe_v4.00.xsd'
+NOME_HOMOLOGACAO = 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL'
+VERSAO_SISTEMA = 'COOPEMA 1.0'
+OID_CNPJ = '2.16.76.1.3.3'  # ICP-Brasil: CNPJ da pessoa jurídica no certificado
+
+
+def digitos(texto):
+    return ''.join(c for c in str(texto or '') if c.isdigit())
+
+
+def _dinheiro(valor, casas=2):
+    return str(Decimal(valor).quantize(Decimal(1).scaleb(-casas), ROUND_HALF_UP))
+
+
+TROCAS = str.maketrans({'—': '-', '–': '-', '‒': '-', '“': '"', '”': '"', '‘': "'", '’': "'", '…': '...',
+                        'º': 'o', 'ª': 'a', '•': '-', '\u00a0': ' '})
+
+
+def _texto(texto, limite):
+    """
+    Texto da nota: sem quebras e sem espaços duplos (a SEFAZ rejeita), só com caracteres do Latin-1 (o esquema aceita de
+    "!" a "ÿ": acentos sim, travessão e aspas curvas não), no tamanho máximo do campo.
+    """
+    texto = str(texto or '').translate(TROCAS)
+    texto = ''.join(c if ord(c) <= 0xFF else unicodedata.normalize('NFKD', c).encode('latin-1', 'ignore').decode('latin-1')
+                    for c in texto)
+    return re.sub(r'\s+', ' ', texto).strip()[:limite].strip()
+
+
+# ─── Certificado ─────────────────────────────────────────────────────────────
+
+class Certificado:
+    def __init__(self, chave, cert, cadeia):
+        self.chave, self.cert, self.cadeia = chave, cert, cadeia
+
+    @property
+    def titular(self):
+        return self.cert.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)[0].value
+
+    @property
+    def validade(self):
+        return self.cert.not_valid_after_utc
+
+    @property
+    def cnpj(self):
+        """CNPJ do titular: no campo próprio da ICP-Brasil ou no fim do nome ("RAZÃO SOCIAL:CNPJ")."""
+        try:
+            alternativos = self.cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+            for outro in alternativos:
+                if isinstance(outro, x509.OtherName) and outro.type_id.dotted_string == OID_CNPJ:
+                    achado = digitos(outro.value.decode('latin-1', 'ignore'))[-14:]
+                    if len(achado) == 14:
+                        return achado
+        except x509.ExtensionNotFound:
+            pass
+        fim = self.titular.rsplit(':', 1)[-1]
+        return digitos(fim) if len(digitos(fim)) == 14 else ''
+
+
+def carregar_certificado(caminho=None, senha=None):
+    caminho = caminho or getattr(settings, 'FISCAL_CERTIFICADO', '') or os.environ.get('FISCAL_CERTIFICADO', '')
+    senha = senha if senha is not None else (getattr(settings, 'FISCAL_CERTIFICADO_SENHA', None)
+                                             or os.environ.get('FISCAL_CERTIFICADO_SENHA', ''))
+    if not caminho:
+        raise ValidationError('Certificado digital não configurado no servidor (FISCAL_CERTIFICADO).')
+    try:
+        dados = Path(caminho).read_bytes()
+    except OSError:
+        raise ValidationError('O arquivo do certificado não foi encontrado ou não pode ser lido pelo sistema.')
+    try:
+        chave, cert, cadeia = pkcs12.load_key_and_certificates(dados, senha.encode() if senha else None)
+    except ValueError:
+        raise ValidationError('Não foi possível abrir o certificado: senha errada ou arquivo inválido.')
+    if chave is None or cert is None:
+        raise ValidationError('O arquivo não traz a chave privada do certificado (precisa ser A1, .pfx).')
+    return Certificado(chave, cert, cadeia or [])
+
+
+def conferir_certificado(certificado, cnpj, agora=None):
+    """Lista de problemas (vazia se o certificado serve para emitir pela cooperativa)."""
+    agora = agora or timezone.now()
+    problemas = []
+    if certificado.validade < agora:
+        problemas.append(f'O certificado venceu em {certificado.validade:%d/%m/%Y}.')
+    if certificado.cnpj and digitos(cnpj) and certificado.cnpj != digitos(cnpj):
+        problemas.append(f'O certificado é do CNPJ {certificado.cnpj}, não do CNPJ da cooperativa.')
+    return problemas
+
+
+# ─── Chave de acesso ─────────────────────────────────────────────────────────
+
+def digito_verificador(base):
+    """Módulo 11 com pesos de 2 a 9, da direita para a esquerda (Manual de Orientação do Contribuinte)."""
+    soma, peso = 0, 2
+    for algarismo in reversed(base):
+        soma += int(algarismo) * peso
+        peso = 2 if peso == 9 else peso + 1
+    resto = soma % 11
+    return '0' if resto < 2 else str(11 - resto)
+
+
+def chave_de_acesso(*, uf, emissao, cnpj, serie, numero, codigo_numerico, tipo_emissao=1):
+    base = (f'{UF_CODIGO[uf]}{emissao:%y%m}{digitos(cnpj):0>14}{MODELO}{serie:03d}{numero:09d}{tipo_emissao}'
+            f'{codigo_numerico:0>8}')
+    return base + digito_verificador(base)
+
+
+def _codigo_numerico(numero):
+    """8 algarismos aleatórios, diferentes do número da nota (regra da SEFAZ)."""
+    while True:
+        codigo = f'{random.SystemRandom().randint(0, 99999999):08d}'
+        if int(codigo) != numero:
+            return codigo
+
+
+# ─── Montagem do XML ─────────────────────────────────────────────────────────
+
+def _sub(pai, tag, texto=None):
+    el = etree.SubElement(pai, f'{{{NS}}}{tag}')
+    if texto is not None:
+        el.text = str(texto)
+    return el
+
+
+def _endereco(pai, tag, p, *, com_pais=True):
+    e = _sub(pai, tag)
+    _sub(e, 'xLgr', _texto(p.logradouro, 60))
+    _sub(e, 'nro', _texto(p.numero, 60))
+    if p.complemento:
+        _sub(e, 'xCpl', _texto(p.complemento, 60))
+    _sub(e, 'xBairro', _texto(p.bairro, 60))
+    _sub(e, 'cMun', p.codigo_municipio)
+    _sub(e, 'xMun', _texto(p.municipio, 60))
+    _sub(e, 'UF', p.uf)
+    _sub(e, 'CEP', digitos(p.cep))
+    if com_pais:
+        _sub(e, 'cPais', '1058')
+        _sub(e, 'xPais', 'Brasil')
+    if p.telefone:
+        _sub(e, 'fone', digitos(p.telefone))
+    return e
+
+
+def _icms(imposto, regra, origem, valor):
+    grupo = {'00': 'ICMS00', '40': 'ICMS40', '41': 'ICMS40', '50': 'ICMS40', '51': 'ICMS51', '90': 'ICMS90'}[regra.cst_icms]
+    icms = _sub(_sub(imposto, 'ICMS'), grupo)
+    _sub(icms, 'orig', origem)
+    _sub(icms, 'CST', regra.cst_icms)
+    valor_icms = Decimal('0')
+    if regra.cst_icms == '00':
+        valor_icms = (valor * regra.aliquota_icms / 100).quantize(Decimal('0.01'), ROUND_HALF_UP)
+        _sub(icms, 'modBC', '3')
+        _sub(icms, 'vBC', _dinheiro(valor))
+        _sub(icms, 'pICMS', _dinheiro(regra.aliquota_icms, 4))
+        _sub(icms, 'vICMS', _dinheiro(valor_icms))
+    return valor_icms, (valor if regra.cst_icms == '00' else Decimal('0'))
+
+
+def _pis_cofins(imposto, tag, cst, aliquota, valor):
+    sufixo = 'PIS' if tag == 'PIS' else 'COFINS'
+    grupo = _sub(imposto, tag)
+    calculado = (valor * aliquota / 100).quantize(Decimal('0.01'), ROUND_HALF_UP)
+    if cst == '01':
+        g = _sub(grupo, f'{sufixo}Aliq')
+        _sub(g, 'CST', cst)
+        _sub(g, 'vBC', _dinheiro(valor))
+        _sub(g, f'p{sufixo}', _dinheiro(aliquota, 4))
+        _sub(g, f'v{sufixo}', _dinheiro(calculado))
+        return calculado
+    if cst in ('04', '05', '06', '07', '08', '09'):
+        _sub(_sub(grupo, f'{sufixo}NT'), 'CST', cst)
+        return Decimal('0')
+    g = _sub(grupo, f'{sufixo}Outr')
+    _sub(g, 'CST', cst)
+    _sub(g, 'vBC', _dinheiro(valor))
+    _sub(g, f'p{sufixo}', _dinheiro(aliquota, 4))
+    _sub(g, f'v{sufixo}', _dinheiro(calculado))
+    return calculado
+
+
+def montar(nota, *, cnpj, razao_social, configuracao=None):
+    """XML da NF-e (sem assinatura). Também confere os cadastros e devolve a lista do que falta, se faltar."""
+    cfg = configuracao or Configuracao.atual()
+    regra, p = nota.regra, nota.participante
+    itens = list(nota.itens.select_related('produto', 'produto__fiscal'))
+    faltas = []
+    if not cfg.ie:
+        faltas.append('Informe a inscrição estadual da cooperativa em Notas fiscais → Configuração.')
+    if not digitos(cnpj):
+        faltas.append('Informe o CNPJ em Atas e assembleias → Dados da cooperativa.')
+    if not itens:
+        faltas.append('A nota não tem itens.')
+    for item in itens:
+        if not hasattr(item.produto, 'fiscal'):
+            faltas.append(f'{item.produto}: falta o NCM (dados fiscais do produto).')
+    if p.indicador_ie == Participante.CONTRIBUINTE and not p.ie:
+        faltas.append(f'{p}: contribuinte do ICMS precisa da inscrição estadual.')
+    if regra.pagamento == '99' and not regra.descricao_pagamento:
+        faltas.append(f'Regra "{regra}": com forma de pagamento "Outros", descreva o pagamento.')
+    if nota.ambiente == PRODUCAO and not regra.conferida:
+        faltas.append(f'Regra "{regra}" ainda não foi conferida pela contadora: em produção não se emite com ela.')
+    if faltas:
+        raise ValidationError(faltas)
+
+    emissao = timezone.localtime(nota.emissao)
+    interestadual = p.uf != cfg.uf
+    cfop = regra.cfop_interestadual if interestadual and regra.cfop_interestadual else regra.cfop
+    raiz = etree.Element(f'{{{NS}}}NFe', nsmap={None: NS})
+    inf = _sub(raiz, 'infNFe')
+    inf.set('versao', VERSAO)
+    inf.set('Id', f'NFe{nota.chave}')
+
+    ide = _sub(inf, 'ide')
+    for tag, valor in (('cUF', UF_CODIGO[cfg.uf]), ('cNF', nota.codigo_numerico), ('natOp', _texto(regra.natureza, 60)),
+                       ('mod', MODELO), ('serie', nota.serie), ('nNF', nota.numero),
+                       ('dhEmi', emissao.isoformat(timespec='seconds')), ('tpNF', nota.tipo),
+                       ('idDest', 2 if interestadual else 1), ('cMunFG', cfg.codigo_municipio), ('tpImp', 1),
+                       ('tpEmis', 1), ('cDV', nota.chave[-1]), ('tpAmb', nota.ambiente), ('finNFe', 1),
+                       ('indFinal', 1 if regra.consumidor_final else 0), ('indPres', 9), ('procEmi', 0),
+                       ('verProc', VERSAO_SISTEMA)):
+        _sub(ide, tag, valor)
+    referencias = nota.lista_de_referencias()
+    for ref in referencias:
+        _sub(_sub(ide, 'NFref'), 'refNFe', ref)
+
+    emit = _sub(inf, 'emit')
+    _sub(emit, 'CNPJ', digitos(cnpj))
+    _sub(emit, 'xNome', _texto(razao_social, 60))
+    _endereco(emit, 'enderEmit', cfg)
+    _sub(emit, 'IE', cfg.ie)
+    if cfg.im and cfg.cnae:
+        _sub(emit, 'IM', cfg.im)
+        _sub(emit, 'CNAE', cfg.cnae)
+    _sub(emit, 'CRT', cfg.crt)
+
+    dest = _sub(inf, 'dest')
+    _sub(dest, 'CNPJ' if p.cnpj() else 'CPF', p.documento)
+    _sub(dest, 'xNome', NOME_HOMOLOGACAO if nota.ambiente == HOMOLOGACAO else _texto(p.nome, 60))
+    _endereco(dest, 'enderDest', p)
+    _sub(dest, 'indIEDest', p.indicador_ie)
+    if p.ie and p.indicador_ie != Participante.ISENTO:
+        _sub(dest, 'IE', p.ie)
+    if p.email:
+        _sub(dest, 'email', p.email)
+
+    total_produtos = total_icms = total_bc = total_pis = total_cofins = Decimal('0')
+    for n, item in enumerate(itens, 1):
+        fiscal = item.produto.fiscal
+        valor = item.valor_total()
+        det = _sub(inf, 'det')
+        det.set('nItem', str(n))
+        prod = _sub(det, 'prod')
+        unidade = fiscal.unidade
+        for tag, v in (('cProd', item.produto.pk), ('cEAN', 'SEM GTIN'), ('xProd', _texto(item.descricao or item.produto.nome, 120)),
+                       ('NCM', fiscal.ncm)):
+            _sub(prod, tag, v)
+        if fiscal.cest:
+            _sub(prod, 'CEST', fiscal.cest)
+        if regra.cbenef:
+            _sub(prod, 'cBenef', regra.cbenef)
+        for tag, v in (('CFOP', cfop), ('uCom', unidade), ('qCom', _dinheiro(item.quantidade, 4)),
+                       ('vUnCom', _dinheiro(item.valor_unitario, 10)), ('vProd', _dinheiro(valor)), ('cEANTrib', 'SEM GTIN'),
+                       ('uTrib', unidade), ('qTrib', _dinheiro(item.quantidade, 4)),
+                       ('vUnTrib', _dinheiro(item.valor_unitario, 10)), ('indTot', 1)):
+            _sub(prod, tag, v)
+        imposto = _sub(det, 'imposto')
+        icms, bc = _icms(imposto, regra, fiscal.origem, valor)
+        total_pis += _pis_cofins(imposto, 'PIS', regra.cst_pis, regra.aliquota_pis, valor)
+        total_cofins += _pis_cofins(imposto, 'COFINS', regra.cst_cofins, regra.aliquota_cofins, valor)
+        total_produtos, total_icms, total_bc = total_produtos + valor, total_icms + icms, total_bc + bc
+
+    tot = _sub(_sub(inf, 'total'), 'ICMSTot')
+    for tag, v in (('vBC', total_bc), ('vICMS', total_icms), ('vICMSDeson', 0), ('vFCP', 0), ('vBCST', 0), ('vST', 0),
+                   ('vFCPST', 0), ('vFCPSTRet', 0), ('vProd', total_produtos), ('vFrete', 0), ('vSeg', 0), ('vDesc', 0),
+                   ('vII', 0), ('vIPI', 0), ('vIPIDevol', 0), ('vPIS', total_pis), ('vCOFINS', total_cofins), ('vOutro', 0),
+                   ('vNF', total_produtos)):
+        _sub(tot, tag, _dinheiro(v))
+
+    _sub(_sub(inf, 'transp'), 'modFrete', 9)
+    det_pag = _sub(_sub(inf, 'pag'), 'detPag')
+    _sub(det_pag, 'tPag', regra.pagamento)
+    if regra.pagamento == '99':
+        _sub(det_pag, 'xPag', _texto(regra.descricao_pagamento, 60))
+    _sub(det_pag, 'vPag', _dinheiro(0 if regra.pagamento == '90' else total_produtos))
+
+    informacoes = ' '.join(t for t in (regra.informacoes, nota.informacoes) if t and t.strip())
+    if informacoes:
+        _sub(_sub(inf, 'infAdic'), 'infCpl', _texto(informacoes, 5000))
+    if cfg.resp_cnpj:
+        resp = _sub(inf, 'infRespTec')
+        _sub(resp, 'CNPJ', cfg.resp_cnpj)
+        _sub(resp, 'xContato', _texto(cfg.resp_contato or razao_social, 60))
+        _sub(resp, 'email', cfg.resp_email)
+        _sub(resp, 'fone', cfg.resp_fone or cfg.telefone)
+    nota.valor_total = total_produtos
+    return raiz
+
+
+# ─── Assinatura e validação ──────────────────────────────────────────────────
+
+DS = 'http://www.w3.org/2000/09/xmldsig#'
+C14N = 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315'
+
+
+def _c14n(elemento):
+    return etree.tostring(elemento, method='c14n', exclusive=False, with_comments=False)
+
+
+def assinar(raiz, certificado):
+    """
+    Assinatura XMLDSig envelopada da infNFe, como o Manual de Orientação pede: RSA-SHA1, digest SHA1, C14N inclusiva e
+    a Signature sem prefixo (namespace padrão do xmldsig), irmã da infNFe. Feita à mão porque as bibliotecas que
+    trocam o prefixo "ds:" depois de assinar invalidam a assinatura.
+    """
+    inf = raiz.find(f'{{{NS}}}infNFe')
+    digest = base64.b64encode(hashlib.sha1(_c14n(inf)).digest()).decode()
+    assinatura = etree.SubElement(raiz, f'{{{DS}}}Signature', nsmap={None: DS})
+    info = etree.SubElement(assinatura, f'{{{DS}}}SignedInfo')
+    etree.SubElement(info, f'{{{DS}}}CanonicalizationMethod', Algorithm=C14N)
+    etree.SubElement(info, f'{{{DS}}}SignatureMethod', Algorithm=f'{DS}rsa-sha1')
+    referencia = etree.SubElement(info, f'{{{DS}}}Reference', URI=f'#{inf.get("Id")}')
+    transformacoes = etree.SubElement(referencia, f'{{{DS}}}Transforms')
+    etree.SubElement(transformacoes, f'{{{DS}}}Transform', Algorithm=f'{DS}enveloped-signature')
+    etree.SubElement(transformacoes, f'{{{DS}}}Transform', Algorithm=C14N)
+    etree.SubElement(referencia, f'{{{DS}}}DigestMethod', Algorithm=f'{DS}sha1')
+    etree.SubElement(referencia, f'{{{DS}}}DigestValue').text = digest
+    valor = certificado.chave.sign(_c14n(info), padding.PKCS1v15(), hashes.SHA1())
+    etree.SubElement(assinatura, f'{{{DS}}}SignatureValue').text = base64.b64encode(valor).decode()
+    dados = etree.SubElement(etree.SubElement(assinatura, f'{{{DS}}}KeyInfo'), f'{{{DS}}}X509Data')
+    etree.SubElement(dados, f'{{{DS}}}X509Certificate').text = base64.b64encode(
+        certificado.cert.public_bytes(serialization.Encoding.DER)).decode()
+    return raiz
+
+
+@lru_cache(maxsize=1)
+def _esquema():
+    return etree.XMLSchema(etree.parse(str(XSD)))
+
+
+def validar(raiz):
+    """Erros do XML contra o esquema oficial (lista vazia = válido)."""
+    esquema = _esquema()
+    if esquema.validate(raiz):
+        return []
+    return [f'linha {e.line}: {e.message}' for e in esquema.error_log]
+
+
+def para_texto(raiz):
+    return etree.tostring(raiz, encoding='unicode')
+
+
+# ─── Preparar a nota ─────────────────────────────────────────────────────────
+
+def preparar(nota, usuario=None, *, certificado=None, cnpj=None, razao_social=None):
+    """Numera (se ainda não tem número), monta, assina e valida. A nota fica pronta para transmitir."""
+    from django.db import transaction
+    from assembleias.models import Cooperativa
+    if not nota.editavel():
+        raise ValidationError('Esta nota não pode mais ser alterada.')
+    cooperativa = Cooperativa.atual()
+    cnpj = cnpj or cooperativa.cnpj
+    razao_social = razao_social or cooperativa.razao_social
+    certificado = certificado or carregar_certificado()
+    problemas = conferir_certificado(certificado, cnpj)
+    if problemas:
+        raise ValidationError(problemas)
+    with transaction.atomic():
+        cfg = Configuracao.objects.select_for_update().get_or_create(pk=1)[0]
+        if nota.numero is None:
+            nota.serie, nota.numero = cfg.serie, cfg.proximo_numero
+            cfg.proximo_numero += 1
+            cfg.save()
+        nota.ambiente = cfg.ambiente if nota.status == Nota.RASCUNHO else nota.ambiente
+        nota.emissao = timezone.now()
+        nota.codigo_numerico = nota.codigo_numerico or _codigo_numerico(nota.numero)
+        nota.chave = chave_de_acesso(uf=cfg.uf, emissao=timezone.localtime(nota.emissao), cnpj=cnpj, serie=nota.serie,
+                                     numero=nota.numero, codigo_numerico=nota.codigo_numerico)
+        raiz = montar(nota, cnpj=cnpj, razao_social=razao_social, configuracao=cfg)
+        # Valida o XML relido do texto: é exatamente o que vai para a SEFAZ.
+        assinada = etree.fromstring(para_texto(assinar(raiz, certificado)).encode())
+        erros = validar(assinada)
+        if erros:
+            raise ValidationError(['O XML não passou na validação do esquema oficial:'] + erros[:10])
+        nota.xml, nota.status, nota.motivo = para_texto(assinada), Nota.PRONTA, ''
+        nota._change_reason = f'assinada: chave {nota.chave}'
+        nota.save()
+    return nota

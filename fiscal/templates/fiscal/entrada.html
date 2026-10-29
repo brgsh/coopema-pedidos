@@ -1,0 +1,16 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Nota de entrada — {{ cooperado }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'fiscal_notas' %}">← Notas fiscais</a><h1>Nota de entrada — {{ cooperado }}</h1>
+  <p>Entregas conferidas ainda sem nota. As notas de produtor que o cooperado anexou entram como referência.</p></div></div>
+<form method="post" action="{% url 'fiscal_gerar' 'entrada' %}" class="card">
+  {% csrf_token %}<input type="hidden" name="cooperado" value="{{ cooperado.pk }}"><input type="hidden" name="voltar" value="{{ request.path }}">
+  <div class="card-tabela tabela"><table><thead><tr><th></th><th>Entrega</th><th>Produto</th><th class="num">Quantidade</th><th class="num">Preço</th></tr></thead><tbody>
+    {% for f in entregas %}<tr><td><input type="checkbox" name="entrega" value="{{ f.pk }}" checked aria-label="Incluir"></td><td>{{ f.data_entrega|date:"d/m/Y" }}</td><td>{{ f.produto }} <span class="discreto">({{ f.programa }})</span></td><td class="num">{{ f.quantidade_aceita|floatformat:2 }}</td><td class="num">{{ f.preco|reais }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="vazio">Nenhuma entrega conferida sem nota.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if entregas %}<div class="campo" style="margin-top:.75rem;"><label for="e-r">Regra fiscal</label><select id="e-r" name="regra" required>{% for r in regras %}<option value="{{ r.pk }}">{{ r.nome }}</option>{% endfor %}</select></div>
+  <button class="btn btn-primary">Criar nota de entrada</button>{% endif %}
+</form>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Destinatários e remetentes{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Notas fiscais</h1><p>Endereço fiscal de compradores (venda) e cooperados (entrada)</p></div>
+  {% if 'fiscal.emitir' in permissoes %}<a class="btn btn-primary" href="{% url 'fiscal_participante_novo' %}">Novo</a>{% endif %}</div>
+{% include 'fiscal/_abas.html' %}
+<div class="lista">{% for p in participantes %}
+  <div class="linha-lista"><div class="info"><div class="titulo"><a href="{% url 'fiscal_participante' p.pk %}">{{ p }}</a>{% if p.cooperado %} <span class="selo selo-neutro">cooperado</span>{% elif p.cliente %} <span class="selo selo-neutro">comprador</span>{% endif %}</div>
+    <div class="discreto">{{ p.documento }} · {{ p.get_indicador_ie_display }}{% if p.ie %} · IE {{ p.ie }}{% endif %} · {{ p.municipio }}/{{ p.uf }}</div></div></div>
+{% empty %}<div class="card"><p class="vazio">Nenhum cadastrado.</p></div>{% endfor %}</div>
+{% if 'fiscal.emitir' in permissoes %}
+<h2 class="secao">Sem endereço fiscal</h2>
+<div class="card"><p class="discreto">Compradores: {% for c in clientes_sem %}<a href="{% url 'fiscal_participante_novo' %}?cliente={{ c.pk }}">{{ c }}</a>{% if not forloop.last %}, {% endif %}{% empty %}todos cadastrados.{% endfor %}</p>
+<p class="discreto">Cooperados: {% for c in cooperados_sem %}<a href="{% url 'fiscal_participante_novo' %}?cooperado={{ c.pk }}">{{ c }}</a>{% if not forloop.last %}, {% endif %}{% empty %}todos cadastrados.{% endfor %}</p></div>
+{% endif %}
+{% endblock %}

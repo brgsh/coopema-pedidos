@@ -1,0 +1,22 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Livro de Matrícula{% endblock %}
+
+{% block content %}
+<div class="botoes" style="margin-bottom:1rem;">
+  <button type="button" class="btn btn-primary" onclick="window.print()">🖨 Imprimir</button>
+  <a href="{% url 'capital_painel' %}" class="btn btn-secondary">← Voltar</a>
+</div>
+{% if sem_matricula %}<div class="aviso aviso-atencao">{{ sem_matricula }} associado{{ sem_matricula|pluralize }} sem número de matrícula não aparece{{ sem_matricula|pluralize:",m" }} aqui. Preencha a matrícula no cadastro.</div>{% endif %}
+<div class="card">
+  <h1 style="margin-bottom:.25rem;">Livro de Matrícula</h1>
+  <p class="discreto" style="margin-bottom:1rem;">{{ cooperativa.razao_social }}{% if cooperativa.cnpj %} · CNPJ {{ cooperativa.cnpj }}{% endif %}<br>Situação em {{ hoje|date:"d/m/Y" }}. Cópia de conferência: o livro oficial é o encadernado, com termos de abertura e encerramento (art. 47).</p>
+  <div class="card-tabela tabela"><table>
+    <thead><tr><th>Matrícula</th><th>Associado</th><th>CPF</th><th>Admissão</th><th class="num">Quotas</th><th class="num">Integralizado (R$)</th><th>Saída</th></tr></thead>
+    <tbody>
+      {% for l in linhas %}<tr><td>{{ l.c.matricula }}</td><td>{{ l.c.nome }}</td><td>{{ l.c.cpf_formatado }}</td><td>{{ l.c.admissao|date:"d/m/Y" }}</td>
+        <td class="num">{{ l.quotas }}</td><td class="num">{{ l.integralizado|floatformat:2 }}</td><td>{{ l.c.desligamento|date:"d/m/Y" }}</td></tr>
+      {% empty %}<tr><td colspan="7" class="vazio">Nenhum associado com matrícula.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

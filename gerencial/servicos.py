@@ -16,7 +16,7 @@ from django.utils import timezone
 from assembleias import servicos as assembleias
 from atendimento.models import Aviso, Solicitacao
 from caderno.models import Ciclo
-from cooperados import associados
+from cooperados import associados, capital
 from cooperados.models import Admissao, Cooperado, Desligamento, DocumentoCooperado, Setor, UnidadeProdutiva
 from fornecimentos import servicos as fornecimentos
 from financeiro import analise as analise_financeira
@@ -248,6 +248,17 @@ def _associados(hoje):
     if total and total < associados.MINIMO_DE_ASSOCIADOS:
         itens.append(_item(f'{total} associados: o estatuto exige no mínimo {associados.MINIMO_DE_ASSOCIADOS} (art. 3º, § 2º)',
                            1, reverse('cooperados_lista')))
+    resumo = capital.resumo(hoje)
+    if resumo['n_atrasados']:
+        itens.append(_item(f'{_plural(resumo["n_atrasados"], "associado com parcela de capital atrasada", "associados com parcela de capital atrasada")} '
+                           f'(R$ {resumo["em_atraso"]:.2f})', resumo['n_atrasados'], reverse('capital_painel')))
+    if resumo['abaixo_do_minimo']:
+        itens.append(_item('Capital realizado abaixo do mínimo do estatuto (R$ 3.000,00, art. 16)', 1,
+                           reverse('capital_painel')))
+    devolver = [l for l in resumo['linhas'] if l['cooperado'].situacao == Cooperado.DESLIGADO]
+    if devolver:
+        itens.append(_item(f'{_plural(len(devolver), "desligado com capital a restituir", "desligados com capital a restituir")}',
+                           len(devolver), reverse('capital_painel')))
     if Setor.objects.filter(ativo=True).exists():
         sem_setor = Cooperado.objects.exclude(situacao=Cooperado.DESLIGADO).filter(setor__isnull=True).count()
         if sem_setor:

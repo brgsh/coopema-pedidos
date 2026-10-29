@@ -108,6 +108,8 @@ def aprovar(admissao, usuario, encontro):
             'municipio': admissao.municipio})
         VinculoUnidade.objects.create(cooperado=cooperado, unidade=unidade,
                                       papel=VinculoUnidade.TITULAR if criada else VinculoUnidade.MEMBRO)
+        from . import capital
+        capital.subscrever(cooperado, usuario, data=encontro.data, encontro=encontro)
         admissao.cooperado, admissao.encontro, admissao.decidida_em = cooperado, encontro, encontro.data
         admissao.status = Admissao.APROVADA
         _gravar(admissao, f'aprovada na assembleia de {encontro.data:%d/%m/%Y}')

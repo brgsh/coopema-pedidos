@@ -165,9 +165,10 @@ def totais_em_aberto(hoje=None):
 def resultado(inicio, fim, so_pagos=False):
     """
     Receitas e despesas do período por categoria (regime de competência: pela data de vencimento/competência;
-    `so_pagos` mostra só o que já foi pago ou recebido). Transferências não entram.
+    `so_pagos` mostra só o que já foi pago ou recebido). Transferências e categorias patrimoniais (capital social) não entram.
     """
-    movimentos = Movimento.objects.filter(cancelado=False, data__range=(inicio, fim)).exclude(tipo=Movimento.TRANSFERENCIA)
+    movimentos = (Movimento.objects.filter(cancelado=False, data__range=(inicio, fim))
+                  .exclude(tipo=Movimento.TRANSFERENCIA).exclude(categoria__patrimonial=True))
     if so_pagos:
         movimentos = movimentos.filter(data_pagamento__isnull=False)
     por_categoria = defaultdict(lambda: ZERO)
@@ -218,7 +219,8 @@ def orcamento(ano):
     """Grade por categoria e mês: orçado × realizado (competência)."""
     orcado = {(i.categoria_id, i.mes): i.valor for i in ItemOrcamento.objects.filter(ano=ano)}
     realizado = defaultdict(lambda: ZERO)
-    for m in Movimento.objects.filter(cancelado=False, data__year=ano).exclude(tipo=Movimento.TRANSFERENCIA):
+    for m in (Movimento.objects.filter(cancelado=False, data__year=ano).exclude(tipo=Movimento.TRANSFERENCIA)
+              .exclude(categoria__patrimonial=True)):
         realizado[(m.categoria_id, m.data.month)] += m.valor
     linhas = []
     for categoria in Categoria.objects.filter(ativa=True):

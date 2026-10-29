@@ -4,5 +4,6 @@
   <a href="{% url 'setores_lista' %}" {% if aba == 'setores' %}class="ativo" aria-current="page"{% endif %}>Setores</a>
   <a href="{% url 'admissoes_lista' %}" {% if aba == 'admissoes' %}class="ativo" aria-current="page"{% endif %}>Admissões</a>
   <a href="{% url 'desligamentos_lista' %}" {% if aba == 'desligamentos' %}class="ativo" aria-current="page"{% endif %}>Desligamentos</a>
+  <a href="{% url 'capital_painel' %}" {% if aba == 'capital' %}class="ativo" aria-current="page"{% endif %}>Capital social</a>
   {% if 'cooperados.editar' in permissoes %}<a href="{% url 'cooperados_importar' %}" {% if aba == 'importar' %}class="ativo" aria-current="page"{% endif %}>Importar planilha</a>{% endif %}
 </nav>

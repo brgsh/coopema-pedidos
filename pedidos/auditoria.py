@@ -5,7 +5,7 @@ from itertools import islice
 
 from django.contrib.auth.models import User
 
-from cooperados.models import (Admissao, Cooperado, Desligamento, Setor, DocumentoCooperado, GrupoCooperado, Propriedade, Representante, Talhao,
+from cooperados.models import (LancamentoCapital, ParcelaCapital, Admissao, Cooperado, Desligamento, Setor, DocumentoCooperado, GrupoCooperado, Propriedade, Representante, Talhao,
                                 UnidadeProdutiva, VinculoUnidade)
 from financeiro.models import Categoria as CategoriaFinanceira, Conta, ItemOrcamento, LinhaExtrato, Movimento, Projeto
 from assembleias.models import Cooperativa, Encontro, ItemPauta, Modelo, Presenca, ReuniaoPreparatoria
@@ -27,7 +27,7 @@ MODELOS = [Pedido, ItemPedido, ClienteProduto, Contrato, Chamada, Cliente, Produ
            OrdemServico, Registro, PerguntaChecklist, Vistoria,
            Cultura, OperacaoModelo, Reuniao, Ciclo, Aplicacao, Operacao, Colheita, Ocorrencia, NotaInsumo,
            ResponsavelTecnico, LoteEntregue, Cooperativa, Encontro, ItemPauta, Modelo, Presenca,
-           Setor, Admissao, Desligamento, ReuniaoPreparatoria,
+           Setor, Admissao, Desligamento, ReuniaoPreparatoria, LancamentoCapital, ParcelaCapital,
            Conta, CategoriaFinanceira, Movimento, LinhaExtrato, ItemOrcamento, Projeto]
 ACOES = {'+': 'Criou', '~': 'Alterou', '-': 'Removeu'}
 LIMITE = 2000

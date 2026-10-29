@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_associados as associados
+from . import views, views_associados as associados, views_capital as capital
 
 urlpatterns = [
     # Equipe
@@ -37,6 +37,16 @@ urlpatterns = [
     path('desligamentos/', associados.desligamentos_lista, name='desligamentos_lista'),
     path('desligamentos/novo/', associados.desligamento_novo, name='desligamento_novo'),
     path('desligamentos/<int:desligamento_id>/<str:acao>/', associados.desligamento_acao, name='desligamento_acao'),
+
+    # Capital social e Livro de Matrícula (Estatuto, art. 16 e 47)
+    path('capital/', capital.painel, name='capital_painel'),
+    path('capital/livro-de-matricula/', capital.livro, name='livro_de_matricula'),
+    path('capital/chamada/', capital.chamada, name='capital_chamada'),
+    path('capital/parcelas/<int:parcela_id>/receber/', capital.receber, name='capital_receber'),
+    path('capital/<int:cooperado_id>/', capital.socio, name='capital_socio'),
+    path('capital/<int:cooperado_id>/subscrever/', capital.subscrever, name='capital_subscrever'),
+    path('capital/<int:cooperado_id>/transferir/', capital.transferir, name='capital_transferir'),
+    path('capital/<int:cooperado_id>/restituir/', capital.restituir, name='capital_restituir'),
 
     # Portal do Cooperado
     path('meu-cadastro/', views.meu_cadastro, name='meu_cadastro'),

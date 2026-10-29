@@ -1,0 +1,77 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Capital — {{ c }}{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><a class="voltar" href="{% url 'capital_painel' %}">← Capital social</a><h1>{{ c }}</h1>
+  <p>{% if c.matricula %}Matrícula {{ c.matricula }} · {% endif %}{{ quotas }} quota{{ quotas|pluralize }} · pago R$ {{ integralizado|floatformat:2 }} · a pagar R$ {{ a_integralizar|floatformat:2 }}</p></div>
+</div>
+
+<h2 class="secao">Parcelas</h2>
+<div class="lista">
+  {% for p in parcelas %}
+  <div class="linha-lista" style="flex-wrap:wrap;">
+    <div class="info"><div class="titulo">{{ p.descricao }} — R$ {{ p.valor|floatformat:2 }}</div>
+      <div class="discreto">{% if p.pago_em %}paga em {{ p.pago_em|date:"d/m/Y" }}{% else %}vence em {{ p.vencimento|date:"d/m/Y" }}{% if p.atrasada %} <span class="selo selo-atencao">atrasada</span>{% endif %}{% endif %}</div></div>
+    {% if not p.pago_em and 'capital.editar' in permissoes %}
+    <form method="post" action="{% url 'capital_receber' p.pk %}" class="botoes" style="gap:.4rem;flex-wrap:wrap;">
+      {% csrf_token %}
+      <input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" required aria-label="Data do pagamento">
+      <select name="conta" required aria-label="Conta onde entrou"><option value="">Conta onde entrou</option>{% for k in contas %}<option value="{{ k.pk }}">{{ k }}</option>{% endfor %}</select>
+      <button class="btn btn-primary btn-sm">Recebido</button>
+    </form>
+    {% endif %}
+  </div>
+  {% empty %}<div class="card"><p class="vazio">Sem parcelas.</p></div>{% endfor %}
+</div>
+
+<h2 class="secao">Livro de quotas</h2>
+<div class="card card-tabela tabela">
+  <table>
+    <thead><tr><th>Data</th><th>Fato</th><th class="num">Quotas</th><th class="num">Valor</th><th>Observações</th></tr></thead>
+    <tbody>
+      {% for l in livro %}<tr><td>{{ l.data|date:"d/m/Y" }}</td><td>{{ l.get_tipo_display }}{% if l.contraparte %} ({{ l.contraparte }}){% endif %}</td>
+        <td class="num">{% if l.quotas %}{{ l.quotas }}{% endif %}</td><td class="num">{{ l.valor|floatformat:2 }}</td>
+        <td>{{ l.termo }}{% if l.encontro %} · assembleia de {{ l.encontro.data|date:"d/m/Y" }}{% endif %} {{ l.observacoes }}</td></tr>
+      {% empty %}<tr><td colspan="5" class="vazio">Nenhum lançamento.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if 'capital.editar' in permissoes %}
+{% if c.situacao != 'desligado' %}
+<h2 class="secao">Subscrever quotas</h2>
+<form method="post" action="{% url 'capital_subscrever' c.pk %}" class="card grade-form">
+  {% csrf_token %}
+  <p class="discreto" style="grid-column:1/-1;">Cada quota vale R$ 150: R$ 15 no ato e 9 parcelas mensais de R$ 15 (art. 16, § 5º). A admissão aprovada já subscreve a primeira; use aqui para associados anteriores ao sistema ou para quotas a mais. Pagamentos antigos: lance cada parcela como recebida na data em que foi paga.</p>
+  <div class="campo"><label for="s-q">Quotas</label><input id="s-q" name="quotas" type="number" min="1" value="1" required></div>
+  <div class="campo"><label for="s-d">Data da subscrição</label><input id="s-d" name="data" type="date" value="{{ hoje|date:'Y-m-d' }}" required></div>
+  <div><button class="btn btn-secondary">Subscrever</button></div>
+</form>
+{% endif %}
+{% if c.situacao != 'desligado' and quotas %}
+<h2 class="secao">Transferir quotas a outro associado</h2>
+<form method="post" action="{% url 'capital_transferir' c.pk %}" class="card grade-form">
+  {% csrf_token %}
+  <p class="discreto" style="grid-column:1/-1;">Só quotas já integralizadas, por termo assinado pelo cedente, pelo cessionário e pelo Presidente; nenhum sócio passa de 1/3 do total (art. 16, § 3º).</p>
+  <div class="campo"><label for="t-para">Quem recebe</label><select id="t-para" name="para" required><option value="">---</option>{% for o in colegas %}<option value="{{ o.pk }}">{{ o }}</option>{% endfor %}</select></div>
+  <div class="campo"><label for="t-q">Quotas</label><input id="t-q" name="quotas" type="number" min="1" max="{{ quotas }}" value="1" required></div>
+  <div class="campo"><label for="t-d">Data</label><input id="t-d" name="data" type="date" value="{{ hoje|date:'Y-m-d' }}" required></div>
+  <div class="campo"><label for="t-t">Folha/nº do termo no Livro</label><input id="t-t" name="termo" maxlength="100" required></div>
+  <div><button class="btn btn-secondary">Escriturar transferência</button></div>
+</form>
+{% endif %}
+{% if c.situacao == 'desligado' and integralizado > 0 %}
+<h2 class="secao">Restituir o capital</h2>
+<form method="post" action="{% url 'capital_restituir' c.pk %}" class="card grade-form">
+  {% csrf_token %}
+  <p class="discreto" style="grid-column:1/-1;">Só depois de a assembleia aprovar o balanço do exercício do desligamento (art. 13, § 1º). A administração pode pagar em parcelas iguais e mensais a partir do exercício seguinte (§ 2º): registre cada pagamento. Dívidas do associado com a cooperativa vencem na saída (art. 14).</p>
+  <div class="campo"><label for="r-enc">Assembleia ordinária que aprovou as contas</label><select id="r-enc" name="encontro" required><option value="">---</option>{% for e in ordinarias %}<option value="{{ e.pk }}">{{ e.data|date:"d/m/Y" }}</option>{% endfor %}</select></div>
+  <div class="campo"><label for="r-v">Valor (até R$ {{ integralizado|floatformat:2 }})</label><input id="r-v" name="valor" inputmode="decimal" value="{{ integralizado|floatformat:2 }}" required></div>
+  <div class="campo"><label for="r-d">Data do pagamento</label><input id="r-d" name="data" type="date" value="{{ hoje|date:'Y-m-d' }}" required></div>
+  <div class="campo"><label for="r-c">Conta de onde saiu</label><select id="r-c" name="conta" required><option value="">---</option>{% for k in contas %}<option value="{{ k.pk }}">{{ k }}</option>{% endfor %}</select></div>
+  <div><button class="btn btn-primary">Registrar restituição</button></div>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

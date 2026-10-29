@@ -168,6 +168,25 @@ Conforme os arts. 3º a 15 do estatuto. **Ainda não há setores formados nem Re
 - A Visão geral avisa de admissões esperando a assembleia, desligamentos em andamento, menos de 20 associados (art. 3º, § 2º)
   e associados sem setor.
 
+### Capital social e Livro de Matrícula (Cooperados → Capital social)
+Conforme o art. 16 do estatuto (e o art. 13 na saída). Quem pode gravar: administrador, direção, presidente, vice,
+tesoureiro e secretário; os demais só consultam.
+- **Quotas de R$ 150.** A aprovação da admissão já subscreve a primeira quota e gera a **entrada de R$ 15** e **9 parcelas
+  mensais de R$ 15**. Associados anteriores ao sistema: na tela do associado, "Subscrever quotas"; pagamentos antigos
+  entram lançando cada parcela como recebida na data em que foi paga.
+- **Pagamento de parcela:** registra no livro de quotas e no **caixa** (escolhe a conta onde entrou). Vai para categorias
+  *patrimoniais* do financeiro: aparecem no saldo e no fluxo de caixa, mas **não** no resultado, no orçamento nem na viabilidade.
+- **Transferência entre associados:** só de quotas já integralizadas, com o número do termo assinado por cedente, cessionário e
+  Presidente; nenhum sócio passa de **1/3 do total de quotas** (a regra vale com 3 ou mais associados).
+- **Restituição a desligado:** só depois de a assembleia ordinária **aprovar as contas do exercício em que ele saiu**
+  (art. 13, § 1º); pode ser em parcelas (cada pagamento é um lançamento) e sai do caixa pela conta escolhida. A dívida do
+  associado vence na saída (art. 14).
+- **Aumento de capital** (chamada extraordinária, § 7º): deliberada em assembleia, lança as quotas e parcelas para todos os ativos.
+- **Livro de Matrícula:** relatório imprimível (matrícula, CPF, admissão, quotas, valor pago, saída). O livro oficial continua
+  sendo o encadernado, com termos de abertura e encerramento.
+- A Visão geral avisa de parcelas atrasadas, de desligados com capital a restituir e de capital realizado abaixo de R$ 3.000
+  (o art. 16 é ambíguo nesse ponto: confirme com a assessoria jurídica).
+
 ### Cargos do estatuto (Cadastros → Equipe)
 Além de Administrador, Direção, Administrativo, Operador e Responsável técnico, a equipe tem os cargos do estatuto
 (art. 33 e 42). Quem ocupa é **associado**, com **mandato**: ao cadastrar, escolhe-se o perfil, o associado e o início

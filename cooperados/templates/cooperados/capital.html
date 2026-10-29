@@ -1,0 +1,51 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Capital social{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cooperados</h1><p>Capital social: quotas-partes de R$ {{ valor_da_quota|floatformat:2 }} (Estatuto, art. 16)</p></div>
+  <a class="btn btn-secondary" href="{% url 'livro_de_matricula' %}" target="_blank">📖 Livro de Matrícula</a>
+</div>
+{% include 'cooperados/_abas.html' %}
+
+{% if r.abaixo_do_minimo %}<div class="aviso aviso-atencao"><strong>Capital realizado abaixo de R$ {{ minimo|floatformat:2 }}.</strong> O art. 16 fala em valor mínimo de R$ 3.000,00; a redação é ambígua ("cada uma"), confirme com a assessoria jurídica.</div>{% endif %}
+{% if r.n_atrasados %}<div class="aviso aviso-atencao"><strong>{{ r.n_atrasados }} associado{{ r.n_atrasados|pluralize }} com parcela atrasada</strong>, R$ {{ r.em_atraso|floatformat:2 }} no total.</div>{% endif %}
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ r.quotas }}</div><div class="rotulo-ind">quotas subscritas (limite por sócio: {{ r.limite_por_socio }}, 1/3)</div></div>
+  <div class="indicador"><div class="valor">{{ r.subscrito|reais }}</div><div class="rotulo-ind">capital subscrito</div></div>
+  <div class="indicador"><div class="valor" style="color:var(--verde);">{{ r.integralizado|reais }}</div><div class="rotulo-ind">capital realizado</div></div>
+  <div class="indicador"><div class="valor">{{ r.a_integralizar|reais }}</div><div class="rotulo-ind">a integralizar</div></div>
+  {% if r.a_restituir %}<div class="indicador"><div class="valor">{{ r.a_restituir|reais }}</div><div class="rotulo-ind">a restituir a desligados</div></div>{% endif %}
+</div>
+
+<div class="card card-tabela tabela" style="margin:1rem 0;">
+  <table>
+    <thead><tr><th>Associado</th><th class="num">Quotas</th><th class="num">Subscrito</th><th class="num">Pago</th><th class="num">A pagar</th><th class="num">Em atraso</th></tr></thead>
+    <tbody>
+      {% for l in r.linhas %}
+      <tr>
+        <td><a href="{% url 'capital_socio' l.cooperado.pk %}">{{ l.cooperado }}</a>{% if l.cooperado.situacao == 'desligado' %} <span class="selo selo-cancelado">desligado</span>{% endif %}</td>
+        <td class="num">{{ l.quotas }}</td><td class="num">{{ l.subscrito|floatformat:2 }}</td><td class="num">{{ l.integralizado|floatformat:2 }}</td>
+        <td class="num">{{ l.a_integralizar|floatformat:2 }}</td>
+        <td class="num">{% if l.atrasadas %}<strong>{{ l.atrasado|floatformat:2 }}</strong> ({{ l.atrasadas }}){% else %}—{% endif %}</td>
+      </tr>
+      {% empty %}<tr><td colspan="6" class="vazio">Nenhum associado com quotas. A subscrição de uma quota é feita na aprovação da admissão; para os associados já existentes, entre no nome do associado.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if 'capital.editar' in permissoes %}
+<h2 class="secao">Aumento de capital (chamada extraordinária)</h2>
+<form method="post" action="{% url 'capital_chamada' %}" class="card grade-form">
+  {% csrf_token %}
+  <p class="discreto" style="grid-column:1/-1;">Deliberado pela assembleia, vale para todos os associados ativos (art. 16, § 7º).</p>
+  <div class="campo"><label for="ch-enc">Assembleia que deliberou</label><select id="ch-enc" name="encontro" required><option value="">---</option>{% for e in assembleias %}<option value="{{ e.pk }}">{{ e.data|date:"d/m/Y" }} — {{ e.get_tipo_display }}</option>{% endfor %}</select></div>
+  <div class="campo"><label for="ch-q">Quotas por associado</label><input id="ch-q" name="quotas" type="number" min="1" value="1" required></div>
+  <div class="campo"><label for="ch-p">Parcelas</label><input id="ch-p" name="parcelas" type="number" min="1" value="1" required></div>
+  <div class="campo"><label for="ch-v">Primeiro vencimento</label><input id="ch-v" name="vencimento" type="date" value="{{ hoje|date:'Y-m-d' }}" required></div>
+  <div><button class="btn btn-secondary" onclick="return confirm('Lançar o aumento de capital para todos os associados ativos?');">Lançar</button></div>
+</form>
+{% endif %}
+{% endblock %}

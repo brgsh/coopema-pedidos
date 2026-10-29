@@ -449,3 +449,64 @@ class Desligamento(models.Model):
 
     def recurso_ate(self):
         return self.notificado_em + timedelta(days=self.PRAZO_RECURSO_DIAS) if self.notificado_em else None
+
+
+class LancamentoCapital(models.Model):
+    """
+    Livro das quotas-partes (Estatuto, art. 16, § 2º: subscrição, realização, transferência e restituição são sempre
+    escrituradas no Livro de Matrícula). Cada linha é um fato; os saldos são somados em `capital.py`.
+    """
+
+    SUBSCRICAO, INTEGRALIZACAO, SAIDA, ENTRADA, RESTITUICAO = 'subscricao', 'integralizacao', 'saida', 'entrada', 'restituicao'
+    TIPOS = [(SUBSCRICAO, 'Subscrição de quotas'), (INTEGRALIZACAO, 'Pagamento (integralização)'),
+             (SAIDA, 'Quotas transferidas a outro associado'), (ENTRADA, 'Quotas recebidas de outro associado'),
+             (RESTITUICAO, 'Restituição ao desligado')]
+
+    cooperado = models.ForeignKey(Cooperado, on_delete=models.PROTECT, related_name='capital')
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    data = models.DateField()
+    quotas = models.PositiveIntegerField('quotas', default=0)
+    valor = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    contraparte = models.ForeignKey(Cooperado, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+                                    verbose_name='outro associado (transferência)')
+    encontro = models.ForeignKey('assembleias.Encontro', on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name='+', verbose_name='assembleia')
+    termo = models.CharField('termo no Livro de Matrícula', max_length=100, blank=True,
+                             help_text='Folha ou número do termo assinado (transferência: cedente, cessionário e presidente).')
+    observacoes = models.CharField('observações', max_length=250, blank=True)
+    movimento = models.ForeignKey('financeiro.Movimento', on_delete=models.PROTECT, null=True, blank=True,
+                                  related_name='+')
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Lançamento do capital'
+        verbose_name_plural = 'Lançamentos do capital'
+        ordering = ['data', 'pk']
+
+    def __str__(self):
+        return f'{self.cooperado} — {self.get_tipo_display()}'
+
+
+class ParcelaCapital(models.Model):
+    """Parcela de quota a pagar: R$ 15 no ato da admissão e 9 consecutivas (art. 16, § 5º), ou chamada extraordinária (§ 7º)."""
+
+    cooperado = models.ForeignKey(Cooperado, on_delete=models.PROTECT, related_name='parcelas_capital')
+    descricao = models.CharField('descrição', max_length=120)
+    vencimento = models.DateField()
+    valor = models.DecimalField(max_digits=12, decimal_places=2)
+    pago_em = models.DateField(null=True, blank=True)
+    lancamento = models.OneToOneField(LancamentoCapital, on_delete=models.PROTECT, null=True, blank=True,
+                                      related_name='parcela')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Parcela do capital'
+        verbose_name_plural = 'Parcelas do capital'
+        ordering = ['vencimento', 'pk']
+
+    def __str__(self):
+        return f'{self.cooperado} — {self.descricao}'
+
+    def atrasada(self, hoje=None):
+        return self.pago_em is None and self.vencimento < (hoje or timezone.localdate())

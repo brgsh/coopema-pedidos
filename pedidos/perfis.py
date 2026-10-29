@@ -58,6 +58,8 @@ PERMISSOES = {
     'cooperados.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, SECRETARIO, TESOUREIRO},
     # Cadastro dos cooperados e Livro de Matrícula: administrativo e secretário.
     'cooperados.editar': {ADMINISTRADOR, ADMINISTRATIVO, SECRETARIO},
+    # Capital social e Livro de Matrícula (art. 16 e 47): tesoureiro recebe as parcelas, secretário escritura o livro.
+    'capital.editar': GESTAO | {TESOUREIRO, SECRETARIO},
     # Pedidos aos cooperados, conferência de entregas e de NFs, lançamentos do extrato. O tesoureiro efetua os
     # pagamentos aos associados (art. 41), então lança repasses.
     'fornecimentos.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TESOUREIRO},

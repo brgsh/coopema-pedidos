@@ -5,6 +5,15 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: capital social, quotas e Livro de Matrícula
+- Quotas de R$ 150 (entrada de R$ 15 e 9 parcelas de R$ 15), subscritas na aprovação da admissão ou à mão para associados
+  antigos; pagamento de parcela no livro e no caixa; transferência entre associados (termo, quotas integralizadas, limite
+  de 1/3 por sócio); restituição ao desligado só depois da assembleia que aprova as contas do exercício; aumento de capital
+  por chamada extraordinária; Livro de Matrícula para imprimir.
+- Financeiro: categorias *patrimoniais* (capital social e restituição) entram no caixa mas ficam fora do resultado, do orçamento
+  e da viabilidade. Novas permissões "capital.editar" (tesoureiro e secretário incluídos).
+- Visão geral: parcelas atrasadas, capital a restituir e capital abaixo do mínimo.
+
 ### Novo: setores, admissão e desligamento de associados, reuniões preparatórias
 - **Setores** (coordenador e auxiliares) e o setor de cada associado. Não há setores formados ainda; a admissão só
   funciona depois que existir um setor ativo.

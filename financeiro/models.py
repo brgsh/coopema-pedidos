@@ -58,6 +58,8 @@ class Categoria(models.Model):
     grupo = models.CharField(max_length=80, blank=True, help_text='Agrupa no resultado. Ex.: Pessoal, Máquinas.')
     chave = models.SlugField(max_length=40, blank=True, help_text='Uso interno do sistema; não mude.')
     ativa = models.BooleanField(default=True)
+    patrimonial = models.BooleanField(
+        default=False, help_text='Entra no caixa mas não é receita nem despesa do exercício (ex.: capital social).')
     history = HistoricalRecords()
 
     class Meta:

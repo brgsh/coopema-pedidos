@@ -114,7 +114,8 @@ def projetar(meses=6, var_receitas=ZERO, var_despesas=ZERO, hoje=None, usar_taxa
     for mes in _meses(primeiro, meses):
         proximo = servicos._mais_meses(mes, 1)
         lancado, pago = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
-        movimentos = Movimento.objects.filter(cancelado=False).exclude(tipo=Movimento.TRANSFERENCIA)
+        movimentos = (Movimento.objects.filter(cancelado=False).exclude(tipo=Movimento.TRANSFERENCIA)
+                      .exclude(categoria__patrimonial=True))
         for m in movimentos.filter(data__gte=mes, data__lt=proximo):
             lancado[m.categoria_id] += m.valor
             if m.pago() and m.data_pagamento >= mes:

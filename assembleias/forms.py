@@ -4,7 +4,7 @@ from caderno.models import Reuniao as Planejamento
 from pedidos.forms import DATA
 from pedidos.models import _validar_arquivo
 
-from .models import Cooperativa, Encontro, ItemPauta, Modelo
+from .models import Cooperativa, Encontro, ItemPauta, Modelo, Livro
 
 HORA = forms.TimeInput(attrs={'type': 'time'}, format='%H:%M')
 
@@ -75,3 +75,10 @@ class ModeloForm(forms.ModelForm):
 
 class AtaAssinadaForm(forms.Form):
     arquivo = forms.FileField(label='Ata assinada (foto ou PDF)', validators=[_validar_arquivo])
+
+
+class LivroForm(forms.ModelForm):
+    class Meta:
+        model = Livro
+        fields = ['tipo', 'numero', 'formato', 'aberto_em', 'encerrado_em', 'autenticado_em', 'folhas', 'observacoes']
+        widgets = {'aberto_em': DATA, 'encerrado_em': DATA, 'autenticado_em': DATA}

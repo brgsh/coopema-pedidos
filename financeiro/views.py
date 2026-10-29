@@ -18,7 +18,7 @@ from pedidos.perfis import pode, requer
 
 from . import analise, extrato, servicos
 from .forms import (BaixaForm, CategoriaForm, ContaForm, ImportarForm, MovimentoForm, ProjetoForm)
-from .models import Categoria, Conta, ItemOrcamento, LinhaExtrato, Movimento, Projeto
+from .models import Apuracao, Categoria, Conta, ItemOrcamento, LinhaExtrato, Movimento, Projeto
 
 AREA = {'area': 'financeiro'}
 MESES = ['', 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro',
@@ -412,3 +412,56 @@ def exportar(request):
     return render(request, 'financeiro/exportar.html', {
         **AREA, 'aba': 'exportar', 'inicio': inicio, 'fim': fim,
         'n': Movimento.objects.filter(data__range=(inicio, fim)).count()})
+
+
+# ─── Sobras e fundos (art. 49 a 52 do estatuto) ──────────────────────────────
+
+def _numero(texto):
+    try:
+        return Decimal((texto or '0').replace(',', '.'))
+    except InvalidOperation:
+        raise ValidationError('Informe um número válido.')
+
+
+@requer('financeiro.ver')
+def sobras(request):
+    from assembleias.models import Encontro
+    from . import sobras as servico
+    ano = _ano(request)
+    apuracao = Apuracao.objects.filter(ano=ano).first()
+    linhas, indiretas = servico.resultado_por_operacao(ano)
+    return render(request, 'financeiro/sobras.html', {
+        **AREA, 'aba': 'sobras', 'ano': ano, 'apuracao': apuracao, 'linhas': linhas, 'indiretas': indiretas,
+        'apuracoes': Apuracao.objects.all(), 'reserva': servico.saldo_da_reserva(), 'fates': servico.saldo_do_fates(),
+        'assembleias': Encontro.objects.filter(tipo=Encontro.AGO, status__in=(Encontro.REALIZADA, Encontro.ASSINADA))
+        .order_by('-data'),
+    })
+
+
+@requer('financeiro.editar')
+def sobras_acao(request, ano, acao):
+    from assembleias.models import Encontro
+    from . import sobras as servico
+    if request.method != 'POST':
+        raise Http404
+    try:
+        if acao == 'apurar':
+            servico.apurar(ano, perc_reserva=_numero(request.POST.get('perc_reserva') or '10'),
+                           perc_fates=_numero(request.POST.get('perc_fates') or '5'))
+            messages.success(request, f'Exercício {ano} apurado.')
+        elif acao == 'aprovar':
+            apuracao = get_object_or_404(Apuracao, ano=ano)
+            servico.aprovar(apuracao, request.user, Encontro.objects.filter(pk=request.POST.get('encontro') or 0).first(),
+                            a_distribuir=_numero(request.POST.get('a_distribuir')),
+                            a_reserva=_numero(request.POST.get('a_reserva')), retido=_numero(request.POST.get('retido')))
+            messages.success(request, 'Decisão da assembleia registrada; sobras e perdas lançadas nos extratos.')
+        else:
+            raise Http404
+    except ValidationError as erro:
+        _mensagens(request, erro)
+    return redirect(f'{reverse_sobras()}?ano={ano}')
+
+
+def reverse_sobras():
+    from django.urls import reverse
+    return reverse('sobras')

@@ -215,4 +215,5 @@ class GovernancaNaVisaoGeralTests(Base):
         # quem não cuida da equipe é levado às reuniões e assembleias
         presidente = User.objects.get(username='maria')
         textos = {i['url'] for g in gerencial.pendencias(presidente) if g['area'] == 'Cargos do estatuto' for i in g['itens']}
+        textos -= {reverse('assembleias_livros')}  # alerta dos livros do art. 47, de outro assunto
         self.assertEqual(textos, {reverse('encontros')}, 'quem não cuida da equipe vai para as reuniões e assembleias')

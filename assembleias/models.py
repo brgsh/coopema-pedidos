@@ -10,6 +10,7 @@ jurídica.
 from datetime import date, timedelta
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from simple_history.models import HistoricalRecords
 
@@ -269,3 +270,55 @@ class ReuniaoPreparatoria(models.Model):
 
     def __str__(self):
         return f'{self.setor} — {self.data:%d/%m/%Y}'
+
+
+class Livro(models.Model):
+    """
+    Livros da cooperativa (Estatuto, art. 47). Os do inciso I levam termos de abertura e encerramento subscritos pelo
+    Presidente; os fiscais e contábeis, autenticação pela autoridade competente. Pode ser livro de folhas soltas, fichas ou
+    sistema informatizado (parágrafo único).
+    """
+
+    MATRICULA, PRESENCA, ATAS_AG, ATAS_CA, ATAS_CF, FISCAIS, CONTABEIS = (
+        'matricula', 'presenca', 'atas_ag', 'atas_ca', 'atas_cf', 'fiscais', 'contabeis')
+    TIPOS = [(MATRICULA, 'Matrícula'), (PRESENCA, 'Presença de associados às Assembleias Gerais'),
+             (ATAS_AG, 'Atas das Assembleias Gerais'), (ATAS_CA, 'Atas do Conselho de Administração'),
+             (ATAS_CF, 'Atas do Conselho Fiscal'), (FISCAIS, 'Livros fiscais'), (CONTABEIS, 'Livros contábeis')]
+    COM_TERMOS = (MATRICULA, PRESENCA, ATAS_AG, ATAS_CA, ATAS_CF)
+    A_AUTENTICAR = (FISCAIS, CONTABEIS)
+    FORMATOS = [('encadernado', 'Encadernado'), ('folhas_soltas', 'Folhas soltas'), ('fichas', 'Fichas'),
+                ('informatizado', 'Sistema informatizado')]
+
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    numero = models.PositiveSmallIntegerField('nº do livro', default=1)
+    formato = models.CharField(max_length=20, choices=FORMATOS, default='encadernado')
+    aberto_em = models.DateField('termo de abertura em', null=True, blank=True)
+    encerrado_em = models.DateField('termo de encerramento em', null=True, blank=True)
+    autenticado_em = models.DateField('autenticado em', null=True, blank=True)
+    folhas = models.PositiveIntegerField('nº de folhas', null=True, blank=True)
+    observacoes = models.CharField('observações', max_length=250, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Livro'
+        verbose_name_plural = 'Livros'
+        ordering = ['tipo', 'numero']
+        constraints = [models.UniqueConstraint(fields=['tipo', 'numero'], name='livro_unico')]
+
+    def __str__(self):
+        return f'{self.get_tipo_display()} — livro {self.numero}'
+
+    def em_uso(self):
+        return self.encerrado_em is None
+
+    def regular(self):
+        """Termo de abertura (incisos I) ou autenticação (II) feitos."""
+        if self.tipo in self.COM_TERMOS:
+            return self.aberto_em is not None
+        return self.autenticado_em is not None
+
+    def clean(self):
+        if self.encerrado_em and not self.aberto_em and self.tipo in self.COM_TERMOS:
+            raise ValidationError('Não há termo de encerramento sem termo de abertura.')
+        if self.aberto_em and self.encerrado_em and self.encerrado_em < self.aberto_em:
+            raise ValidationError('O encerramento é anterior à abertura.')

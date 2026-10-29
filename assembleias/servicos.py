@@ -6,6 +6,7 @@ faltas dos conselheiros, reuniões mensais dos conselhos).
 
 import re
 from datetime import datetime, time, timedelta
+from decimal import Decimal as D
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -48,6 +49,7 @@ CAMPOS = [
     ('data_resumo', 'Data do resumo financeiro'), ('exercicio', 'Exercício (ano)'),
     ('compromissos', 'Compromissos de plantio da reunião de planejamento'),
     ('preparatorias', 'Reuniões preparatórias por setor (quando houver setores)'),
+    ('resultado_exercicio', 'Resultado apurado do exercício, com Fundo de Reserva, FATES e sobras (art. 50)'),
 ]
 
 
@@ -183,6 +185,32 @@ def resumo_financeiro(hoje=None):
         f'- Linhas do extrato bancário ainda não conferidas com a escrituração: {conciliar}.'])
 
 
+def _texto_resultado(encontro):
+    """Sobras ou perdas do exercício examinado, da apuração feita em Financeiro → Sobras e fundos (art. 50)."""
+    from financeiro.models import Apuracao
+    ano = exercicio_da(encontro.data)
+    apuracao = Apuracao.objects.filter(ano=ano).first()
+    if apuracao is None:
+        return (f'Demonstrativo das sobras ou perdas do exercício de {ano}: {BRANCO}\n'
+                '(apure o exercício em Financeiro → Sobras e fundos para preencher sozinho).')
+    linhas = [f'Resultado apurado do exercício de {ano}, por natureza das operações (art. 50 do Estatuto):']
+    for d in apuracao.detalhe:
+        linhas.append(f'- {d["nome"]}: resultado de {reais(D(d["resultado"]))} '
+                      f'(receitas {reais(D(d["receitas"]))}, despesas diretas {reais(D(d["diretas"]))}, administrativas '
+                      f'rateadas {reais(D(d["rateio"]))}).')
+    if apuracao.sobras:
+        linhas.append(f'Sobras de {reais(apuracao.sobras)}: Fundo de Reserva {reais(apuracao.reserva)} '
+                      f'({apuracao.perc_reserva.normalize():f}%), FATES {reais(apuracao.fates)} ({apuracao.perc_fates.normalize():f}%) e '
+                      f'{reais(apuracao.restante)} à disposição da assembleia, a ser distribuído entre os associados '
+                      'na proporção do movimento de cada um.')
+    if apuracao.perdas:
+        linhas.append(f'Perdas de {reais(apuracao.perdas)}: {reais(apuracao.perda_coberta)} cobertas pelo Fundo de Reserva e '
+                      f'{reais(apuracao.perda_rateada)} rateadas entre os associados na proporção das operações de cada um.')
+    if not apuracao.sobras and not apuracao.perdas:
+        linhas.append('Não houve sobras nem perdas.')
+    return '\n'.join(linhas)
+
+
 ANTECEDENCIA_PREPARATORIA = 10  # dias, art. 19
 JANELA_PREPARATORIA = 30  # até um mês antes da assembleia
 
@@ -258,10 +286,11 @@ def contexto(encontro):
         'data_resumo': por_extenso(encontro.data),
         'exclusivas_texto': _texto_exclusivas(encontro),
         'preparatorias': _texto_preparatorias(encontro),
+        'resultado_exercicio': _texto_resultado(encontro),
     }
     # Campos de texto longo já trazem o próprio espaço em branco; os curtos, se vazios, viram uma linha para escrever.
     longos = ('convocacoes', 'pauta', 'deliberacoes', 'compromissos', 'ausentes', 'assinam_conselhos', 'assinam_comissao',
-              'assinam_todos', 'resumo_financeiro', 'ca_texto', 'preparatorias', 'exclusivas_texto', 'lista_presentes')
+              'assinam_todos', 'resumo_financeiro', 'ca_texto', 'preparatorias', 'resultado_exercicio', 'exclusivas_texto', 'lista_presentes')
     return {k: v if k in longos else (v.strip() or BRANCO) for k, v in valores.items()}
 
 

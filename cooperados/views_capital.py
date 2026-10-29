@@ -128,6 +128,27 @@ def restituir(request, cooperado_id):
 
 @requer('capital.editar')
 @require_POST
+def programar(request, cooperado_id):
+    cooperado = get_object_or_404(Cooperado, pk=cooperado_id)
+    if _executar(request, lambda: capital.programar_restituicao(
+            cooperado, request.user, encontro=_assembleia(request), parcelas=_numero(request, 'parcelas'),
+            primeiro_vencimento=_data(request, 'vencimento'))):
+        messages.success(request, 'Restituição programada em parcelas.')
+    return redirect('capital_socio', cooperado.pk)
+
+
+@requer('capital.editar')
+@require_POST
+def pagar_restituicao(request, parcela_id):
+    parcela = get_object_or_404(ParcelaCapital, pk=parcela_id)
+    if _executar(request, lambda: capital.pagar_restituicao(parcela, request.user, data=_data(request),
+                                                            conta=_conta(request))):
+        messages.success(request, 'Restituição paga e registrada no livro e no caixa.')
+    return redirect('capital_socio', parcela.cooperado_id)
+
+
+@requer('capital.editar')
+@require_POST
 def chamada(request):
     def acao():
         encontro = _assembleia(request)

@@ -37,6 +37,25 @@ def _mais_meses(data, n):
             dia -= 1
 
 
+def _exigir_autorizacao(movimento):
+    """Financiamento, imóvel e auditoria só com a assembleia que autorizou (art. 36, § 1º, g e i; art. 31, VI)."""
+    exigencia = movimento.categoria.autorizacao
+    if not exigencia or movimento.pk:
+        return
+    encontro = movimento.autorizacao
+    if encontro is None:
+        raise ValidationError(f'"{movimento.categoria}" exige autorização da assembleia geral: informe a assembleia que '
+                              'autorizou (art. 36 do Estatuto).')
+    from assembleias.models import Encontro
+    if not encontro.assembleia() or encontro.status not in (Encontro.REALIZADA, Encontro.ASSINADA):
+        raise ValidationError('A autorização precisa de uma assembleia geral já realizada.')
+    if exigencia == Categoria.AGE and encontro.tipo != Encontro.AGE:
+        raise ValidationError('Alienar ou onerar imóveis é matéria da assembleia geral extraordinária (art. 31, VI), '
+                              'com 2/3 dos presentes.')
+    if encontro.data > movimento.data:
+        raise ValidationError(f'A assembleia de {encontro.data:%d/%m/%Y} é posterior ao lançamento: a autorização vem antes.')
+
+
 def _validar(movimento):
     if movimento.tipo == Movimento.TRANSFERENCIA:
         if movimento.conta_id is None or movimento.conta_destino_id is None:
@@ -52,6 +71,7 @@ def _validar(movimento):
         if movimento.categoria.tipo != esperado:
             raise ValidationError(f'A categoria "{movimento.categoria}" é de {movimento.categoria.get_tipo_display().lower()}, '
                                   f'não de {"receita" if esperado == Categoria.RECEITA else "despesa"}.')
+        _exigir_autorizacao(movimento)
     if movimento.data_pagamento and movimento.conta_id is None:
         raise ValidationError('Para marcar como pago ou recebido, escolha a conta.')
     if movimento.data_pagamento and movimento.data_pagamento > timezone.localdate():
@@ -78,7 +98,7 @@ def lancar(movimento, usuario, *, parcelas=1, a_cada_meses=1):
             m = Movimento(tipo=base.tipo, descricao=f'{base.descricao} ({n + 1}/{parcelas})', categoria=base.categoria,
                           valor=valor, data=_mais_meses(base.data, n * a_cada_meses), conta=base.conta,
                           contraparte=base.contraparte, documento=base.documento, observacoes=base.observacoes,
-                          grupo_parcelas=grupo, criado_por=usuario,
+                          autorizacao=base.autorizacao, grupo_parcelas=grupo, criado_por=usuario,
                           data_pagamento=base.data_pagamento if n == 0 else None)
             criados.append(_gravar(m, 'lançado em parcelas'))
     return criados

@@ -111,6 +111,8 @@ def _movimento(usuario, *, tipo, chave, descricao, valor, data, conta, cooperado
 
 def receber_parcela(parcela, usuario, *, data, conta):
     """Registra o pagamento de uma parcela no livro e no caixa (conta onde o dinheiro entrou)."""
+    if parcela.devolucao:
+        raise ValidationError('Parcela de restituição se paga em "Pagar restituição".')
     if parcela.pago_em:
         raise ValidationError('Esta parcela já foi paga.')
     if data > timezone.localdate():
@@ -197,6 +199,44 @@ def restituir(cooperado, usuario, *, valor, data, encontro, conta):
     return lancamento
 
 
+def programar_restituicao(cooperado, usuario, *, encontro, parcelas, primeiro_vencimento):
+    """
+    Restituição em parcelas iguais e mensais, a partir do exercício financeiro seguinte ao do desligamento (art. 13, § 2º).
+    Cada parcela é paga depois com `pagar_restituicao`.
+    """
+    restituicao_liberada(cooperado, encontro)
+    if parcelas < 1 or parcelas > 120:
+        raise ValidationError('O número de parcelas vai de 1 a 120.')
+    if cooperado.parcelas_capital.filter(devolucao=True, pago_em__isnull=True).exists():
+        raise ValidationError('Já há restituição parcelada em andamento para este associado.')
+    total = integralizado(cooperado)
+    if total <= ZERO:
+        raise ValidationError('Não há capital a restituir.')
+    inicio = date(cooperado.desligamento.year + 1, 1, 1)
+    if primeiro_vencimento < inicio:
+        raise ValidationError(f'A restituição parcelada começa no exercício seguinte ao do desligamento, a partir de '
+                              f'{inicio:%d/%m/%Y} (art. 13, § 2º).')
+    valores = [(total / parcelas).quantize(D('0.01'))] * parcelas
+    valores[-1] += total - sum(valores)
+    with transaction.atomic():
+        for n, valor in enumerate(valores, 1):
+            _gravar(ParcelaCapital(cooperado=cooperado, descricao=f'Restituição de capital: {n}/{parcelas}',
+                                   vencimento=_mais_meses(primeiro_vencimento, n - 1), valor=valor, devolucao=True,
+                                   encontro=encontro), f'restituição {n}/{parcelas}')
+    return parcelas
+
+
+def pagar_restituicao(parcela, usuario, *, data, conta):
+    if not parcela.devolucao:
+        raise ValidationError('Esta não é parcela de restituição.')
+    if parcela.pago_em:
+        raise ValidationError('Esta parcela já foi paga.')
+    lancamento = restituir(parcela.cooperado, usuario, valor=parcela.valor, data=data, encontro=parcela.encontro,
+                           conta=conta)
+    parcela.pago_em, parcela.lancamento = data, lancamento
+    return _gravar(parcela, f'paga em {data:%d/%m/%Y}')
+
+
 # ─── Aumento de capital por chamada extraordinária ───────────────────────────
 
 def chamada_extraordinaria(encontro, usuario, *, quotas, parcelas, primeiro_vencimento):
@@ -234,7 +274,7 @@ def linhas(hoje=None):
         quotas, pago = quotas_do_associado(c), integralizado(c)
         if c.situacao == Cooperado.DESLIGADO and pago <= ZERO:
             continue
-        atrasadas = [p for p in c.parcelas_capital.all() if p.atrasada(hoje)]
+        atrasadas = [p for p in c.parcelas_capital.all() if not p.devolucao and p.atrasada(hoje)]
         resultado.append({'cooperado': c, 'quotas': quotas, 'subscrito': quotas * VALOR_DA_QUOTA, 'integralizado': pago,
                           'a_integralizar': max(ZERO, quotas * VALOR_DA_QUOTA - pago),
                           'atrasadas': len(atrasadas), 'atrasado': sum((p.valor for p in atrasadas), ZERO)})

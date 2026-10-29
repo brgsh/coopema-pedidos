@@ -3,6 +3,7 @@
   <a href="{% url 'lancamentos' %}" {% if aba == 'lancamentos' %}class="ativo" aria-current="page"{% endif %}>Lançamentos</a>
   <a href="{% url 'extrato_banco' %}" {% if aba == 'extrato' %}class="ativo" aria-current="page"{% endif %}>Extrato do banco</a>
   <a href="{% url 'resultado' %}" {% if aba == 'resultado' %}class="ativo" aria-current="page"{% endif %}>Resultado</a>
+  <a href="{% url 'sobras' %}" {% if aba == 'sobras' %}class="ativo" aria-current="page"{% endif %}>Sobras e fundos</a>
   <a href="{% url 'fluxo' %}" {% if aba == 'fluxo' %}class="ativo" aria-current="page"{% endif %}>Fluxo de caixa</a>
   <a href="{% url 'orcamento' %}" {% if aba == 'orcamento' %}class="ativo" aria-current="page"{% endif %}>Orçamento</a>
   <a href="{% url 'projecao' %}" {% if aba == 'projecao' %}class="ativo" aria-current="page"{% endif %}>Projeção</a>

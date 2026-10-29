@@ -16,7 +16,7 @@ class MovimentoForm(forms.ModelForm):
     class Meta:
         model = Movimento
         fields = ['tipo', 'descricao', 'categoria', 'valor', 'data', 'data_pagamento', 'conta', 'conta_destino',
-                  'contraparte', 'documento', 'anexo', 'observacoes']
+                  'contraparte', 'documento', 'autorizacao', 'anexo', 'observacoes']
         localized_fields = ['valor']
         widgets = {'data': DATA, 'data_pagamento': DATA, 'valor': DECIMAL, 'anexo': ARQUIVO,
                    'observacoes': forms.Textarea(attrs={'rows': 2})}
@@ -26,6 +26,10 @@ class MovimentoForm(forms.ModelForm):
         self.fields['categoria'].queryset = Categoria.objects.filter(ativa=True)
         self.fields['categoria'].label_from_instance = lambda c: f'{c.get_tipo_display()} — {c.grupo + " · " if c.grupo else ""}{c.nome}'
         self.fields['conta'].queryset = self.fields['conta_destino'].queryset = Conta.objects.filter(ativa=True)
+        from assembleias.models import Encontro
+        self.fields['autorizacao'].queryset = Encontro.objects.filter(
+            tipo__in=Encontro.ASSEMBLEIAS, status__in=(Encontro.REALIZADA, Encontro.ASSINADA)).order_by('-data')
+        self.fields['autorizacao'].label_from_instance = lambda e: f'{e.get_tipo_display()} de {e.data:%d/%m/%Y}'
         if self.instance.pk:
             del self.fields['parcelas']
 
@@ -49,7 +53,7 @@ class ContaForm(forms.ModelForm):
 class CategoriaForm(forms.ModelForm):
     class Meta:
         model = Categoria
-        fields = ['nome', 'tipo', 'grupo', 'ativa']
+        fields = ['nome', 'tipo', 'grupo', 'operacao', 'autorizacao', 'ativa']
 
 
 class ImportarForm(forms.Form):

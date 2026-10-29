@@ -1,0 +1,75 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Sobras e fundos{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Financeiro</h1><p>Sobras, perdas e fundos (Estatuto, arts. 49 a 52)</p></div>
+</div>
+{% include 'financeiro/_abas.html' %}
+
+<form method="get" class="filtros">
+  <label>Exercício <input type="number" name="ano" value="{{ ano }}" min="2000" max="2100" style="width:6rem;"></label>
+  <button type="submit" class="btn btn-secondary">Ver</button>
+</form>
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ reserva|reais }}</div><div class="rotulo-ind">Fundo de Reserva (aprovado em assembleia)</div></div>
+  <div class="indicador"><div class="valor">{{ fates|reais }}</div><div class="rotulo-ind">FATES disponível</div></div>
+</div>
+
+<h2 class="secao">Resultado de {{ ano }} por natureza da operação</h2>
+<p class="discreto" style="margin-bottom:.5rem;">Receitas menos despesas diretas de cada operação; as despesas administrativas (R$ {{ indiretas|floatformat:2 }}) são rateadas pela margem de cada operação. Ligue cada categoria a uma operação em Contas e categorias. Capital social e gastos do FATES ficam fora.</p>
+<div class="card card-tabela tabela" style="margin-bottom:1rem;">
+  <table>
+    <thead><tr><th>Operação</th><th class="num">Receitas</th><th class="num">Despesas diretas</th><th class="num">Margem</th><th class="num">Administrativas rateadas</th><th class="num">Resultado</th></tr></thead>
+    <tbody>
+      {% for l in linhas %}<tr><td>{{ l.nome }}</td><td class="num">{{ l.receitas|reais }}</td><td class="num">{{ l.diretas|reais }}</td><td class="num">{{ l.margem|reais }}</td><td class="num">{{ l.rateio|reais }}</td><td class="num"><strong>{{ l.resultado|reais }}</strong></td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if 'financeiro.editar' in permissoes and not apuracao or apuracao.status == 'rascunho' and 'financeiro.editar' in permissoes %}
+<form method="post" action="{% url 'sobras_acao' ano 'apurar' %}" class="card grade-form" style="margin-bottom:1rem;">
+  {% csrf_token %}
+  <div class="campo"><label for="pr">% ao Fundo de Reserva (mínimo 10)</label><input id="pr" name="perc_reserva" inputmode="decimal" value="{{ apuracao.perc_reserva|default:'10' }}"></div>
+  <div class="campo"><label for="pf">% ao FATES (mínimo 5)</label><input id="pf" name="perc_fates" inputmode="decimal" value="{{ apuracao.perc_fates|default:'5' }}"></div>
+  <div><button class="btn btn-primary">{% if apuracao %}Apurar de novo{% else %}Apurar o exercício{% endif %}</button></div>
+</form>
+{% endif %}
+
+{% if apuracao %}
+<h2 class="secao">Apuração de {{ apuracao.ano }} — {{ apuracao.get_status_display }}</h2>
+<div class="indicadores">
+  <div class="indicador"><div class="valor" style="color:var(--verde);">{{ apuracao.sobras|reais }}</div><div class="rotulo-ind">sobras</div></div>
+  <div class="indicador"><div class="valor">{{ apuracao.reserva|reais }}</div><div class="rotulo-ind">Fundo de Reserva ({{ apuracao.perc_reserva }}%)</div></div>
+  <div class="indicador"><div class="valor">{{ apuracao.fates|reais }}</div><div class="rotulo-ind">FATES ({{ apuracao.perc_fates }}%)</div></div>
+  <div class="indicador"><div class="valor">{{ apuracao.restante|reais }}</div><div class="rotulo-ind">à disposição da assembleia</div></div>
+  {% if apuracao.perdas %}<div class="indicador"><div class="valor" style="color:var(--perigo);">{{ apuracao.perdas|reais }}</div><div class="rotulo-ind">perdas: {{ apuracao.perda_coberta|reais }} cobertas pela Reserva, {{ apuracao.perda_rateada|reais }} rateadas</div></div>{% endif %}
+</div>
+
+<div class="card card-tabela tabela" style="margin-bottom:1rem;">
+  <table>
+    <thead><tr><th>Associado</th><th class="num">Movimento no ano</th><th class="num">Parte nas sobras</th><th class="num">Parte nas perdas</th></tr></thead>
+    <tbody>
+      {% for r in apuracao.rateios.all %}<tr><td>{{ r.cooperado }}</td><td class="num">{{ r.movimento|reais }}</td><td class="num">{{ r.sobra|reais }}</td><td class="num">{{ r.perda|reais }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="vazio">Nenhum associado teve movimento (vendas conferidas ou serviços de trator) neste exercício.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if apuracao.status == 'rascunho' and 'financeiro.editar' in permissoes %}
+<h3 class="secao" style="font-size:1rem;">Decisão da assembleia sobre o restante (R$ {{ apuracao.restante|floatformat:2 }})</h3>
+<form method="post" action="{% url 'sobras_acao' ano 'aprovar' %}" class="card grade-form">
+  {% csrf_token %}
+  <div class="campo"><label for="ap-enc">Assembleia ordinária que aprovou as contas</label><select id="ap-enc" name="encontro" required><option value="">---</option>{% for e in assembleias %}<option value="{{ e.pk }}">{{ e.data|date:"d/m/Y" }}</option>{% endfor %}</select></div>
+  <div class="campo"><label for="ap-d">Distribuir aos associados (R$)</label><input id="ap-d" name="a_distribuir" inputmode="decimal" value="0"><div class="ajuda">Entra como crédito no extrato de cada um, proporcional ao movimento.</div></div>
+  <div class="campo"><label for="ap-r">Reforçar o Fundo de Reserva (R$)</label><input id="ap-r" name="a_reserva" inputmode="decimal" value="0"></div>
+  <div class="campo"><label for="ap-t">Manter à disposição (R$)</label><input id="ap-t" name="retido" inputmode="decimal" value="{{ apuracao.restante }}"></div>
+  <div><button class="btn btn-primary" onclick="return confirm('Registrar a decisão e lançar sobras e perdas nos extratos dos associados?');">Registrar decisão</button></div>
+</form>
+{% elif apuracao.encontro %}
+<p class="discreto">Aprovada na assembleia de {{ apuracao.encontro.data|date:"d/m/Y" }}: distribuído {{ apuracao.a_distribuir|reais }}, reforço da Reserva {{ apuracao.a_reserva|reais }}, à disposição {{ apuracao.retido|reais }}.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

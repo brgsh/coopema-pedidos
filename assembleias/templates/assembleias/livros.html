@@ -1,0 +1,20 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Livros{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Reuniões e assembleias</h1><p>Livros da cooperativa (Estatuto, art. 47)</p></div>
+  {% if 'assembleias.editar' in permissoes %}<a class="btn btn-primary" href="{% url 'assembleias_livro_novo' %}">Novo livro</a>{% endif %}</div>
+{% include 'assembleias/_abas.html' %}
+<p class="discreto" style="margin-bottom:.75rem;">Matrícula, presença, atas das assembleias, do Conselho de Administração e do Conselho Fiscal levam termos de abertura e encerramento subscritos pelo Presidente; livros fiscais e contábeis são autenticados. É permitido folhas soltas, fichas ou sistema informatizado. {{ fonte_oficial }}</p>
+{% if faltam %}<div class="aviso aviso-atencao"><strong>Sem livro em uso:</strong> {{ faltam|join:", " }}.</div>{% endif %}
+<div class="lista">
+  {% for l in livros %}
+  <div class="linha-lista"><div class="info">
+    <div class="titulo">{% if 'assembleias.editar' in permissoes %}<a href="{% url 'assembleias_livro' l.pk %}">{{ l }}</a>{% else %}{{ l }}{% endif %}
+      {% if not l.regular %}<span class="selo selo-atencao">{% if l.tipo in 'fiscais contabeis' %}sem autenticação{% else %}sem termo de abertura{% endif %}</span>{% endif %}
+      {% if not l.em_uso %}<span class="selo selo-neutro">encerrado</span>{% endif %}</div>
+    <div class="discreto">{{ l.get_formato_display }}{% if l.aberto_em %} · aberto em {{ l.aberto_em|date:"d/m/Y" }}{% endif %}{% if l.encerrado_em %} · encerrado em {{ l.encerrado_em|date:"d/m/Y" }}{% endif %}{% if l.autenticado_em %} · autenticado em {{ l.autenticado_em|date:"d/m/Y" }}{% endif %}{% if l.folhas %} · {{ l.folhas }} folhas{% endif %} {{ l.observacoes }}</div>
+  </div></div>
+  {% empty %}<div class="card"><p class="vazio">Nenhum livro cadastrado.</p></div>{% endfor %}
+</div>
+{% endblock %}

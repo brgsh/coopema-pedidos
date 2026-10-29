@@ -46,6 +46,8 @@ urlpatterns = [
     path('capital/<int:cooperado_id>/', capital.socio, name='capital_socio'),
     path('capital/<int:cooperado_id>/subscrever/', capital.subscrever, name='capital_subscrever'),
     path('capital/<int:cooperado_id>/transferir/', capital.transferir, name='capital_transferir'),
+    path('capital/parcelas/<int:parcela_id>/pagar-restituicao/', capital.pagar_restituicao, name='capital_pagar_restituicao'),
+    path('capital/<int:cooperado_id>/programar/', capital.programar, name='capital_programar'),
     path('capital/<int:cooperado_id>/restituir/', capital.restituir, name='capital_restituir'),
 
     # Portal do Cooperado

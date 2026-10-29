@@ -496,6 +496,11 @@ class ParcelaCapital(models.Model):
     vencimento = models.DateField()
     valor = models.DecimalField(max_digits=12, decimal_places=2)
     pago_em = models.DateField(null=True, blank=True)
+    devolucao = models.BooleanField(
+        'restituição', default=False,
+        help_text='Parcela que a cooperativa paga ao associado desligado (art. 13, § 2º), não ele à cooperativa.')
+    encontro = models.ForeignKey('assembleias.Encontro', on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name='+', verbose_name='assembleia que liberou a restituição')
     lancamento = models.OneToOneField(LancamentoCapital, on_delete=models.PROTECT, null=True, blank=True,
                                       related_name='parcela')
     history = HistoricalRecords()

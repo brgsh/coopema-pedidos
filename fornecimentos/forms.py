@@ -70,13 +70,17 @@ class LancamentoForm(forms.ModelForm):
 class TabelaForm(_Vigencia):
     class Meta:
         model = TabelaPreco
-        fields = ['nome', 'grupo', 'inicio', 'fim', 'taxa', 'observacoes']
+        fields = ['nome', 'grupo', 'inicio', 'fim', 'taxa', 'aprovada_em', 'observacoes']
         localized_fields = ['taxa']
         widgets = {'inicio': DATA, 'fim': DATA, 'taxa': DECIMAL, 'observacoes': forms.Textarea(attrs={'rows': 2})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['grupo'].empty_label = '— tabela geral (todos os cooperados) —'
+        from assembleias.models import Encontro
+        self.fields['aprovada_em'].queryset = Encontro.objects.filter(
+            tipo__in=Encontro.ASSEMBLEIAS, status__in=(Encontro.REALIZADA, Encontro.ASSINADA)).order_by('-data')
+        self.fields['aprovada_em'].label_from_instance = lambda e: f'{e.get_tipo_display()} de {e.data:%d/%m/%Y}'
 
     def clean(self):
         dados = super().clean()

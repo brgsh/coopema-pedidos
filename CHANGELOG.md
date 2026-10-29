@@ -5,6 +5,16 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: sobras e fundos, autorização da assembleia, livros e restituição parcelada
+- **Sobras e fundos** (arts. 49 a 52): resultado por natureza da operação, administrativas rateadas, 10% Reserva e 5% FATES
+  (mínimos), restante decidido pela assembleia, distribuição e perdas pelo movimento de cada associado, lançadas nos extratos.
+  O resultado entra no texto da ata da AGO.
+- **Autorização da assembleia** em lançamentos de auditoria, financiamentos e imóveis (art. 36 e 31, VI), com categorias novas.
+- **Taxa aprovada em ata** na tabela de preços (art. 7º, a) e aviso na Visão geral.
+- **Livros** do art. 47 (termos de abertura e encerramento, autenticação) e alertas.
+- **Restituição de capital em parcelas** (art. 13, § 2º).
+- Categorias do plano de contas ganham operação, autorização e marca "patrimonial"; o gasto do FATES não conta como despesa.
+
 ### Novo: capital social, quotas e Livro de Matrícula
 - Quotas de R$ 150 (entrada de R$ 15 e 9 parcelas de R$ 15), subscritas na aprovação da admissão ou à mão para associados
   antigos; pagamento de parcela no livro e no caixa; transferência entre associados (termo, quotas integralizadas, limite

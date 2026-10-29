@@ -13,7 +13,14 @@
   <div class="linha-lista" style="flex-wrap:wrap;">
     <div class="info"><div class="titulo">{{ p.descricao }} — R$ {{ p.valor|floatformat:2 }}</div>
       <div class="discreto">{% if p.pago_em %}paga em {{ p.pago_em|date:"d/m/Y" }}{% else %}vence em {{ p.vencimento|date:"d/m/Y" }}{% if p.atrasada %} <span class="selo selo-atencao">atrasada</span>{% endif %}{% endif %}</div></div>
-    {% if not p.pago_em and 'capital.editar' in permissoes %}
+    {% if not p.pago_em and 'capital.editar' in permissoes and p.devolucao %}
+    <form method="post" action="{% url 'capital_pagar_restituicao' p.pk %}" class="botoes" style="gap:.4rem;flex-wrap:wrap;">
+      {% csrf_token %}
+      <input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" required aria-label="Data do pagamento">
+      <select name="conta" required aria-label="Conta de onde saiu"><option value="">Conta de onde saiu</option>{% for k in contas %}<option value="{{ k.pk }}">{{ k }}</option>{% endfor %}</select>
+      <button class="btn btn-primary btn-sm">Pagar</button>
+    </form>
+    {% elif not p.pago_em and 'capital.editar' in permissoes %}
     <form method="post" action="{% url 'capital_receber' p.pk %}" class="botoes" style="gap:.4rem;flex-wrap:wrap;">
       {% csrf_token %}
       <input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" required aria-label="Data do pagamento">
@@ -62,7 +69,16 @@
 </form>
 {% endif %}
 {% if c.situacao == 'desligado' and integralizado > 0 %}
-<h2 class="secao">Restituir o capital</h2>
+<h2 class="secao">Restituição em parcelas</h2>
+<form method="post" action="{% url 'capital_programar' c.pk %}" class="card grade-form">
+  {% csrf_token %}
+  <p class="discreto" style="grid-column:1/-1;">A administração pode determinar parcelas iguais e mensais, a partir do exercício seguinte ao do desligamento (art. 13, § 2º). As parcelas aparecem acima; pague uma a uma.</p>
+  <div class="campo"><label for="p-enc">Assembleia ordinária que aprovou as contas</label><select id="p-enc" name="encontro" required><option value="">---</option>{% for e in ordinarias %}<option value="{{ e.pk }}">{{ e.data|date:"d/m/Y" }}</option>{% endfor %}</select></div>
+  <div class="campo"><label for="p-n">Parcelas</label><input id="p-n" name="parcelas" type="number" min="1" max="120" value="12" required></div>
+  <div class="campo"><label for="p-v">Primeiro vencimento</label><input id="p-v" name="vencimento" type="date" required></div>
+  <div><button class="btn btn-secondary">Programar</button></div>
+</form>
+<h2 class="secao">Restituir o capital de uma vez</h2>
 <form method="post" action="{% url 'capital_restituir' c.pk %}" class="card grade-form">
   {% csrf_token %}
   <p class="discreto" style="grid-column:1/-1;">Só depois de a assembleia aprovar o balanço do exercício do desligamento (art. 13, § 1º). A administração pode pagar em parcelas iguais e mensais a partir do exercício seguinte (§ 2º): registre cada pagamento. Dívidas do associado com a cooperativa vencem na saída (art. 14).</p>

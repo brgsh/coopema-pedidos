@@ -58,6 +58,19 @@ class Categoria(models.Model):
     grupo = models.CharField(max_length=80, blank=True, help_text='Agrupa no resultado. Ex.: Pessoal, Máquinas.')
     chave = models.SlugField(max_length=40, blank=True, help_text='Uso interno do sistema; não mude.')
     ativa = models.BooleanField(default=True)
+    COMERCIALIZACAO, TRATOR, OUTRAS = 'comercializacao', 'trator', 'outras'
+    OPERACOES = [('', 'Administrativa (rateada entre as operações)'), (COMERCIALIZACAO, 'Comercialização da produção'),
+                 (TRATOR, 'Serviços de trator'), (OUTRAS, 'Outras operações')]
+    operacao = models.CharField(
+        'operação', max_length=20, choices=OPERACOES, blank=True,
+        help_text='Para apurar as sobras por natureza da operação (art. 50 do estatuto). Despesa sem operação é '
+                  'administrativa e é rateada; receita sem operação conta em "outras".')
+    AG, AGE = 'assembleia', 'extraordinaria'
+    AUTORIZACOES = [('', 'Não exige'), (AG, 'Exige autorização da assembleia geral (art. 36, § 1º, g e i)'),
+                    (AGE, 'Exige autorização da assembleia geral extraordinária (art. 31, VI)')]
+    autorizacao = models.CharField(
+        'autorização', max_length=20, choices=AUTORIZACOES, blank=True,
+        help_text='Lançamentos novos dessa categoria só são aceitos com a assembleia que autorizou.')
     patrimonial = models.BooleanField(
         default=False, help_text='Entra no caixa mas não é receita nem despesa do exercício (ex.: capital social).')
     history = HistoricalRecords()
@@ -93,6 +106,9 @@ class Movimento(models.Model):
     documento = models.CharField('nº do documento', max_length=60, blank=True, help_text='Nota fiscal, boleto, recibo.')
     anexo = models.FileField(upload_to='financeiro/%Y/', blank=True, validators=[_validar_arquivo])
     observacoes = models.TextField('observações', blank=True)
+    autorizacao = models.ForeignKey('assembleias.Encontro', on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name='+', verbose_name='assembleia que autorizou',
+                                    help_text='Financiamentos, imóveis e auditoria só com autorização da assembleia.')
     cancelado = models.BooleanField(default=False)
     motivo_cancelamento = models.CharField(max_length=250, blank=True)
     # Quando o lançamento nasce de outro registro do sistema (ex.: repasse do extrato do cooperado).
@@ -199,3 +215,64 @@ class Projeto(models.Model):
 
     def __str__(self):
         return self.nome
+
+
+class Apuracao(models.Model):
+    """
+    Resultado do exercício apurado por natureza das operações (Estatuto, art. 49 e 50): receitas e despesas diretas de cada
+    operação, despesas administrativas rateadas pela proporção das operações, Fundo de Reserva (mínimo 10%), FATES (mínimo 5%)
+    e o restante à disposição da Assembleia Geral. Perdas: cobertas pela Reserva e, se não bastar, rateadas entre os associados.
+    """
+
+    RASCUNHO, APROVADA = 'rascunho', 'aprovada'
+    STATUS = [(RASCUNHO, 'Apurada (aguarda a assembleia)'), (APROVADA, 'Aprovada pela assembleia')]
+    MINIMO_RESERVA, MINIMO_FATES = Decimal('10'), Decimal('5')
+
+    ano = models.PositiveSmallIntegerField('exercício', unique=True)
+    status = models.CharField('situação', max_length=20, choices=STATUS, default=RASCUNHO)
+    perc_reserva = models.DecimalField('% para o Fundo de Reserva', max_digits=5, decimal_places=2, default=10)
+    perc_fates = models.DecimalField('% para o FATES', max_digits=5, decimal_places=2, default=5)
+    detalhe = models.JSONField('resultado por operação', default=list, blank=True)
+    sobras = _dinheiro(default=0)
+    perdas = _dinheiro(default=0)
+    reserva = _dinheiro(default=0)
+    fates = _dinheiro(default=0)
+    restante = _dinheiro(default=0)
+    perda_coberta = _dinheiro(default=0)
+    perda_rateada = _dinheiro(default=0)
+    # Decisão da assembleia sobre o restante (a soma deve fechar com o restante)
+    a_distribuir = _dinheiro(default=0)
+    a_reserva = _dinheiro(default=0)
+    retido = _dinheiro(default=0)
+    encontro = models.ForeignKey('assembleias.Encontro', on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name='apuracoes', verbose_name='assembleia que aprovou')
+    apurada_em = models.DateTimeField(auto_now=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Apuração do exercício'
+        verbose_name_plural = 'Apurações dos exercícios'
+        ordering = ['-ano']
+
+    def __str__(self):
+        return f'Exercício {self.ano}'
+
+    def resultado(self):
+        return self.sobras - self.perdas
+
+
+class RateioSobra(models.Model):
+    """Parte de cada associado nas sobras (ou perdas) do exercício, proporcional ao seu movimento (art. 50, § 2º, d)."""
+
+    apuracao = models.ForeignKey(Apuracao, on_delete=models.CASCADE, related_name='rateios')
+    cooperado = models.ForeignKey('cooperados.Cooperado', on_delete=models.PROTECT, related_name='rateios_de_sobras')
+    movimento = _dinheiro(default=0)
+    sobra = _dinheiro(default=0)
+    perda = _dinheiro(default=0)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Rateio de sobra'
+        verbose_name_plural = 'Rateios de sobras'
+        ordering = ['cooperado__nome']
+        constraints = [models.UniqueConstraint(fields=['apuracao', 'cooperado'], name='rateio_unico')]

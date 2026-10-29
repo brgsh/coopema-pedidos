@@ -189,6 +189,10 @@ class TabelaPreco(models.Model):
     taxa = models.DecimalField('taxa administrativa (%)', max_digits=5, decimal_places=2, default=0,
                                validators=[MinValueValidator(0), MaxValueValidator(100)],
                                help_text='Descontada do preço de venda para chegar ao valor do cooperado.')
+    aprovada_em = models.ForeignKey(
+        'assembleias.Encontro', on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+        verbose_name='assembleia que aprovou a taxa',
+        help_text='As taxas de serviços são estabelecidas em assembleia geral ou no Regimento Interno (art. 7º, a).')
     observacoes = models.TextField('observações', blank=True)
     history = HistoricalRecords()
 

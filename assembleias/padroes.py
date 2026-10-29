@@ -56,6 +56,8 @@ Os trabalhos foram dirigidos pelo Presidente, [[presidente_mesa]], auxiliado pel
 
 Para a apreciação da prestação de contas, o Presidente solicitou ao plenário que indicasse um associado para coordenar os debates e a votação (art. 25 do Estatuto), tendo sido indicado [[coordenador_contas]]. O Presidente e os demais integrantes dos Conselhos de Administração e Fiscal deixaram a mesa, permanecendo no recinto à disposição da assembleia para os esclarecimentos solicitados. O coordenador escolheu [[secretario_contas]] para auxiliá-lo na redação das decisões a serem incluídas nesta ata.
 
+[[resultado_exercicio]]
+
 [[deliberacoes]]
 
 Os ocupantes de cargos sociais, como os demais associados, não votaram nas decisões sobre assuntos que lhes dissessem respeito direta ou indiretamente, entre os quais a prestação de contas, tomando parte apenas nos debates (art. 24 do Estatuto). Os membros dos Conselhos de Administração e Fiscal não participaram da votação da prestação de contas (art. 29, § 1º). A votação foi a descoberto, salvo nos itens em que a assembleia optou pelo voto secreto (art. 23, parágrafo único).

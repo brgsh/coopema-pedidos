@@ -21,10 +21,10 @@ from pedidos.perfis import pode, requer
 from pedidos.views import _arquivo
 
 from . import padroes, servicos
-from .forms import (AtaAssinadaForm, CooperativaForm, EncontroForm, ItemPautaForm, ModeloForm, NovoEncontroForm)
+from .forms import (LivroForm, AtaAssinadaForm, CooperativaForm, EncontroForm, ItemPautaForm, ModeloForm, NovoEncontroForm)
 from cooperados.models import Setor
 
-from .models import Cooperativa, Encontro, ItemPauta, Modelo, ReuniaoPreparatoria
+from .models import Cooperativa, Encontro, ItemPauta, Livro, Modelo, ReuniaoPreparatoria
 
 AREA = {'area': 'assembleias'}
 
@@ -248,3 +248,26 @@ def modelo_form(request, modelo_id):
         _erros(request, form)
     return render(request, 'assembleias/modelo_form.html', {
         **AREA, 'aba': 'modelos', 'form': form, 'modelo': modelo, 'campos': servicos.CAMPOS})
+
+
+@requer('assembleias.ver')
+def livros(request):
+    lista = list(Livro.objects.all())
+    faltam = [nome for tipo, nome in Livro.TIPOS if not any(l.tipo == tipo and l.em_uso() for l in lista)]
+    return render(request, 'assembleias/livros.html', {
+        **AREA, 'aba': 'livros', 'livros': lista, 'faltam': faltam,
+        'fonte_oficial': 'As atas, a lista de presença e o Livro de Matrícula podem ser impressos pelo sistema para colar ou '
+                         'encadernar; o sistema controla os termos e o que falta.'})
+
+
+@requer('assembleias.editar')
+def livro_form(request, livro_id=None):
+    livro = get_object_or_404(Livro, pk=livro_id) if livro_id else None
+    form = LivroForm(request.POST or None, instance=livro)
+    if request.method == 'POST':
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Livro salvo.')
+            return redirect('assembleias_livros')
+        _erros(request, form)
+    return render(request, 'assembleias/livro_form.html', {**AREA, 'aba': 'livros', 'form': form, 'livro': livro})

@@ -308,6 +308,32 @@ def _governanca(hoje, user):
     return itens
 
 
+def _livros_e_taxas(hoje):
+    """Livros do art. 47, taxas sem assembleia (art. 7º, a) e restituições parceladas vencidas."""
+    from assembleias.models import Livro
+    from cooperados.models import ParcelaCapital
+    from fornecimentos.models import TabelaPreco
+    itens = []
+    livros = list(Livro.objects.all())
+    sem_livro = [nome for tipo, nome in Livro.TIPOS if not any(l.tipo == tipo and l.em_uso() for l in livros)]
+    irregulares = [l for l in livros if l.em_uso() and not l.regular()]
+    destino = reverse('assembleias_livros')
+    if sem_livro:
+        itens.append(_item(f'{_plural(len(sem_livro), "livro obrigatório", "livros obrigatórios")} sem registro no sistema '
+                           '(art. 47): ' + ', '.join(sem_livro), len(sem_livro), destino, INFO))
+    if irregulares:
+        itens.append(_item(f'{_plural(len(irregulares), "livro", "livros")} sem termo de abertura ou autenticação: '
+                           + ', '.join(str(l) for l in irregulares), len(irregulares), destino))
+    for t in TabelaPreco.objects.filter(inicio__lte=hoje, fim__gte=hoje, taxa__gt=0, aprovada_em__isnull=True):
+        itens.append(_item(f'a taxa de {t.taxa:g}% da tabela "{t}" não tem a assembleia que a aprovou (art. 7º, a)', 1,
+                           reverse('tabelas_lista')))
+    vencidas = ParcelaCapital.objects.filter(devolucao=True, pago_em__isnull=True, vencimento__lt=hoje).count()
+    if vencidas:
+        itens.append(_item(f'{_plural(vencidas, "parcela de restituição de capital vencida", "parcelas de restituição de capital vencidas")}',
+                           vencidas, reverse('capital_painel'), URGENTE))
+    return itens
+
+
 def pendencias(user):
     """Grupos [{area, itens}] só com o que há para fazer e que o usuário pode ver. Mais urgente primeiro."""
     hoje = timezone.localdate()
@@ -339,7 +365,7 @@ def pendencias(user):
                                ATENCAO))
         grupo('Pedidos dos colégios', itens)
     if pode(user, 'assembleias.ver'):
-        grupo('Cargos do estatuto', _governanca(hoje, user))
+        grupo('Cargos do estatuto', _governanca(hoje, user) + _livros_e_taxas(hoje))
     if pode(user, 'financeiro.ver'):
         grupo('Financeiro', _financeiro(hoje))
     if pode(user, 'trator.gerir'):

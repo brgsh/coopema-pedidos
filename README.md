@@ -187,6 +187,33 @@ tesoureiro e secretário; os demais só consultam.
 - A Visão geral avisa de parcelas atrasadas, de desligados com capital a restituir e de capital realizado abaixo de R$ 3.000
   (o art. 16 é ambíguo nesse ponto: confirme com a assessoria jurídica).
 
+### Sobras, perdas e fundos (Financeiro → Sobras e fundos)
+Conforme os arts. 49 a 52 do estatuto. Quem pode apurar: administrador, direção, presidente, vice e tesoureiro; o Conselho Fiscal consulta.
+- **Resultado por natureza da operação (art. 50):** cada categoria do plano de contas tem uma *operação* (comercialização,
+  serviços de trator ou outras); sem operação, a despesa é administrativa e é **rateada** entre as operações pela margem de cada
+  uma. O estatuto não diz qual a medida da "proporção das operações": esta é uma escolha a **confirmar com o contador**.
+  Capital social, financiamentos, imóveis e gastos do FATES (categorias *patrimoniais*) ficam fora do resultado.
+- **Sobras:** no mínimo **10% ao Fundo de Reserva** e **5% ao FATES** (o sistema recusa menos); o restante fica à disposição da
+  assembleia, que decide quanto distribuir, reforçar a Reserva ou manter. A distribuição entre os associados é proporcional ao
+  **movimento** de cada um no ano (vendas conferidas mais serviços de trator cobrados).
+- **Perdas:** cobertas primeiro pelo Fundo de Reserva; o que faltar é rateado pelo movimento (art. 7º, e; art. 50, § 3º).
+- Ao registrar a decisão da **AGO que examinou o exercício**, a parte distribuída entra como crédito e as perdas rateadas como
+  desconto no extrato de cada associado. Os saldos da Reserva e do FATES são acumulados das apurações aprovadas (o FATES desconta o
+  que foi gasto na categoria própria). O texto da **ata da AGO** traz o resultado apurado sozinho.
+
+### Autorização da assembleia, taxas e livros
+- **Financiamentos, imóveis, auditoria (art. 36, § 1º, g e i; art. 31, VI):** categorias marcadas como "exige autorização" só aceitam
+  lançamento novo com a **assembleia que autorizou** (já realizada e anterior ao lançamento); alienar ou onerar imóvel exige
+  **assembleia extraordinária**. O plano de contas já traz as categorias de auditoria, financiamentos recebidos e pagos, compra e
+  venda de imóveis.
+- **Taxa em ata (art. 7º, a):** a tabela de preços registra a assembleia que aprovou a taxa; a Visão geral avisa de tabela vigente
+  com taxa sem ata (não há Regimento Interno que a substitua).
+- **Livros (art. 47, Reuniões e assembleias → Livros):** controle de matrícula, presença, atas das assembleias e dos conselhos
+  (termos de abertura e encerramento pelo Presidente) e dos livros fiscais e contábeis (autenticação), com formato encadernado,
+  folhas soltas, fichas ou informatizado.
+- **Restituição parcelada (art. 13, § 2º):** no capital do desligado, parcelas iguais e mensais a partir do exercício seguinte ao do
+  desligamento; cada pagamento sai do caixa e baixa o capital.
+
 ### Cargos do estatuto (Cadastros → Equipe)
 Além de Administrador, Direção, Administrativo, Operador e Responsável técnico, a equipe tem os cargos do estatuto
 (art. 33 e 42). Quem ocupa é **associado**, com **mandato**: ao cadastrar, escolhe-se o perfil, o associado e o início

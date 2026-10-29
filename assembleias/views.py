@@ -5,6 +5,8 @@ Telas das reuniões e assembleias.
 'assembleias.configurar' muda os modelos e os dados da cooperativa. Ata assinada fica travada: só reabre com motivo.
 """
 
+from datetime import date, time
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -20,7 +22,9 @@ from pedidos.views import _arquivo
 
 from . import padroes, servicos
 from .forms import (AtaAssinadaForm, CooperativaForm, EncontroForm, ItemPautaForm, ModeloForm, NovoEncontroForm)
-from .models import Cooperativa, Encontro, ItemPauta, Modelo
+from cooperados.models import Setor
+
+from .models import Cooperativa, Encontro, ItemPauta, Modelo, ReuniaoPreparatoria
 
 AREA = {'area': 'assembleias'}
 
@@ -91,6 +95,24 @@ def _acao(request, encontro):
             raise ValidationError([f'{form.fields[c].label}: {e}' for c, erros in form.errors.items() for e in erros])
         form.save()
         return 'Item da pauta salvo.'
+    if acao == 'prep_nova':
+        setor = get_object_or_404(Setor, pk=request.POST.get('setor'), ativo=True)
+        try:
+            data = date.fromisoformat(request.POST.get('data', ''))
+            hora = time.fromisoformat(request.POST['hora']) if request.POST.get('hora') else None
+        except ValueError:
+            raise ValidationError('Informe a data (e a hora, se houver) da reunião preparatória.')
+        ReuniaoPreparatoria.objects.update_or_create(encontro=encontro, setor=setor, defaults={
+            'data': data, 'hora': hora, 'local': request.POST.get('local', '').strip()})
+        return f'Reunião preparatória do setor {setor} registrada.'
+    if acao in ('prep_remover', 'prep_realizada'):
+        reuniao = get_object_or_404(encontro.preparatorias, pk=request.POST.get('reuniao'))
+        if acao == 'prep_remover':
+            reuniao.delete()
+            return 'Reunião preparatória retirada.'
+        reuniao.realizada = True
+        reuniao.save()
+        return 'Reunião preparatória marcada como realizada.'
     if acao == 'presenca':
         justificativas = {int(k[5:]): v for k, v in request.POST.items() if k.startswith('just_') and k[5:].isdigit()}
         servicos.registrar_presencas(encontro, request.POST.getlist('presente'),
@@ -153,6 +175,8 @@ def encontro(request, encontro_id):
         'texto_modelo': servicos.gerar_ata(encontro) if not encontro.texto.strip() else '',
         'quorum': encontro.quorum(), 'presentes': encontro.presentes(), 'aptos': encontro.total_aptos(),
         'assinar': AtaAssinadaForm(),
+        'preparatorias': encontro.preparatorias.select_related('setor'),
+        'setores': Setor.objects.filter(ativo=True),
     })
 
 

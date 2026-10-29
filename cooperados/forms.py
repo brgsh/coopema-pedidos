@@ -2,7 +2,8 @@ from django import forms
 
 from pedidos.forms import DATA
 
-from .models import (Cooperado, DocumentoCooperado, Propriedade, Representante, Talhao, UnidadeProdutiva,
+from .models import (AREA_DE_ACAO, Admissao, Cooperado, Desligamento, DocumentoCooperado, Propriedade, Representante,
+                     Setor, Talhao, UnidadeProdutiva,
                      VinculoUnidade, so_digitos)
 
 AREA = forms.TextInput(attrs={'inputmode': 'decimal'})
@@ -119,3 +120,50 @@ class DocumentoForm(forms.ModelForm):
         fields = ['tipo', 'descricao', 'validade', 'arquivo']
         widgets = {'validade': DATA, 'arquivo': forms.ClearableFileInput(attrs={'accept': '.pdf,.jpg,.jpeg,.png'})}
         help_texts = {'arquivo': 'PDF ou foto (JPG/PNG), até 10 MB.'}
+
+
+class SetorForm(forms.ModelForm):
+    class Meta:
+        model = Setor
+        fields = ['nome', 'descricao', 'coordenador', 'auxiliares', 'ativo']
+        widgets = {'auxiliares': forms.SelectMultiple(attrs={'size': 6})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        ativos = Cooperado.objects.exclude(situacao=Cooperado.DESLIGADO)
+        self.fields['coordenador'].queryset = ativos
+        self.fields['auxiliares'].queryset = ativos
+        self.fields['auxiliares'].help_text = 'Segure Ctrl (ou Cmd) para marcar mais de um.'
+
+    def clean(self):
+        dados = super().clean()
+        if dados.get('coordenador') and dados['coordenador'] in (dados.get('auxiliares') or []):
+            raise forms.ValidationError('O coordenador não pode ser também auxiliar do mesmo setor.')
+        return dados
+
+
+class AdmissaoForm(_ComCPF):
+    class Meta:
+        model = Admissao
+        fields = ['nome', 'cpf', 'nascimento', 'telefone', 'email', 'municipio', 'caf_numero', 'caf_validade',
+                  'setor', 'assistido', 'proposta_em']
+        widgets = {'nascimento': DATA, 'caf_validade': DATA, 'proposta_em': DATA, 'telefone': TELEFONE,
+                   'municipio': forms.Select(choices=[('', '---------')] + [(m, m) for m in AREA_DE_ACAO])}
+
+    cpf = forms.CharField(label='CPF', max_length=14,
+                          widget=forms.TextInput(attrs={'inputmode': 'numeric', 'placeholder': '000.000.000-00'}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['setor'].queryset = Setor.objects.filter(ativo=True)
+
+
+class DesligamentoForm(forms.ModelForm):
+    class Meta:
+        model = Desligamento
+        fields = ['cooperado', 'tipo', 'motivo', 'pedido_em']
+        widgets = {'pedido_em': DATA, 'motivo': forms.Textarea(attrs={'rows': 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['cooperado'].queryset = Cooperado.objects.exclude(situacao=Cooperado.DESLIGADO)

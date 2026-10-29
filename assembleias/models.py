@@ -244,3 +244,28 @@ class ItemPauta(models.Model):
 
     def __str__(self):
         return self.titulo
+
+
+class ReuniaoPreparatoria(models.Model):
+    """
+    Reunião preparatória de um setor antes da assembleia (Estatuto, art. 19): mesma ordem do dia, no mesmo edital, sem
+    caráter deliberativo, convocada com 10 dias de antecedência e até 1 mês antes da assembleia.
+    """
+
+    encontro = models.ForeignKey(Encontro, on_delete=models.CASCADE, related_name='preparatorias')
+    setor = models.ForeignKey('cooperados.Setor', on_delete=models.PROTECT, related_name='preparatorias')
+    data = models.DateField()
+    hora = models.TimeField(null=True, blank=True)
+    local = models.CharField(max_length=250, blank=True)
+    realizada = models.BooleanField(default=False)
+    observacoes = models.CharField('observações', max_length=300, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Reunião preparatória'
+        verbose_name_plural = 'Reuniões preparatórias'
+        ordering = ['data', 'hora', 'setor__nome']
+        constraints = [models.UniqueConstraint(fields=['encontro', 'setor'], name='preparatoria_unica_por_setor')]
+
+    def __str__(self):
+        return f'{self.setor} — {self.data:%d/%m/%Y}'

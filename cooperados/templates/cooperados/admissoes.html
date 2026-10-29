@@ -1,0 +1,55 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Admissões{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cooperados</h1><p>Propostas de admissão de associados</p></div>
+  {% if 'cooperados.editar' in permissoes and not sem_setor %}<a class="btn btn-primary" href="{% url 'admissao_nova' %}">Nova proposta</a>{% endif %}
+</div>
+{% include 'cooperados/_abas.html' %}
+
+{% if sem_setor %}<div class="aviso aviso-info">Nenhum setor ativo: a admissão exige que o associado seja ligado a um setor. Crie o setor primeiro.</div>{% endif %}
+
+<div class="lista">
+  {% for a in admissoes %}
+  <div class="linha-lista" style="flex-wrap:wrap;">
+    <div class="info">
+      <div class="titulo">{{ a.nome }} <span class="discreto">· {{ a.setor }} · {{ a.municipio }}</span></div>
+      <div class="discreto">
+        {{ a.get_status_display }} · proposta de {{ a.proposta_em|date:"d/m/Y" }} · CAF {{ a.caf_numero }}
+        {% if a.referendada_em %}· referendada em {{ a.referendada_em|date:"d/m/Y" }} ({{ a.coordenador_1 }} e {{ a.coordenador_2 }}){% endif %}
+        {% if a.encontro %}· assembleia de {{ a.encontro.data|date:"d/m/Y" }}{% endif %}
+        {% if a.motivo %}· {{ a.motivo }}{% endif %}
+      </div>
+    </div>
+    {% if 'cooperados.editar' in permissoes %}
+    {% if a.status == 'proposta' %}
+    <form method="post" action="{% url 'admissao_acao' a.pk 'referendar' %}" class="botoes" style="gap:.4rem;flex-wrap:wrap;">
+      {% csrf_token %}
+      <select name="coordenador_1" required aria-label="1º da Coordenação"><option value="">1º da Coordenação</option>{% for p in a.setor.coordenacao %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select>
+      <select name="coordenador_2" required aria-label="2º da Coordenação"><option value="">2º da Coordenação</option>{% for p in a.setor.coordenacao %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select>
+      <input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" required aria-label="Data do referendo">
+      <button class="btn btn-secondary btn-sm">Referendar</button>
+    </form>
+    {% endif %}
+    {% if a.status == 'referendada' %}
+    <form method="post" action="{% url 'admissao_acao' a.pk 'aprovar' %}" class="botoes" style="gap:.4rem;flex-wrap:wrap;">
+      {% csrf_token %}
+      <select name="encontro" required aria-label="Assembleia"><option value="">Assembleia que decidiu</option>{% for e in assembleias %}<option value="{{ e.pk }}">{{ e.data|date:"d/m/Y" }} — {{ e.get_tipo_display }}</option>{% endfor %}</select>
+      <button class="btn btn-primary btn-sm">Aprovada</button>
+    </form>
+    {% endif %}
+    {% if a.status == 'proposta' or a.status == 'referendada' %}
+    <form method="post" action="{% url 'admissao_acao' a.pk 'recusar' %}" class="botoes" style="gap:.4rem;flex-wrap:wrap;">
+      {% csrf_token %}
+      <input type="text" name="motivo" placeholder="Motivo da recusa" required aria-label="Motivo da recusa">
+      <button class="btn btn-secondary btn-sm">Recusar</button>
+    </form>
+    {% endif %}
+    {% endif %}
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhuma proposta de admissão.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

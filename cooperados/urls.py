@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_associados as associados
 
 urlpatterns = [
     # Equipe
@@ -26,6 +26,17 @@ urlpatterns = [
     path('propriedades/<int:propriedade_id>/', views.propriedade_form, name='propriedade_editar'),
     path('propriedades/<int:propriedade_id>/talhoes/', views.talhao_novo, name='talhao_novo'),
     path('talhoes/<int:talhao_id>/ativo/', views.talhao_ativo, name='talhao_ativo'),
+
+    # Setores, admissão e desligamento (Estatuto, art. 3º a 15)
+    path('setores/', associados.setores_lista, name='setores_lista'),
+    path('setores/novo/', associados.setor_form, name='setor_novo'),
+    path('setores/<int:setor_id>/', associados.setor_form, name='setor_editar'),
+    path('admissoes/', associados.admissoes_lista, name='admissoes_lista'),
+    path('admissoes/nova/', associados.admissao_nova, name='admissao_nova'),
+    path('admissoes/<int:admissao_id>/<str:acao>/', associados.admissao_acao, name='admissao_acao'),
+    path('desligamentos/', associados.desligamentos_lista, name='desligamentos_lista'),
+    path('desligamentos/novo/', associados.desligamento_novo, name='desligamento_novo'),
+    path('desligamentos/<int:desligamento_id>/<str:acao>/', associados.desligamento_acao, name='desligamento_acao'),
 
     # Portal do Cooperado
     path('meu-cadastro/', views.meu_cadastro, name='meu_cadastro'),

@@ -88,6 +88,40 @@ class UnidadeProdutiva(models.Model):
         return sum((p.area_ha or 0 for p in self.propriedades.all()), 0)
 
 
+# Municípios de onde se admitem associados (Estatuto, art. 1º, II). Para vender, a área é todo o território nacional.
+AREA_DE_ACAO = ['Gravataí', 'Alvorada', 'Glorinha', 'Novo Hamburgo', 'Porto Alegre', 'Rolante',
+                'Santo Antônio da Patrulha', 'Taquara', 'Viamão']
+
+
+class Setor(models.Model):
+    """
+    Setor de produção (Estatuto, art. 2º, 3º e 45): o associado é ligado a um setor, que referenda a admissão, tem um
+    coordenador e auxiliares, faz as reuniões preparatórias antes das assembleias e tem um representante no Conselho
+    de Administração (art. 33). O funcionamento fica para o Regimento Interno.
+    """
+
+    nome = models.CharField(max_length=100, unique=True, help_text='Ex.: Hortaliças, Leite, Pesca, Artesanato.')
+    descricao = models.CharField('descrição', max_length=250, blank=True)
+    coordenador = models.ForeignKey('Cooperado', on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name='setores_coordenados')
+    auxiliares = models.ManyToManyField('Cooperado', blank=True, related_name='setores_auxiliados')
+    ativo = models.BooleanField(default=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Setor'
+        verbose_name_plural = 'Setores'
+        ordering = ['-ativo', 'nome']
+
+    def __str__(self):
+        return self.nome
+
+    def coordenacao(self):
+        """Coordenador e auxiliares (quem pode assinar a proposta de admissão, art. 4º)."""
+        pessoas = [self.coordenador] if self.coordenador_id else []
+        return pessoas + list(self.auxiliares.all())
+
+
 class GrupoCooperado(models.Model):
     """Segmento de cooperados (ex.: orgânicos). Pode ter tabela de preços própria."""
 
@@ -119,6 +153,8 @@ class Cooperado(models.Model):
     email = models.EmailField('e-mail', blank=True)
     endereco = models.TextField('endereço', blank=True)
     situacao = models.CharField('situação', max_length=20, choices=SITUACOES, default=ATIVO)
+    setor = models.ForeignKey(Setor, on_delete=models.PROTECT, related_name='cooperados', null=True, blank=True,
+                              help_text='Setor de produção a que o associado pertence (Estatuto, art. 3º).')
     grupo = models.ForeignKey(GrupoCooperado, on_delete=models.PROTECT, related_name='cooperados', null=True,
                               blank=True, help_text='Define a tabela de preços. Sem grupo, vale a tabela geral.')
     admissao = models.DateField('data de admissão', null=True, blank=True)
@@ -322,3 +358,94 @@ class DocumentoCooperado(models.Model):
         if self.substituido_em is not None:
             return 'substituido'
         return _situacao_validade(self.validade, hoje or timezone.localdate()) or 'ok'
+
+
+class Admissao(models.Model):
+    """
+    Proposta de admissão de associado (Estatuto, art. 3º a 5º): a proposta é referendada pelo setor, assinada por 2 membros
+    da Coordenação do setor e aprovada em Assembleia Geral; aprovada, vira associado (quotas: veja o capital social).
+    """
+
+    PROPOSTA, REFERENDADA, APROVADA, RECUSADA = 'proposta', 'referendada', 'aprovada', 'recusada'
+    STATUS = [(PROPOSTA, 'Proposta (falta o referendo do setor)'), (REFERENDADA, 'Referendada pelo setor (falta a assembleia)'),
+              (APROVADA, 'Aprovada em assembleia'), (RECUSADA, 'Recusada')]
+
+    nome = models.CharField(max_length=200)
+    cpf = models.CharField('CPF', max_length=11, validators=[validar_cpf])
+    nascimento = models.DateField('data de nascimento')
+    telefone = models.CharField(max_length=30, blank=True)
+    email = models.EmailField('e-mail', blank=True)
+    municipio = models.CharField('município', max_length=100, help_text='Onde produz (área de ação, art. 1º, II).')
+    caf_numero = models.CharField('nº da CAF', max_length=60,
+                                  help_text='Obrigatória: só entra quem tem CAF (art. 3º).')
+    caf_validade = models.DateField('validade da CAF', null=True, blank=True)
+    setor = models.ForeignKey(Setor, on_delete=models.PROTECT, related_name='propostas')
+    assistido = models.BooleanField('assistido pelo responsável legal ou emancipado', default=False,
+                                    help_text='De 16 a 18 anos (art. 3º, § 1º).')
+    proposta_em = models.DateField('data da proposta')
+    coordenador_1 = models.ForeignKey(Cooperado, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+                                      verbose_name='1º membro da Coordenação que assinou')
+    coordenador_2 = models.ForeignKey(Cooperado, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+                                      verbose_name='2º membro da Coordenação que assinou')
+    referendada_em = models.DateField('referendada pelo setor em', null=True, blank=True)
+    encontro = models.ForeignKey('assembleias.Encontro', on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name='admissoes', verbose_name='assembleia que decidiu')
+    decidida_em = models.DateField(null=True, blank=True)
+    motivo = models.CharField('motivo da recusa', max_length=300, blank=True)
+    status = models.CharField('situação', max_length=20, choices=STATUS, default=PROPOSTA)
+    cooperado = models.OneToOneField(Cooperado, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name='admissao_proposta')
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Proposta de admissão'
+        verbose_name_plural = 'Propostas de admissão'
+        ordering = ['-proposta_em', '-pk']
+
+    def __str__(self):
+        return f'{self.nome} — {self.setor}'
+
+
+class Desligamento(models.Model):
+    """
+    Saída de associado: demissão (a pedido, levada ao Conselho de Administração e averbada, art. 10), eliminação
+    (decisão da assembleia após notificação reiterada, com recurso de 30 dias, art. 11) ou exclusão (art. 12).
+    """
+
+    DEMISSAO, ELIMINACAO, EXCLUSAO = 'demissao', 'eliminacao', 'exclusao'
+    TIPOS = [(DEMISSAO, 'Demissão (a pedido do associado)'), (ELIMINACAO, 'Eliminação (infração da lei ou do estatuto)'),
+             (EXCLUSAO, 'Exclusão (art. 12: deixou de atender requisitos, morte, incapacidade...)')]
+    ABERTO, CONCLUIDO, CANCELADO = 'aberto', 'concluido', 'cancelado'
+    STATUS = [(ABERTO, 'Em andamento'), (CONCLUIDO, 'Concluído'), (CANCELADO, 'Cancelado')]
+    PRAZO_RECURSO_DIAS = 30
+
+    cooperado = models.ForeignKey(Cooperado, on_delete=models.PROTECT, related_name='desligamentos')
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    motivo = models.TextField(help_text='Eliminação e exclusão: os motivos constam do termo no Livro de Matrícula.')
+    pedido_em = models.DateField('pedido/abertura em')
+    # Demissão
+    levado_ao_ca_em = models.DateField('levada ao Conselho de Administração em', null=True, blank=True)
+    # Eliminação e exclusão
+    notificacoes = models.PositiveSmallIntegerField('notificações enviadas', default=0,
+                                                    help_text='A eliminação exige notificação reiterada (mais de uma).')
+    notificado_em = models.DateField('última notificação recebida em', null=True, blank=True)
+    recurso_em = models.DateField('recurso apresentado em', null=True, blank=True)
+    encontro = models.ForeignKey('assembleias.Encontro', on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name='desligamentos', verbose_name='assembleia que decidiu')
+    efetivado_em = models.DateField('desligado em', null=True, blank=True)
+    averbado_em = models.DateField('averbado no Livro de Matrícula em', null=True, blank=True)
+    status = models.CharField('situação', max_length=20, choices=STATUS, default=ABERTO)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Desligamento'
+        verbose_name_plural = 'Desligamentos'
+        ordering = ['-pedido_em', '-pk']
+
+    def __str__(self):
+        return f'{self.get_tipo_display().split(" (")[0]} de {self.cooperado}'
+
+    def recurso_ate(self):
+        return self.notificado_em + timedelta(days=self.PRAZO_RECURSO_DIAS) if self.notificado_em else None

@@ -1,0 +1,29 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Setores{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cooperados</h1><p>Setores de produção (Estatuto, art. 3º)</p></div>
+  {% if 'cooperados.editar' in permissoes %}<a class="btn btn-primary" href="{% url 'setor_novo' %}">Novo setor</a>{% endif %}
+</div>
+{% include 'cooperados/_abas.html' %}
+
+{% if total < minimo %}<div class="aviso aviso-atencao"><strong>{{ total }} associado{{ total|pluralize }}.</strong> O estatuto exige no mínimo {{ minimo }} (art. 3º, § 2º).</div>{% endif %}
+{% if not setores %}<div class="aviso aviso-info">Ainda não há setores formados. Crie-os quando o Regimento Interno definir; a admissão de associados exige um setor ativo.</div>{% endif %}
+{% if sem_setor and setores %}<div class="aviso aviso-atencao">{{ sem_setor }} associado{{ sem_setor|pluralize }} sem setor. Defina o setor no cadastro de cada um.</div>{% endif %}
+
+<div class="lista">
+  {% for s in setores %}
+  <div class="linha-lista">
+    <div class="info">
+      <div class="titulo">{% if 'cooperados.editar' in permissoes %}<a href="{% url 'setor_editar' s.pk %}">{{ s }}</a>{% else %}{{ s }}{% endif %}{% if not s.ativo %} <span class="discreto">(inativo)</span>{% endif %}</div>
+      <div class="discreto">
+        Coordenador: {{ s.coordenador|default:"não definido" }}
+        {% if s.auxiliares.all %}· Auxiliares: {% for a in s.auxiliares.all %}{{ a }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+        · {{ s.cooperados.count }} associado{{ s.cooperados.count|pluralize }}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

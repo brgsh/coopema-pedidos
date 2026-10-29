@@ -1,0 +1,64 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Desligamentos{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><h1>Cooperados</h1><p>Saída de associados</p></div>
+  {% if 'cooperados.editar' in permissoes %}<a class="btn btn-primary" href="{% url 'desligamento_novo' %}">Novo desligamento</a>{% endif %}
+</div>
+{% include 'cooperados/_abas.html' %}
+
+<div class="lista">
+  {% for d in desligamentos %}
+  <div class="linha-lista" style="flex-wrap:wrap;">
+    <div class="info">
+      <div class="titulo"><a href="{% url 'cooperado_editar' d.cooperado.pk %}">{{ d.cooperado }}</a> <span class="discreto">· {{ d.get_tipo_display }}</span></div>
+      <div class="discreto">
+        {{ d.get_status_display }} · aberto em {{ d.pedido_em|date:"d/m/Y" }} · {{ d.motivo|truncatechars:120 }}
+        {% if d.levado_ao_ca_em %}· levado ao Conselho em {{ d.levado_ao_ca_em|date:"d/m/Y" }}{% endif %}
+        {% if d.notificado_em %}· {{ d.notificacoes }} notificação(ões), última recebida em {{ d.notificado_em|date:"d/m/Y" }}; recurso até {{ d.recurso_ate|date:"d/m/Y" }}{% endif %}
+        {% if d.recurso_em %}· recurso em {{ d.recurso_em|date:"d/m/Y" }}{% endif %}
+        {% if d.efetivado_em %}· desligado em {{ d.efetivado_em|date:"d/m/Y" }} (averbado no Livro de Matrícula){% endif %}
+      </div>
+    </div>
+    {% if 'cooperados.editar' in permissoes and d.status == 'aberto' %}
+    {% if d.tipo == 'demissao' %}
+      {% if not d.levado_ao_ca_em %}
+      <form method="post" action="{% url 'desligamento_acao' d.pk 'levar-ao-ca' %}" class="botoes" style="gap:.4rem;">
+        {% csrf_token %}<input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" required aria-label="Data da reunião do Conselho">
+        <button class="btn btn-secondary btn-sm">Levado ao Conselho</button>
+      </form>
+      {% else %}
+      <form method="post" action="{% url 'desligamento_acao' d.pk 'concluir' %}" class="botoes" style="gap:.4rem;">
+        {% csrf_token %}<input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" required aria-label="Data da averbação">
+        <button class="btn btn-primary btn-sm">Averbar e desligar</button>
+      </form>
+      {% endif %}
+    {% else %}
+      <form method="post" action="{% url 'desligamento_acao' d.pk 'notificar' %}" class="botoes" style="gap:.4rem;">
+        {% csrf_token %}<input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" required aria-label="Data do recebimento">
+        <button class="btn btn-secondary btn-sm">Notificação recebida</button>
+      </form>
+      {% if d.notificado_em %}
+      <form method="post" action="{% url 'desligamento_acao' d.pk 'recurso' %}" class="botoes" style="gap:.4rem;">
+        {% csrf_token %}<input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" required aria-label="Data do recurso">
+        <button class="btn btn-secondary btn-sm">Recurso</button>
+      </form>
+      <form method="post" action="{% url 'desligamento_acao' d.pk 'concluir' %}" class="botoes" style="gap:.4rem;">
+        {% csrf_token %}
+        <select name="encontro" required aria-label="Assembleia"><option value="">Assembleia que decidiu</option>{% for e in assembleias %}<option value="{{ e.pk }}">{{ e.data|date:"d/m/Y" }} — {{ e.get_tipo_display }}</option>{% endfor %}</select>
+        <button class="btn btn-primary btn-sm">Decidido: desligar</button>
+      </form>
+      {% endif %}
+    {% endif %}
+    <form method="post" action="{% url 'desligamento_acao' d.pk 'cancelar' %}" class="botoes" style="gap:.4rem;">
+      {% csrf_token %}<input type="text" name="motivo" placeholder="Motivo" required aria-label="Motivo do cancelamento">
+      <button class="btn btn-secondary btn-sm">Cancelar</button>
+    </form>
+    {% endif %}
+  </div>
+  {% empty %}
+  <div class="card"><p class="vazio">Nenhum desligamento registrado.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -183,6 +183,44 @@ def resumo_financeiro(hoje=None):
         f'- Linhas do extrato bancário ainda não conferidas com a escrituração: {conciliar}.'])
 
 
+ANTECEDENCIA_PREPARATORIA = 10  # dias, art. 19
+JANELA_PREPARATORIA = 30  # até um mês antes da assembleia
+
+
+def _texto_preparatorias(encontro):
+    """Parágrafo do edital com as reuniões preparatórias dos setores (art. 19); vazio se não houver setores."""
+    if not encontro.assembleia():
+        return ''
+    linhas = [f'- Setor {r.setor}: {por_extenso(r.data)}{f", às {_hora(r.hora)}" if r.hora else ""}'
+              f'{f", em {r.local}" if r.local else ""}.' for r in encontro.preparatorias.select_related('setor')]
+    if not linhas:
+        return ''
+    return ('REUNIÕES PREPARATÓRIAS DOS SETORES (sem caráter deliberativo, com a mesma ordem do dia):\n'
+            + '\n'.join(linhas) + '\n')
+
+
+def avisos_das_preparatorias(encontro):
+    """Reuniões preparatórias (art. 19): 10 dias de antecedência, até 1 mês antes da assembleia, uma por setor."""
+    from cooperados.models import Setor
+    avisos = []
+    if not encontro.assembleia():
+        return avisos
+    feitas = {r.setor_id: r for r in encontro.preparatorias.all()}
+    for r in feitas.values():
+        if encontro.edital_em and (r.data - encontro.edital_em).days < ANTECEDENCIA_PREPARATORIA:
+            avisos.append(f'A reunião preparatória do setor {r.setor} ({r.data:%d/%m/%Y}) precisa ser convocada com '
+                          f'{ANTECEDENCIA_PREPARATORIA} dias de antecedência (art. 19): o edital é de {encontro.edital_em:%d/%m/%Y}.')
+        if r.data >= encontro.data:
+            avisos.append(f'A reunião preparatória do setor {r.setor} deve ser antes da assembleia.')
+        elif (encontro.data - r.data).days > JANELA_PREPARATORIA:
+            avisos.append(f'A reunião preparatória do setor {r.setor} está a mais de um mês da assembleia (art. 19).')
+    faltam = Setor.objects.filter(ativo=True).exclude(pk__in=feitas)
+    if faltam.exists():
+        avisos.append('Sem reunião preparatória marcada para: ' + ', '.join(str(x) for x in faltam)
+                      + '. O estatuto prevê reunião preparatória por setor antes da assembleia (art. 19).')
+    return avisos
+
+
 def contexto(encontro):
     """Os valores dos [[campos]]. O que não foi informado vira um espaço em branco para preencher à mão."""
     cooperativa = Cooperativa.atual()
@@ -219,7 +257,7 @@ def contexto(encontro):
         'resumo_financeiro': resumo_financeiro() if encontro.tipo in Encontro.CONSELHOS else BRANCO,
         'data_resumo': por_extenso(encontro.data),
         'exclusivas_texto': _texto_exclusivas(encontro),
-        'preparatorias': '',
+        'preparatorias': _texto_preparatorias(encontro),
     }
     # Campos de texto longo já trazem o próprio espaço em branco; os curtos, se vazios, viram uma linha para escrever.
     longos = ('convocacoes', 'pauta', 'deliberacoes', 'compromissos', 'ausentes', 'assinam_conselhos', 'assinam_comissao',
@@ -336,6 +374,7 @@ def avisos_da_convocacao(encontro):
                       'Assembleia convocada fora do prazo pode ser anulada.')
     if not intervalo_das_chamadas_ok(encontro):
         avisos.append('As chamadas precisam ter intervalo mínimo de uma hora entre uma e outra (Estatuto, art. 19, § 4º, c).')
+    avisos += avisos_das_preparatorias(encontro)
     if encontro.ca_deliberou_em is None:
         avisos.append('A assembleia é convocada pelo Presidente após deliberação do Conselho de Administração (Estatuto, '
                       'art. 18): registre a data dessa deliberação e guarde a ata do conselho.')

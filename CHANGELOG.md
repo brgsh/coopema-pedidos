@@ -5,6 +5,17 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: setores, admissão e desligamento de associados, reuniões preparatórias
+- **Setores** (coordenador e auxiliares) e o setor de cada associado. Não há setores formados ainda; a admissão só
+  funciona depois que existir um setor ativo.
+- **Admissão** (arts. 3º a 5º do estatuto): proposta com CAF, área de ação e idade conferidas; referendo do setor com 2
+  membros da Coordenação; aprovação em assembleia geral, que cria o associado (matrícula seguinte, unidade produtiva da CAF).
+- **Desligamento** (arts. 10 a 15): demissão (Conselho de Administração e averbação), eliminação (notificação reiterada,
+  recurso em 30 dias e assembleia) e exclusão, com aviso da dívida e da restituição do capital.
+- **Reuniões preparatórias** dos setores (art. 19) no encontro e no texto do edital, com avisos de prazo e de setor sem reunião.
+- Alertas na Visão geral e histórico de alterações dos novos cadastros. README: removida cópia antiga duplicada das seções
+  Financeiro e Atas.
+
 ### Mudou: edital, atas e reuniões conforme o Estatuto Social
 - Modelos de edital e de ata corrigidos conforme o estatuto: base do quórum = associados existentes na data do edital;
   pauta da ordinária com os 5 itens do art. 29 (sai o item de honorários); expressão e intervalo mínimo de 1 hora entre

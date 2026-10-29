@@ -63,6 +63,35 @@
   </div>
 </div>
 
+{% if encontro.assembleia %}
+<h3 class="secao" id="preparatorias" style="font-size:1rem;">Reuniões preparatórias dos setores</h3>
+<div class="card" style="margin-bottom:1.25rem;">
+  <p class="discreto" style="margin-bottom:.5rem;">Antes da assembleia, cada setor se reúne sobre a mesma ordem do dia, sem votar (art. 19): convocada com 10 dias de antecedência, até um mês antes. Aparece no edital.</p>
+  {% for r in preparatorias %}
+  <form method="post" class="botoes" style="gap:.4rem;margin-bottom:.4rem;align-items:center;">
+    {% csrf_token %}<input type="hidden" name="reuniao" value="{{ r.pk }}"><input type="hidden" name="ancora" value="preparatorias">
+    <span><strong>{{ r.setor }}</strong> · {{ r.data|date:"d/m/Y" }}{% if r.hora %} {{ r.hora|time:"H:i" }}{% endif %}{% if r.local %} · {{ r.local }}{% endif %}{% if r.realizada %} <span class="selo selo-ativo">realizada</span>{% endif %}</span>
+    {% if 'assembleias.editar' in permissoes and not encontro.travada %}
+    {% if not r.realizada %}<button type="submit" name="acao" value="prep_realizada" class="btn btn-secondary btn-sm">Realizada</button>{% endif %}
+    <button type="submit" name="acao" value="prep_remover" class="btn btn-secondary btn-sm" onclick="return confirm('Retirar esta reunião?');">Retirar</button>
+    {% endif %}
+  </form>
+  {% empty %}
+  <p class="vazio">{% if setores %}Nenhuma reunião preparatória marcada.{% else %}Não há setores formados; nada a marcar.{% endif %}</p>
+  {% endfor %}
+  {% if setores and 'assembleias.editar' in permissoes and not encontro.travada %}
+  <form method="post" class="grade-form" style="margin-top:.75rem;">
+    {% csrf_token %}<input type="hidden" name="acao" value="prep_nova"><input type="hidden" name="ancora" value="preparatorias">
+    <div class="campo"><label for="prep-setor">Setor</label><select id="prep-setor" name="setor" required>{% for x in setores %}<option value="{{ x.pk }}">{{ x }}</option>{% endfor %}</select></div>
+    <div class="campo"><label for="prep-data">Data</label><input id="prep-data" type="date" name="data" required></div>
+    <div class="campo"><label for="prep-hora">Hora <span class="discreto">(opcional)</span></label><input id="prep-hora" type="time" name="hora"></div>
+    <div class="campo"><label for="prep-local">Local <span class="discreto">(opcional)</span></label><input id="prep-local" name="local" maxlength="250"></div>
+    <div><button type="submit" class="btn btn-secondary btn-sm">+ Marcar reunião</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
 <h2 class="secao" id="presenca">4. Presença</h2>
 <form method="post" class="card" style="margin-bottom:1.25rem;">
   {% csrf_token %}<input type="hidden" name="acao" value="presenca"><input type="hidden" name="ancora" value="presenca">

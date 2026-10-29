@@ -1,0 +1,16 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Novo desligamento{% endblock %}
+
+{% block content %}
+<div class="cabecalho">
+  <div><a class="voltar" href="{% url 'desligamentos_lista' %}">← Desligamentos</a><h1>Novo desligamento</h1>
+  <p>Demissão (art. 10), eliminação (art. 11) ou exclusão (art. 12).</p></div>
+</div>
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="grade-form">
+    {% for campo in form %}{% include 'pedidos/cadastros/_campo.html' with campo=campo %}{% endfor %}
+  </div>
+  <div class="acoes"><button type="submit" class="btn btn-primary">Abrir</button></div>
+</form>
+{% endblock %}

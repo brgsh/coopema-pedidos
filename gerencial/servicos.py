@@ -16,7 +16,8 @@ from django.utils import timezone
 from assembleias import servicos as assembleias
 from atendimento.models import Aviso, Solicitacao
 from caderno.models import Ciclo
-from cooperados.models import Cooperado, DocumentoCooperado, UnidadeProdutiva
+from cooperados import associados
+from cooperados.models import Admissao, Cooperado, Desligamento, DocumentoCooperado, Setor, UnidadeProdutiva
 from fornecimentos import servicos as fornecimentos
 from financeiro import analise as analise_financeira
 from financeiro import servicos as financeiro
@@ -226,6 +227,35 @@ NOMES_CARGOS = {'presidente': 'Presidente', 'vice_presidente': 'Vice-Presidente'
                 'secretario': 'Secretário'}
 
 
+def _associados(hoje):
+    """Entrada e saída de associados e setores (Estatuto, art. 3º a 15)."""
+    itens = []
+    destino = reverse('admissoes_lista')
+    aguardando = Admissao.objects.filter(status=Admissao.REFERENDADA).count()
+    if aguardando:
+        itens.append(_item(f'{_plural(aguardando, "admissão aguarda", "admissões aguardam")} aprovação da assembleia',
+                           aguardando, destino))
+    abertas = Admissao.objects.filter(status=Admissao.PROPOSTA).count()
+    if abertas:
+        itens.append(_item(f'{_plural(abertas, "proposta de admissão sem", "propostas de admissão sem")} referendo do setor',
+                           abertas, destino))
+    destino = reverse('desligamentos_lista')
+    em_andamento = Desligamento.objects.filter(status=Desligamento.ABERTO)
+    if em_andamento.exists():
+        itens.append(_item(f'{_plural(em_andamento.count(), "desligamento em andamento", "desligamentos em andamento")}',
+                           em_andamento.count(), destino))
+    total = associados.total_de_associados()
+    if total and total < associados.MINIMO_DE_ASSOCIADOS:
+        itens.append(_item(f'{total} associados: o estatuto exige no mínimo {associados.MINIMO_DE_ASSOCIADOS} (art. 3º, § 2º)',
+                           1, reverse('cooperados_lista')))
+    if Setor.objects.filter(ativo=True).exists():
+        sem_setor = Cooperado.objects.exclude(situacao=Cooperado.DESLIGADO).filter(setor__isnull=True).count()
+        if sem_setor:
+            itens.append(_item(f'{_plural(sem_setor, "associado sem setor", "associados sem setor")}', sem_setor,
+                               reverse('cooperados_lista')))
+    return itens
+
+
 def _governanca(hoje, user):
     """Cargos do estatuto: vagas e mandatos (Conselho de Administração: art. 33 e 34; Conselho Fiscal: art. 42)."""
     itens = []
@@ -307,6 +337,7 @@ def pendencias(user):
         grupo('Atendimento', _atendimento(hoje))
     if pode(user, 'cooperados.ver'):
         grupo('Cadastro dos cooperados', _cadastro(hoje))
+        grupo('Associados e setores', _associados(hoje))
     if pode(user, 'caderno.ver'):
         grupo('Caderno de campo', _caderno(hoje))
     return grupos

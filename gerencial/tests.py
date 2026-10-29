@@ -32,6 +32,8 @@ class Base(TestCase):
         PrecoProduto.objects.create(tabela=tabela, produto=self.produto, preco=D('10'))
         self.ana = self._cooperado('Ana', 'CAF-1')
         self.beto = self._cooperado('Beto', 'CAF-2')
+        for n in range(3, 21):  # o estatuto exige ao menos 20 associados (art. 3º, § 2º)
+            self._cooperado(f'Socio{n}', f'CAF-{n}')
         Configuracao.objects.create(pk=1, taxa_deslocamento=D('40'))
 
     def _equipe(self, nome, perfil):

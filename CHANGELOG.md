@@ -5,6 +5,10 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: senha do certificado em arquivo e conferência pelo terminal
+- `FISCAL_CERTIFICADO_SENHA_ARQUIVO`: a senha do A1 fica num arquivo próprio (sem problemas de aspas do systemd).
+- `manage.py conferir_certificado [--sefaz]`: mostra titular, CNPJ e validade e testa a conexão com a SEFAZ-RS.
+
 ### Novo: NF-e etapa 2 — transmissão à SEFAZ-RS
 - Transmitir (autorização síncrona), consultar pela chave (recupera autorização perdida e duplicidade), cancelar (24 h),
   carta de correção (até 20) e inutilizar numeração; DANFE em PDF (BrazilFiscalReport) e XML autorizado, do cancelamento

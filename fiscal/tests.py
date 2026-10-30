@@ -307,3 +307,32 @@ class AssinaturaTests(Base):
         self.assertIn('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">', n.xml)
         self.assertIn(f'<Reference URI="#NFe{n.chave}">', n.xml)
         self.assertNotIn('ds:', n.xml)
+
+
+class SenhaEmArquivoTests(TestCase):
+    def test_senha_lida_de_arquivo_com_caracteres_especiais(self):
+        import os
+        from unittest import mock
+        senha = 'a"b\'c\\d $e#f=g'
+        caminho = certificado_de_teste(senha=senha.encode())
+        arquivo = tempfile.NamedTemporaryFile('w', delete=False, suffix='.senha')
+        arquivo.write(senha + '\n')
+        arquivo.close()
+        with mock.patch.dict(os.environ, {'FISCAL_CERTIFICADO': caminho, 'FISCAL_CERTIFICADO_SENHA_ARQUIVO': arquivo.name}):
+            self.assertEqual(nfe.carregar_certificado().cnpj, CNPJ)
+        with mock.patch.dict(os.environ, {'FISCAL_CERTIFICADO': caminho, 'FISCAL_CERTIFICADO_SENHA_ARQUIVO': '/nao/existe'}):
+            with self.assertRaisesMessage(ValidationError, 'arquivo da senha'):
+                nfe.carregar_certificado()
+
+    def test_comando_de_conferencia(self):
+        import io
+        import os
+        from unittest import mock
+        from django.core.management import call_command
+        from assembleias.models import Cooperativa
+        Cooperativa.atual()
+        saida = io.StringIO()
+        with mock.patch.dict(os.environ, {'FISCAL_CERTIFICADO': certificado_de_teste(), 'FISCAL_CERTIFICADO_SENHA': 'teste'}):
+            call_command('conferir_certificado', stdout=saida)
+        self.assertIn('Certificado em ordem', saida.getvalue())
+        self.assertIn(CNPJ, saida.getvalue())

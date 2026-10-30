@@ -91,10 +91,23 @@ class Certificado:
         return digitos(fim) if len(digitos(fim)) == 14 else ''
 
 
+def _senha_do_servidor():
+    """
+    Senha do certificado: FISCAL_CERTIFICADO_SENHA_ARQUIVO (arquivo só com a senha, o recomendado: não passa pelas regras
+    de aspas do systemd nem fica no ambiente do processo) ou FISCAL_CERTIFICADO_SENHA.
+    """
+    arquivo = os.environ.get('FISCAL_CERTIFICADO_SENHA_ARQUIVO', '')
+    if arquivo:
+        try:
+            return Path(arquivo).read_text(encoding='utf-8').rstrip('\r\n')
+        except OSError:
+            raise ValidationError('O arquivo da senha do certificado não foi encontrado ou não pode ser lido pelo sistema.')
+    return getattr(settings, 'FISCAL_CERTIFICADO_SENHA', None) or os.environ.get('FISCAL_CERTIFICADO_SENHA', '')
+
+
 def carregar_certificado(caminho=None, senha=None):
     caminho = caminho or getattr(settings, 'FISCAL_CERTIFICADO', '') or os.environ.get('FISCAL_CERTIFICADO', '')
-    senha = senha if senha is not None else (getattr(settings, 'FISCAL_CERTIFICADO_SENHA', None)
-                                             or os.environ.get('FISCAL_CERTIFICADO_SENHA', ''))
+    senha = senha if senha is not None else _senha_do_servidor()
     if not caminho:
         raise ValidationError('Certificado digital não configurado no servidor (FISCAL_CERTIFICADO).')
     try:

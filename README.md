@@ -193,9 +193,14 @@ intermediário: **nota de venda** aos compradores e **nota de entrada** da produ
 
 **Antes de começar (uma vez, como root no servidor):**
 1. Copiar o certificado A1: `install -o root -g coopema -m 640 certificado.pfx /etc/coopema-pedidos/certificado.pfx`
-2. Em `/etc/coopema-pedidos/env`: `FISCAL_CERTIFICADO=/etc/coopema-pedidos/certificado.pfx` e `FISCAL_CERTIFICADO_SENHA=...`
-3. `/opt/coopema-pedidos/deploy/atualizar.sh`. Em Notas fiscais → Configuração, conferir o certificado e usar
-   **"Testar conexão com a SEFAZ-RS"** (só consulta o status do serviço; deve responder 107).
+2. Gravar a senha num arquivo só com ela, `/etc/coopema-pedidos/certificado.senha` (root:coopema, 640), e em
+   `/etc/coopema-pedidos/env`: `FISCAL_CERTIFICADO=/etc/coopema-pedidos/certificado.pfx` e
+   `FISCAL_CERTIFICADO_SENHA_ARQUIVO=/etc/coopema-pedidos/certificado.senha` (a senha em arquivo não sofre com aspas
+   e barras do systemd e não fica no ambiente do processo; `FISCAL_CERTIFICADO_SENHA=` direto também funciona).
+3. `/opt/coopema-pedidos/deploy/atualizar.sh` e conferir:
+   `cd /opt/coopema-pedidos && sudo -u coopema bash -c "set -a; . /etc/coopema-pedidos/env; .venv/bin/python manage.py conferir_certificado --sefaz"`
+   (titular, CNPJ, validade e status do serviço da SEFAZ, que deve ser 107). Na tela: Notas fiscais → Configuração →
+   **"Testar conexão com a SEFAZ-RS"**.
 
 **Fluxo da nota:** gerar (de um pedido, das entregas de um cooperado ou avulsa) → conferir itens → **Numerar, assinar e
 validar** → **Transmitir à SEFAZ-RS** → autorizada: **DANFE** (PDF) e **XML autorizado** para baixar. Depois, se preciso:

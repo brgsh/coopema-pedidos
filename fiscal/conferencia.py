@@ -134,7 +134,7 @@ def da_nota(nota):
         avisos.append(_aviso('erro', f'{p} é contribuinte do ICMS e está sem inscrição estadual.'))
     if p.uf != Configuracao.atual().uf and not regra.cfop_interestadual:
         avisos.append(_aviso('erro', f'Destinatário de {p.uf}: a regra não tem CFOP para outro estado.'))
-    sem_ncm = [str(i.produto) for i in nota.itens.select_related('produto') if not hasattr(i.produto, 'fiscal')]
+    sem_ncm = [i.nome() for i in nota.itens.select_related('produto', 'produto__fiscal') if not i.ncm_fiscal()]
     if sem_ncm:
         avisos.append(_aviso('erro', 'Produto sem NCM: ' + ', '.join(sem_ncm)))
     if not nota.itens.exists():

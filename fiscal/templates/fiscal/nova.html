@@ -1,0 +1,63 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Nova nota fiscal{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Nova nota fiscal</h1></div></div>
+{% include 'fiscal/_abas.html' %}
+{% if pendente %}
+<div class="aviso aviso-atencao">Já existe uma nota pendente: <a href="{% url 'fiscal_nota' pendente.pk %}"><strong>{{ pendente }}</strong></a> ({{ pendente.get_status_display|lower }}). Transmita, corrija ou exclua essa nota antes de começar outra.</div>
+{% else %}
+<div class="botoes" style="margin-bottom:1rem;">
+  <a class="btn {% if tipo == 1 %}btn-primary{% else %}btn-secondary{% endif %}" href="?tipo=1">Saída — venda a escola ou entidade</a>
+  <a class="btn {% if tipo == 0 %}btn-primary{% else %}btn-secondary{% endif %}" href="?tipo=0">Entrada — produção do associado ou devolução de cliente</a>
+</div>
+{% if tipo == None %}<p class="discreto">Escolha o tipo. Para devolver uma nota autorizada, abra a nota e use "Gerar devolução".</p>{% else %}
+
+{% if tipo == 1 and pedidos %}
+<form method="post" action="{% url 'fiscal_gerar' 'pedido' %}" class="card" style="margin-bottom:1rem;">
+  {% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+  <h2 class="secao" style="margin-top:0;font-size:1rem;">A partir de um pedido</h2>
+  <div class="grade-form">
+    <div class="campo"><label for="g-ped">Pedido</label><select id="g-ped" name="pedido" required><option value="">---</option>{% for p in pedidos %}<option value="{{ p.pk }}">{{ p.cliente }} — entrega {{ p.data_entrega|date:"d/m/Y" }} (nº {{ p.pk }})</option>{% endfor %}</select></div>
+    <div class="campo"><label for="g-rs">Operação</label><select id="g-rs" name="regra" required>{% for r in regras %}{% if r.finalidade == 1 %}<option value="{{ r.pk }}">{{ r.nome }}</option>{% endif %}{% endfor %}</select></div>
+  </div>
+  <button class="btn btn-secondary btn-sm">Criar nota do pedido</button>
+</form>
+{% endif %}
+{% if tipo == 0 and cooperados %}
+<div class="card" style="margin-bottom:1rem;">
+  <h2 class="secao" style="margin-top:0;font-size:1rem;">A partir das entregas de um cooperado</h2>
+  <div>{% for c in cooperados %}<a class="btn btn-secondary btn-sm" style="margin:.15rem;" href="{% url 'fiscal_entrada' c.pk %}">{{ c }}</a>{% endfor %}</div>
+</div>
+{% endif %}
+
+<form method="post" class="card">
+  {% csrf_token %}<input type="hidden" name="tipo" value="{{ tipo }}">
+  <h2 class="secao" style="margin-top:0;font-size:1rem;">Nota {% if tipo == 1 %}de saída{% else %}de entrada{% endif %}</h2>
+  <div class="grade-form">{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}</div>
+  <p class="discreto" id="dica-destinatario"></p>
+  <button class="btn btn-primary">Criar e incluir os itens</button>
+</form>
+{{ destinos|json_script:"destinos" }}
+<script>
+(function () {
+  // O destinatário segue a operação: produtor (CPF) ou escola/entidade (CNPJ).
+  var regra = document.getElementById('id_regra'), pessoa = document.getElementById('id_participante');
+  var esperado = JSON.parse(document.getElementById('destinos').textContent);
+  function filtrar() {
+    var tipo = esperado[regra.value] || '';
+    Array.prototype.forEach.call(pessoa.options, function (o) {
+      if (!o.value) return;
+      var cpf = /CPF \d+/.test(o.text);
+      o.hidden = tipo && ((tipo === 'cpf') !== cpf);
+      if (o.hidden && o.selected) pessoa.value = '';
+    });
+    document.getElementById('dica-destinatario').textContent = tipo === 'cpf' ? 'Esta operação é com produtores (CPF).' :
+      tipo === 'cnpj' ? 'Esta operação é com escolas e entidades (CNPJ).' : '';
+  }
+  regra.addEventListener('change', filtrar); filtrar();
+})();
+</script>
+{% endif %}
+{% endif %}
+{% endblock %}

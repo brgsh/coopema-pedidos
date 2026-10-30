@@ -1,24 +1,9 @@
 {% extends 'pedidos/base.html' %}
 {% block title %}{{ regra|default:"Nova regra fiscal" }}{% endblock %}
 {% block content %}
-<div class="cabecalho"><div><a class="voltar" href="{% url 'fiscal_regras' %}">← Regras fiscais</a>
+<div class="cabecalho"><div><a class="voltar" href="{% url 'fiscal_regras' %}">← Operações</a>
   <h1>{{ regra.nome|default:"Nova regra fiscal" }}</h1>
   {% if regra %}<p>{{ regra.get_tipo_display }} · CFOP {{ regra.cfop }}{% if regra.conferida %} · <span class="selo selo-ativo">conferida pela contadora</span>{% else %} · <span class="selo selo-atencao">a conferir pela contadora</span>{% endif %}</p>{% endif %}</div></div>
-
-{% if regra %}
-<h2 class="secao" style="margin-top:0;">Conferência: esta regra pertence a este tipo de venda?</h2>
-<div style="margin-bottom:1rem;">{% include 'fiscal/_avisos.html' %}</div>
-{% if distribuicao %}
-<details class="card" style="margin-bottom:1rem;">
-  <summary><strong>Como esta operação foi emitida no sistema anterior</strong> — {{ regra.historico.notas }} notas, até {{ regra.historico.ultima }} · <a href="{% url 'fiscal_anteriores' %}?natureza={{ regra.nome|urlencode }}">ver as notas</a></summary>
-  <div class="card-tabela tabela" style="margin-top:.5rem;"><table>
-    <thead><tr><th>Campo</th><th>Nesta regra</th><th>No histórico</th></tr></thead>
-    <tbody>{% for campo, rotulo, atual, valores in distribuicao %}<tr><td>{{ rotulo }}</td><td><strong>{{ atual }}</strong></td>
-      <td>{% for v, p, e in valores %}<span class="selo {% if e %}selo-ativo{% else %}selo-neutro{% endif %}">{{ v }}: {{ p }}%</span> {% endfor %}</td></tr>{% endfor %}</tbody>
-  </table></div>
-</details>
-{% endif %}
-{% endif %}
 
 <form method="post">
   {% csrf_token %}

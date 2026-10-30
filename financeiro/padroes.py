@@ -56,6 +56,8 @@ PLANO = [
     ('2.1.07', D, 'Comercialização', 'Certificação, análises e vigilância sanitária', 'certificacao', COM, False, '', []),
     ('2.1.08', D, 'Comercialização', 'Funrural e impostos sobre as vendas', 'impostos_vendas', COM, False, '', []),
     ('2.1.09', D, 'Comercialização', 'Perdas e devoluções de produtos', 'perdas_produtos', COM, False, '', []),
+    ('2.1.10', D, 'Comercialização', 'Devoluções de vendas (notas de devolução dos compradores)', 'devolucoes_vendas', COM,
+     False, '', []),
     ('2.2.01', D, 'Máquinas e trator', 'Combustível do trator', 'combustivel', TRA, False, '', []),
     ('2.2.02', D, 'Máquinas e trator', 'Manutenção e peças do trator e implementos', 'manutencao', TRA, False, '', []),
     ('2.2.03', D, 'Máquinas e trator', 'Operador do trator (salário e encargos)', 'operador_trator', TRA, False, '', []),

@@ -24,7 +24,7 @@ from django.utils import timezone
 from lxml import etree
 from requests.adapters import HTTPAdapter
 
-from . import nfe
+from . import lancamento, nfe
 from .models import PRODUCAO, CartaCorrecao, Configuracao, Inutilizacao, Nota
 
 NS = nfe.NS
@@ -198,6 +198,10 @@ def _aplicar_protocolo(nota, protocolo, conexao=None):
     if codigo in AUTORIZADA:
         nota.status, nota.protocolo = Nota.AUTORIZADA, _texto(inf, 'nProt')
         nota.autorizada_em, nota.xml_autorizado = _data(_texto(inf, 'dhRecbto')), _processo(nota, protocolo)
+        _gravar(nota, f'SEFAZ: {nota.motivo}')
+        problema = lancamento.lancar(nota)
+        if problema:
+            nota.motivo = f'{nota.motivo}. Não lançada no financeiro: {problema}'[:500]
     elif codigo in DENEGADA:
         nota.status, nota.protocolo, nota.xml_autorizado = Nota.DENEGADA, _texto(inf, 'nProt') or '', _processo(nota, protocolo)
     elif codigo == '204':  # duplicidade: já foi autorizada antes (a resposta anterior se perdeu)
@@ -248,6 +252,7 @@ def consultar(nota, conexao=None):
         _aplicar_protocolo(nota, protocolo)
     if codigo in CANCELADA and nota.status != Nota.CANCELADA:
         nota.status = Nota.CANCELADA
+        lancamento.cancelar(nota, nota.criado_por)
     if codigo == '217' and nota.status == Nota.PRONTA:
         mensagem += ': pode transmitir'
     nota.motivo = f'{codigo} — {mensagem}'
@@ -291,7 +296,9 @@ def cancelar(nota, justificativa, usuario=None, *, cnpj=None, certificado=None, 
     nota.status, nota.cancelamento_justificativa = Nota.CANCELADA, justificativa
     nota.cancelamento_protocolo, nota.cancelada_em, nota.xml_cancelamento = protocolo, quando, processo
     nota.motivo = f'Cancelada: protocolo {protocolo}'
-    return _gravar(nota, f'cancelada: {justificativa}')
+    _gravar(nota, f'cancelada: {justificativa}')
+    lancamento.cancelar(nota, usuario)
+    return nota
 
 
 def carta_correcao(nota, texto, usuario, *, cnpj=None, certificado=None, conexao=None):

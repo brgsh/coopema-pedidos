@@ -1,0 +1,13 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Cadastros da nota fiscal{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Notas fiscais</h1><p>Cadastros e configuração</p></div></div>
+{% include 'fiscal/_abas.html' %}
+<div class="lista">
+  <a class="linha-lista" href="{% url 'fiscal_regras' %}"><div class="info"><div class="titulo">Operações (regras fiscais)</div><div class="discreto">{{ regras }} ativas{% if sem_conferir %} · {{ sem_conferir }} a conferir pela contadora{% endif %} · CFOP, ICMS, PIS/COFINS, IBS/CBS, textos e categoria do financeiro</div></div></a>
+  <a class="linha-lista" href="{% url 'fiscal_produtos' %}"><div class="info"><div class="titulo">Produtos (NCM)</div><div class="discreto">{% if produtos_sem_ncm %}{{ produtos_sem_ncm }} produto{{ produtos_sem_ncm|pluralize }} ativo{{ produtos_sem_ncm|pluralize }} sem NCM{% else %}todos com NCM{% endif %}</div></div></a>
+  <a class="linha-lista" href="{% url 'fiscal_participantes' %}"><div class="info"><div class="titulo">Dados fiscais de compradores e cooperados</div><div class="discreto">{{ participantes }} com endereço fiscal, IE e situação perante o ICMS</div></div></a>
+  <a class="linha-lista" href="{% url 'fiscal_inutilizacoes' %}"><div class="info"><div class="titulo">Inutilização de numeração</div><div class="discreto">{{ inutilizacoes }} registrada{{ inutilizacoes|pluralize }}</div></div></a>
+  <a class="linha-lista" href="{% url 'fiscal_configuracao' %}"><div class="info"><div class="titulo">Configuração</div><div class="discreto">Emitente, numeração, ambiente, alíquotas da reforma e certificado digital</div></div></a>
+</div>
+{% endblock %}

@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Mudou: notas fiscais num banco só, consulta, devolução, impressão e financeiro
+- Notas do sistema anterior viram notas do sistema (sem área separada); consulta com filtros por cliente, tipo,
+  operação, situação, período e número.
+- Nova nota por tipo (saída: escolas e entidades; entrada: produtores), uma pendente por vez, exclusão antes da SEFAZ,
+  devolução a partir da nota autorizada, setas entre notas, imprimir e salvar PDF/XML com nome padrão.
+- Lançamento automático no financeiro ao autorizar (e cancelamento junto); categoria "Devoluções de vendas" no plano.
+- Cadastros (operações, NCM, dados fiscais, inutilização, configuração) num grupo à parte; conferência fora da tela da operação.
+
 ### Mudou: NF-e no modelo do sistema anterior, com operações conferíveis e a reforma tributária
 - Importação das notas do sistema anterior (`manage.py importar_notas_anteriores`): consulta, operações fiscais criadas a
   partir do que foi emitido, destinatários, NCM sugerido e numeração continuando após a última nota.

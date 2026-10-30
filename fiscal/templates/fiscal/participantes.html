@@ -1,7 +1,7 @@
 {% extends 'pedidos/base.html' %}
 {% block title %}Destinatários e remetentes{% endblock %}
 {% block content %}
-<div class="cabecalho"><div><h1>Notas fiscais</h1><p>Endereço fiscal de compradores (venda) e cooperados (entrada)</p></div>
+<div class="cabecalho"><div><h1>Notas fiscais</h1><p>Dados fiscais (CPF/CNPJ, IE, endereço) dos compradores e cooperados, usados nas notas</p></div>
   {% if 'fiscal.emitir' in permissoes %}<a class="btn btn-primary" href="{% url 'fiscal_participante_novo' %}">Novo</a>{% endif %}</div>
 {% include 'fiscal/_abas.html' %}
 <div class="lista">{% for p in participantes %}

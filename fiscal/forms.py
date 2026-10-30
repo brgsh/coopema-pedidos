@@ -30,6 +30,7 @@ class RegraForm(forms.ModelForm):
               ('Pagamento', ['pagamento', 'a_prazo', 'descricao_pagamento']),
               ('Demais observações da nota', ['informacoes']),
               ('Entrada da produção do associado', ['exige_referencia', 'funrural']),
+              ('Financeiro', ['categoria_financeira']),
               ('Conferência', ['conferida'])]
 
     class Meta:
@@ -83,15 +84,32 @@ class ProdutoFiscalForm(forms.ModelForm):
         fields = ['ncm', 'cest', 'unidade', 'origem']
 
 
-class NovaNotaForm(forms.ModelForm):
-    class Meta:
-        model = Nota
-        fields = ['regra', 'participante', 'referencias', 'informacoes']
-        widgets = {'referencias': forms.Textarea(attrs={'rows': 2}), 'informacoes': forms.Textarea(attrs={'rows': 2})}
+class NovaNotaForm(forms.Form):
+    """Operação e destinatário do tipo escolhido; o destinatário segue o que a operação espera (CPF ou CNPJ)."""
 
-    def __init__(self, *args, **kwargs):
+    regra = forms.ModelChoiceField(RegraFiscal.objects.none(), label='operação')
+    participante = forms.ModelChoiceField(Participante.objects.none(), label='destinatário / remetente')
+    referencias = forms.CharField(label='NF-e referenciadas (chaves, uma por linha)', required=False,
+                                  widget=forms.Textarea(attrs={'rows': 2}))
+    informacoes = forms.CharField(label='observações desta nota', required=False, widget=forms.Textarea(attrs={'rows': 2}))
+
+    def __init__(self, *args, tipo=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['regra'].queryset = RegraFiscal.objects.filter(ativa=True)
+        self.fields['regra'].queryset = RegraFiscal.objects.filter(ativa=True, tipo=tipo) if tipo is not None \
+            else RegraFiscal.objects.none()
+        self.fields['participante'].queryset = Participante.objects.order_by('nome')
+        self.fields['participante'].label_from_instance = lambda p: (
+            f'{p.nome} — {"CNPJ" if p.cnpj() else "CPF"} {p.documento}'
+            + (' (cooperado)' if p.cooperado_id else ' (comprador)' if p.cliente_id or p.comprador_id else ''))
+
+    def clean(self):
+        dados = super().clean()
+        regra, p = dados.get('regra'), dados.get('participante')
+        if regra and p and regra.destinatario_tipo:
+            if (regra.destinatario_tipo == 'cpf') == p.cnpj():
+                raise forms.ValidationError(f'A operação "{regra}" é para {regra.destinatario_tipo.upper()}: escolha '
+                                            + ('um produtor.' if regra.destinatario_tipo == 'cpf' else 'uma escola ou entidade.'))
+        return dados
 
 
 class ItemForm(forms.ModelForm):

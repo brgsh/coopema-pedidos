@@ -5,9 +5,69 @@ from django.db import transaction
 
 from fornecimentos.models import Fornecimento
 
-from .models import ENTRADA, SAIDA, Configuracao, ItemNota, Nota
+from .models import ENTRADA, SAIDA, Configuracao, ItemNota, Nota, RegraFiscal
 
 ATIVAS = (Nota.RASCUNHO, Nota.PRONTA, Nota.AUTORIZADA, Nota.REJEITADA)
+
+
+def pendente():
+    """A nota em rascunho, assinada sem transmitir ou rejeitada (só pode haver uma de cada vez)."""
+    return Nota.objects.filter(status__in=Nota.PENDENTES).order_by('criado_em').first()
+
+
+def exigir_nenhuma_pendente():
+    nota = pendente()
+    if nota:
+        raise ValidationError(f'Termine ou exclua a nota pendente antes de começar outra: {nota} '
+                              f'({nota.get_status_display().lower()}).')
+
+
+def nova(*, regra, participante, usuario, **extra):
+    exigir_nenhuma_pendente()
+    return Nota.objects.create(tipo=regra.tipo, regra=regra, participante=participante,
+                               ambiente=Configuracao.atual().ambiente, criado_por=usuario, **extra)
+
+
+@transaction.atomic
+def excluir(nota):
+    """Apaga nota que nunca chegou à SEFAZ. Se era a última numerada, o número volta; senão, fica para inutilizar."""
+    if not nota.excluivel():
+        raise ValidationError('Esta nota já foi à SEFAZ e não pode ser excluída (consulte, cancele ou inutilize).')
+    aviso = ''
+    if nota.numero:
+        cfg = Configuracao.objects.select_for_update().get(pk=1)
+        if cfg.serie == nota.serie and cfg.proximo_numero == nota.numero + 1 and nota.ambiente == cfg.ambiente:
+            cfg.proximo_numero = nota.numero
+            cfg.save()
+        else:
+            aviso = f'O número {nota.numero} ficou sem nota: inutilize-o na SEFAZ (Cadastros → Inutilização).'
+    nota.delete()
+    return aviso
+
+
+def regra_de_devolucao(original):
+    """A operação de devolução do tipo contrário, de preferência a que cita a operação original."""
+    candidatas = list(RegraFiscal.objects.filter(ativa=True, finalidade=4, tipo=1 - original.tipo))
+    palavras = {p for p in original.regra.natureza.upper().replace('(', ' ').replace(')', ' ').split() if len(p) > 3}
+    candidatas.sort(key=lambda r: -len(palavras & set(r.natureza.upper().replace('(', ' ').replace(')', ' ').split())))
+    return candidatas[0] if candidatas else None
+
+
+@transaction.atomic
+def devolucao(original, usuario, regra=None):
+    """Nota de devolução de uma nota autorizada: tipo contrário, mesmo destinatário, mesmos itens, referência à original."""
+    if original.status != Nota.AUTORIZADA:
+        raise ValidationError('Só se devolve nota autorizada (e não cancelada).')
+    regra = regra or regra_de_devolucao(original)
+    if regra is None:
+        raise ValidationError('Não há operação de devolução cadastrada para este tipo de nota (Cadastros → Regras fiscais, '
+                              'finalidade "Devolução de mercadoria").')
+    nota = nova(regra=regra, participante=original.participante, usuario=usuario, referencias=original.chave,
+                informacoes=f'Devolução da NF-e {original.numero} de {original.emissao:%d/%m/%Y}.')
+    for item in original.itens.all():
+        ItemNota.objects.create(nota=nota, produto=item.produto, codigo=item.codigo, ncm=item.ncm, unidade=item.unidade,
+                                descricao=item.descricao, quantidade=item.quantidade, valor_unitario=item.valor_unitario)
+    return nota
 
 
 def _participante(dono, rotulo):
@@ -28,9 +88,8 @@ def nota_do_pedido(pedido, regra, usuario):
     itens = list(pedido.itens.select_related('produto'))
     if not itens:
         raise ValidationError('O pedido não tem itens.')
-    nota = Nota.objects.create(
-        tipo=SAIDA, regra=regra, participante=_participante(pedido.cliente, 'comprador'), pedido=pedido,
-        ambiente=Configuracao.atual().ambiente, criado_por=usuario,
+    nota = nova(
+        regra=regra, participante=_participante(pedido.cliente, 'comprador'), pedido=pedido, usuario=usuario,
         informacoes=f'Pedido {pedido.pk}' + (f', AF {pedido.af_numero}' if pedido.af_numero else '') +
                     f', entrega em {pedido.data_entrega:%d/%m/%Y}.')
     for item in itens:
@@ -54,8 +113,8 @@ def nota_de_entrada(cooperado, fornecimentos, regra, usuario):
         if f.itens_de_nota.filter(nota__status__in=ATIVAS).exists():
             raise ValidationError(f'A entrega de {f.produto} em {f.data_entrega:%d/%m/%Y} já está em outra nota.')
     chaves = sorted({n.chave for f in fornecimentos for n in f.notas.all() if len(n.chave or '') == 44})
-    nota = Nota.objects.create(tipo=ENTRADA, regra=regra, participante=_participante(cooperado, 'cooperado'),
-                               ambiente=Configuracao.atual().ambiente, criado_por=usuario, referencias='\n'.join(chaves))
+    nota = nova(regra=regra, participante=_participante(cooperado, 'cooperado'), usuario=usuario,
+                referencias='\n'.join(chaves))
     for f in sorted(fornecimentos, key=lambda f: (f.data_entrega, f.pk)):
         ItemNota.objects.create(nota=nota, produto=f.produto, quantidade=f.quantidade_aceita, valor_unitario=f.preco,
                                 fornecimento=f)

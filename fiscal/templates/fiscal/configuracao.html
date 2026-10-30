@@ -20,5 +20,5 @@
   {% include 'fiscal/_grupos.html' %}
   {% if editar %}<div class="acoes"><button type="submit" class="btn btn-primary">Salvar</button></div>{% endif %}
 </form>
-<p class="discreto" style="margin-top:.75rem;">Notas do sistema anterior importadas: {{ anteriores }}. A importação (zips dos XMLs) é feita pelo terminal do servidor: <code>manage.py importar_notas_anteriores</code>.</p>
+<p class="discreto" style="margin-top:.75rem;">Notas autorizadas de outro sistema (zips dos XMLs) entram pelo terminal do servidor: <code>manage.py importar_notas_anteriores</code>; viram notas como as outras.</p>
 {% endblock %}

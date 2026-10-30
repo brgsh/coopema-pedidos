@@ -239,6 +239,7 @@ class GeracaoETelasTests(Base):
         self.assertContains(r, 'não configurado')  # sem certificado no servidor de teste
         self.client.post(reverse('fiscal_produtos'), {'produto': self.alface.pk, 'ncm': '07051100', 'unidade': 'KG', 'origem': '0'})
         self.assertEqual(ProdutoFiscal.objects.get(produto=self.alface).ncm, '07051100')
+        Nota.objects.filter(status__in=Nota.PENDENTES).delete()  # uma pendente por vez
         self.client.post(reverse('fiscal_gerar', args=['entrada']), {'cooperado': self.ana.pk, 'entrega': [self.entrega.pk],
                                                                     'regra': self.entrada.pk})
         self.assertEqual(Nota.objects.filter(tipo=0).count(), 1)
@@ -248,7 +249,7 @@ class GeracaoETelasTests(Base):
         n = self.preparar(self.nota())
         r = self.client.get(reverse('fiscal_xml', args=[n.pk]))
         self.assertEqual(r['Content-Type'], 'application/xml; charset=utf-8')
-        self.assertIn(n.chave, r['Content-Disposition'])
+        self.assertIn(f'filename="{n.numero} - Escola Estadual Morungava - ', r['Content-Disposition'])
 
     def test_contadora_confere_regras_mas_nao_emite(self):
         from django.urls import reverse

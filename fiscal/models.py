@@ -133,7 +133,11 @@ class RegraFiscal(models.Model):
                                            help_text='Entrada da produção: a nota do produtor (talão ou NF-e).')
     funrural = models.DecimalField('FUNRURAL recolhido (%)', max_digits=5, decimal_places=2, default=Decimal('0'),
                                    help_text='Na entrada do produtor pessoa física. Zero = não informa.')
-    historico = models.JSONField('como foi emitida no sistema anterior', default=dict, blank=True)
+    categoria_financeira = models.ForeignKey(
+        'financeiro.Categoria', on_delete=models.PROTECT, null=True, blank=True, related_name='regras_fiscais',
+        verbose_name='lançar no financeiro como',
+        help_text='Ao autorizar, a nota vira lançamento em aberto (a receber ou a pagar) nesta categoria. Em branco, não lança.')
+    historico = models.JSONField('como foi emitida', default=dict, blank=True)
     conferida = models.BooleanField('conferida pela contadora', default=False,
                                     help_text='Sem esta marca a regra só serve em homologação (teste).')
     ativa = models.BooleanField(default=True)
@@ -246,8 +250,12 @@ class Nota(models.Model):
     cancelamento_protocolo = models.CharField(max_length=20, blank=True)
     cancelada_em = models.DateTimeField(null=True, blank=True)
     xml_cancelamento = models.TextField('XML do cancelamento (com protocolo)', blank=True)
+    movimento = models.OneToOneField('financeiro.Movimento', on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='nota_fiscal', verbose_name='lançamento no financeiro')
+    importada = models.BooleanField(default=False, help_text='Veio do sistema anterior (XML autorizado).')
     criado_em = models.DateTimeField(auto_now_add=True)
-    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+', null=True,
+                                   blank=True)
     history = HistoricalRecords()
 
     class Meta:
@@ -262,8 +270,15 @@ class Nota(models.Model):
             return f'NF-e {self.numero:09d}, série {self.serie}'
         return f'Nota em preparação para {self.participante}'
 
+    PENDENTES = (RASCUNHO, PRONTA, REJEITADA)
+
     def editavel(self):
         return self.status in (self.RASCUNHO, self.REJEITADA)
+
+    def excluivel(self):
+        """Pode ser apagada: nunca foi à SEFAZ (ou foi rejeitada, o que não usa o número)."""
+        return (self.status in (self.RASCUNHO, self.REJEITADA)
+                or self.status == self.PRONTA and self.transmitida_em is None)
 
     def cancelavel(self, agora=None):
         """Autorizada e dentro das 24 horas do prazo de cancelamento."""
@@ -277,7 +292,10 @@ class Nota(models.Model):
 
 class ItemNota(models.Model):
     nota = models.ForeignKey(Nota, on_delete=models.CASCADE, related_name='itens')
-    produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, related_name='+')
+    produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, related_name='+', null=True, blank=True)
+    codigo = models.CharField('código', max_length=60, blank=True)
+    ncm = models.CharField('NCM', max_length=8, blank=True)
+    unidade = models.CharField(max_length=6, blank=True)
     quantidade = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(Decimal('0.0001'))])
     valor_unitario = models.DecimalField('valor unitário', max_digits=21, decimal_places=10,
                                          validators=[MinValueValidator(Decimal('0'))])
@@ -294,6 +312,21 @@ class ItemNota(models.Model):
 
     def valor_total(self):
         return (self.quantidade * self.valor_unitario).quantize(Decimal('0.01'))
+
+    def nome(self):
+        return self.descricao or (self.produto.nome if self.produto_id else '')
+
+    def ncm_fiscal(self):
+        if self.ncm:
+            return self.ncm
+        fiscal = getattr(self.produto, 'fiscal', None) if self.produto_id else None
+        return fiscal.ncm if fiscal else ''
+
+    def unidade_fiscal(self):
+        if self.unidade:
+            return self.unidade
+        fiscal = getattr(self.produto, 'fiscal', None) if self.produto_id else None
+        return fiscal.unidade if fiscal else ''
 
 
 class CartaCorrecao(models.Model):

@@ -3,12 +3,22 @@
 {% block title %}{{ nota }}{% endblock %}
 {% block content %}
 {% with pode=nota.editavel %}
-<div class="cabecalho"><div><a class="voltar" href="{% url 'fiscal_notas' %}">← Notas fiscais</a><h1>{{ nota }}</h1>
-  <p>{{ nota.get_tipo_display }} · {{ nota.regra.nome }} · <strong>{{ nota.get_status_display }}</strong>{% if nota.ambiente == 2 %} · homologação (sem valor fiscal){% endif %}</p></div>
+<div class="cabecalho"><div>
+  <div class="botoes" style="gap:.4rem;align-items:center;">
+    <a class="voltar" href="{% url 'fiscal_notas' %}">← Notas fiscais</a>
+    {% if anterior %}<a class="btn btn-secondary btn-sm" href="{% url 'fiscal_nota' anterior %}" title="Nota anterior" aria-label="Nota anterior">◀</a>{% else %}<span class="btn btn-secondary btn-sm" aria-disabled="true" style="opacity:.4;">◀</span>{% endif %}
+    {% if proxima %}<a class="btn btn-secondary btn-sm" href="{% url 'fiscal_nota' proxima %}" title="Próxima nota" aria-label="Próxima nota">▶</a>{% else %}<span class="btn btn-secondary btn-sm" aria-disabled="true" style="opacity:.4;">▶</span>{% endif %}
+  </div>
+  <h1>{{ nota }}</h1>
+  <p>{{ nota.get_tipo_display }} · {{ nota.regra.nome }} · <strong>{{ nota.get_status_display }}</strong>{% if nota.ambiente == 2 %} · homologação (sem valor fiscal){% endif %}{% if nota.movimento %} · <a href="{% url 'lancamento_editar' nota.movimento.pk %}">lançada no financeiro</a>{% endif %}</p></div>
   <div class="botoes">
-    {% if nota.status == 'autorizada' or nota.status == 'cancelada' %}<a class="btn btn-primary" href="{% url 'fiscal_danfe' nota.pk %}" target="_blank">🖨 DANFE</a>{% endif %}
-    {% if nota.xml %}<a class="btn btn-secondary" href="{% url 'fiscal_xml' nota.pk %}">⬇ XML{% if nota.xml_autorizado %} autorizado{% endif %}</a>{% endif %}
+    {% if nota.status == 'autorizada' or nota.status == 'cancelada' %}
+      <a class="btn btn-primary" href="{% url 'fiscal_danfe' nota.pk %}" target="_blank" rel="noopener">🖨 Imprimir</a>
+      <a class="btn btn-secondary" href="{% url 'fiscal_danfe' nota.pk %}?salvar=1">⬇ Salvar PDF</a>
+    {% endif %}
+    {% if nota.xml %}<a class="btn btn-secondary" href="{% url 'fiscal_xml' nota.pk %}">⬇ XML</a>{% endif %}
     {% if nota.xml_cancelamento %}<a class="btn btn-secondary" href="{% url 'fiscal_xml_de' nota.pk 'cancelamento' %}">⬇ XML do cancelamento</a>{% endif %}
+    {% if nota.excluivel and 'fiscal.emitir' in permissoes %}<form method="post" onsubmit="return confirm('Excluir esta nota? Ela ainda não foi à SEFAZ.');">{% csrf_token %}<input type="hidden" name="acao" value="excluir"><button class="btn btn-secondary">🗑 Excluir</button></form>{% endif %}
   </div></div>
 
 {% if nota.motivo %}<div class="aviso {% if nota.status == 'autorizada' %}aviso-info{% else %}aviso-atencao{% endif %}">{{ nota.motivo }}</div>{% endif %}
@@ -16,7 +26,6 @@
 <nav class="abas" id="abas-nota" aria-label="Partes da nota">
   <a href="#principal">Principal</a><a href="#itens">Itens ({{ itens|length }})</a><a href="#observacoes">Observações</a>
   <a href="#impostos">Impostos</a><a href="#referencias">Referências</a>
-  <a href="#conferencia">Conferência{% for a in avisos %}{% if a.nivel == 'erro' %}{% if forloop.first %} ✗{% endif %}{% endif %}{% endfor %}</a>
   <a href="#sefaz">SEFAZ</a>
 </nav>
 
@@ -53,14 +62,18 @@
 <section id="itens" class="aba-nota">
   <div class="card card-tabela tabela" style="margin-bottom:1rem;"><table>
     <thead><tr><th>Produto</th><th>NCM</th><th>CFOP</th><th>CST ICMS</th><th>PIS/COFINS</th><th>IBS/CBS</th><th class="num">Qtd.</th><th>Un.</th><th class="num">Unitário</th><th class="num">Total</th><th></th></tr></thead>
-    <tbody>{% for i in itens %}<tr><td>{{ i.descricao|default:i.produto.nome }}</td>
-      <td>{% if i.produto.fiscal %}{{ i.produto.fiscal.ncm }}{% else %}<span class="selo selo-atencao">sem NCM</span>{% endif %}</td>
+    <tbody>
+    {% if itens_xml != None %}{% for i in itens_xml %}<tr><td>{{ i.nome }}</td><td>{{ i.ncm }}</td><td>{{ i.cfop }}</td><td>{{ i.cst_icms }}</td><td>{{ i.cst_pis }}/{{ i.cst_cofins }}</td>
+      <td>{% if i.cst_ibscbs %}{{ i.cst_ibscbs }} · {{ i.classificacao }}{% else %}—{% endif %}</td><td class="num">{{ i.quantidade|floatformat:"-4" }}</td><td>{{ i.unidade }}</td>
+      <td class="num">{{ i.unitario|floatformat:"-4" }}</td><td class="num">{{ i.total|reais }}</td><td></td></tr>{% endfor %}
+    {% else %}{% for i in itens %}<tr><td>{{ i.nome }}</td>
+      <td>{% if i.ncm_fiscal %}{{ i.ncm_fiscal }}{% else %}<span class="selo selo-atencao">sem NCM</span>{% endif %}</td>
       <td>{{ nota.regra.cfop }}</td><td>{{ nota.regra.cst_icms }}</td><td>{{ nota.regra.cst_pis }}/{{ nota.regra.cst_cofins }}</td>
       <td>{{ nota.regra.cst_ibscbs }} · {{ nota.regra.classificacao_tributaria }}</td>
-      <td class="num">{{ i.quantidade|floatformat:"-4" }}</td><td>{% if i.produto.fiscal %}{{ i.produto.fiscal.unidade }}{% endif %}</td>
+      <td class="num">{{ i.quantidade|floatformat:"-4" }}</td><td>{{ i.unidade_fiscal }}</td>
       <td class="num">{{ i.valor_unitario|floatformat:"-4" }}</td><td class="num">{{ i.valor_total|reais }}</td>
       <td>{% if pode and 'fiscal.emitir' in permissoes %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="remover"><input type="hidden" name="aba" value="itens"><input type="hidden" name="item" value="{{ i.pk }}"><button class="btn btn-secondary btn-sm">Retirar</button></form>{% endif %}</td></tr>
-    {% empty %}<tr><td colspan="11" class="vazio">Nenhum item.</td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="11" class="vazio">Nenhum item.</td></tr>{% endfor %}{% endif %}
     <tr><td colspan="9"><strong>Total da nota</strong></td><td class="num"><strong>{{ total|reais }}</strong></td><td></td></tr></tbody>
   </table></div>
   {% if pode and 'fiscal.emitir' in permissoes %}
@@ -72,23 +85,21 @@
 
 <section id="observacoes" class="aba-nota">
   <h2 class="secao" style="margin-top:0;">Observação do ICMS <span class="discreto">(campo de interesse do fisco)</span></h2>
-  <div class="card" style="margin-bottom:1rem;white-space:pre-wrap;">{{ nota.regra.observacao_icms|default:"—" }}</div>
+  <div class="card" style="margin-bottom:1rem;white-space:pre-wrap;">{{ obs_icms|default:"—" }}</div>
   <h2 class="secao">Demais observações <span class="discreto">(informações complementares)</span></h2>
-  <div class="card" style="white-space:pre-wrap;">{% if nota.regra.informacoes %}{{ nota.regra.informacoes }}{% endif %}{% if funrural %}
-{{ funrural }}{% endif %}{% if nota.informacoes %}
-{{ nota.informacoes }}{% endif %}{% if not nota.regra.informacoes and not funrural and not nota.informacoes %}—{% endif %}</div>
-  <p class="discreto" style="margin-top:.5rem;">Os textos da operação vêm da regra fiscal; as observações desta nota se editam na aba Principal.</p>
+  <div class="card" style="white-space:pre-wrap;">{{ obs_demais|default:"—" }}</div>
+  {% if pode %}<p class="discreto" style="margin-top:.5rem;">Os textos da operação vêm do cadastro da operação; as observações desta nota se editam na aba Principal.</p>{% endif %}
 </section>
 
 <section id="impostos" class="aba-nota">
   {% with i=impostos %}
   <div class="grade-form" style="margin-bottom:1rem;">
-    <fieldset class="card"><legend style="font-weight:600;">ICMS — CST {{ nota.regra.cst_icms }}</legend>
+    <fieldset class="card"><legend style="font-weight:600;">ICMS{% if not i.do_xml %} — CST {{ nota.regra.cst_icms }}{% endif %}</legend>
       <p>Base: {{ i.base_icms|reais }} · Valor: {{ i.valor_icms|reais }}</p>
-      <p>Isentas: {{ i.isentas_icms|reais }} · Outras: {{ i.outras_icms|reais }}</p>
+      {% if not i.do_xml %}<p>Isentas: {{ i.isentas_icms|reais }} · Outras: {{ i.outras_icms|reais }}</p>{% endif %}
       {% if nota.regra.cbenef %}<p class="discreto">cBenef: {{ nota.regra.cbenef }}</p>{% endif %}</fieldset>
     <fieldset class="card"><legend style="font-weight:600;">PIS e COFINS</legend>
-      <p>PIS CST {{ nota.regra.cst_pis }}: {{ i.pis|reais }}</p><p>COFINS CST {{ nota.regra.cst_cofins }}: {{ i.cofins|reais }}</p></fieldset>
+      <p>PIS: {{ i.pis|reais }}</p><p>COFINS: {{ i.cofins|reais }}</p></fieldset>
     <fieldset class="card"><legend style="font-weight:600;">IBS — reforma {{ i.ano }}</legend>
       {% if i.ibscbs %}<p>CST {{ i.cst_ibscbs }} · cClassTrib {{ i.classificacao }}</p>
       <p>Base: {{ i.base_ibscbs|reais }} · redução {{ i.reducao|floatformat:"-2" }}%</p>
@@ -118,16 +129,11 @@
   {% endif %}
 </section>
 
-<section id="conferencia" class="aba-nota">
-  <p class="discreto" style="margin-bottom:.5rem;">Compara esta nota com a operação escolhida, com o destinatário e com como a COOPEMA emitia essa operação. <a href="{% url 'fiscal_regra' nota.regra.pk %}">Ver a regra e o histórico</a>.</p>
-  {% include 'fiscal/_avisos.html' %}
-</section>
-
 <section id="sefaz" class="aba-nota">
+{% if pendencias %}<div class="card" style="margin-bottom:1rem;"><strong>Antes de assinar, resolva:</strong><ul style="margin:.4rem 0 0 1.2rem;">{% for a in pendencias %}<li>{{ a.texto }}</li>{% endfor %}</ul></div>{% endif %}
 {% if pode and 'fiscal.emitir' in permissoes %}
 <div class="botoes">
   <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="preparar"><input type="hidden" name="aba" value="sefaz"><button class="btn btn-primary">Numerar, assinar e validar</button></form>
-  {% if not nota.numero %}<form method="post" onsubmit="return confirm('Excluir este rascunho?');">{% csrf_token %}<input type="hidden" name="acao" value="excluir"><button class="btn btn-secondary">Excluir rascunho</button></form>{% endif %}
 </div>
 <p class="discreto" style="margin-top:.5rem;">Ao numerar, o número fica reservado: se a nota não for transmitida, ele precisa ser inutilizado na SEFAZ.</p>
 {% endif %}
@@ -160,6 +166,15 @@
   <button class="btn btn-secondary">Registrar carta de correção</button>
 </form>
 {% endif %}
+{% endif %}
+{% if nota.status == 'autorizada' and 'fiscal.emitir' in permissoes %}
+<h2 class="secao">Devolução</h2>
+<form method="post" class="card">
+  {% csrf_token %}<input type="hidden" name="acao" value="devolucao">
+  <p class="discreto">Cria a nota de devolução ({% if nota.tipo == 1 %}entrada{% else %}saída{% endif %}) para o mesmo {% if nota.tipo == 1 %}cliente{% else %}produtor{% endif %}, com os mesmos itens e esta nota referenciada. Ajuste as quantidades se a devolução for parcial.</p>
+  {% if devolucoes %}<div class="campo"><label for="dv">Operação de devolução</label><select id="dv" name="regra">{% for r in devolucoes %}<option value="{{ r.pk }}" {% if r == devolucao_sugerida %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}</select></div>
+  <button class="btn btn-secondary">Gerar devolução</button>{% else %}<p class="aviso aviso-atencao">Não há operação de devolução cadastrada (Cadastros → Operações, finalidade "Devolução de mercadoria").</p>{% endif %}
+</form>
 {% endif %}
 {% if cartas %}<div class="lista" style="margin-top:.75rem;">{% for c in cartas %}<div class="linha-lista"><div class="info"><div class="titulo">CC-e {{ c.sequencia }} · protocolo {{ c.protocolo }} · {{ c.registrada_em|date:"d/m/Y H:i" }}</div><div class="discreto">{{ c.texto }}</div></div><div class="botoes"><a class="btn btn-secondary btn-sm" href="{% url 'fiscal_xml_cce' nota.pk c.sequencia %}">XML</a></div></div>{% endfor %}</div>{% endif %}
 </section>

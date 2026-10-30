@@ -296,8 +296,8 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
     if not itens:
         faltas.append('A nota não tem itens.')
     for item in itens:
-        if not hasattr(item.produto, 'fiscal'):
-            faltas.append(f'{item.produto}: falta o NCM (dados fiscais do produto).')
+        if not item.ncm_fiscal():
+            faltas.append(f'{item.nome()}: falta o NCM (dados fiscais do produto).')
     if p.indicador_ie == Participante.CONTRIBUINTE and not p.ie:
         faltas.append(f'{p}: contribuinte do ICMS precisa da inscrição estadual.')
     if regra.pagamento == '99' and not regra.descricao_pagamento:
@@ -364,16 +364,16 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
     total_produtos = total_icms = total_bc = total_pis = total_cofins = Decimal('0')
     reforma = {'IBSUF': Decimal('0'), 'IBSMun': Decimal('0'), 'CBS': Decimal('0')}
     for n, item in enumerate(itens, 1):
-        fiscal = item.produto.fiscal
+        fiscal = getattr(item.produto, 'fiscal', None) if item.produto_id else None
         valor = item.valor_total()
         det = _sub(inf, 'det')
         det.set('nItem', str(n))
         prod = _sub(det, 'prod')
-        unidade = fiscal.unidade
-        for tag, v in (('cProd', item.produto.pk), ('cEAN', 'SEM GTIN'), ('xProd', _texto(item.descricao or item.produto.nome, 120)),
-                       ('NCM', fiscal.ncm)):
+        unidade = item.unidade_fiscal() or 'UN'
+        for tag, v in (('cProd', item.codigo or item.produto_id), ('cEAN', 'SEM GTIN'), ('xProd', _texto(item.nome(), 120)),
+                       ('NCM', item.ncm_fiscal())):
             _sub(prod, tag, v)
-        if fiscal.cest:
+        if fiscal and fiscal.cest:
             _sub(prod, 'CEST', fiscal.cest)
         if regra.cbenef:
             _sub(prod, 'cBenef', regra.cbenef)
@@ -383,7 +383,7 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
                        ('vUnTrib', _dinheiro(item.valor_unitario, 10)), ('indTot', 1)):
             _sub(prod, tag, v)
         imposto = _sub(det, 'imposto')
-        icms, bc = _icms(imposto, regra, fiscal.origem, valor)
+        icms, bc = _icms(imposto, regra, fiscal.origem if fiscal else '0', valor)
         total_pis += _pis_cofins(imposto, 'PIS', regra.cst_pis, regra.aliquota_pis, valor)
         total_cofins += _pis_cofins(imposto, 'COFINS', regra.cst_cofins, regra.aliquota_cofins, valor)
         if cfg.informar_ibscbs:

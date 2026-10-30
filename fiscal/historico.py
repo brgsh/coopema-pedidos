@@ -1,6 +1,6 @@
 """
-Importação das notas do sistema anterior (XMLs autorizados) e o que se aprende delas: as operações fiscais (regras) como
-a COOPEMA de fato emitia, os destinatários, o NCM dos produtos e o número de onde a numeração continua.
+Importação de notas autorizadas (XMLs do sistema anterior): viram notas do sistema como as outras, e delas saem as
+operações fiscais (regras) como a COOPEMA de fato emitia, os destinatários, o NCM dos produtos e a numeração.
 
 As regras criadas daqui vêm **não conferidas**: a contadora confere antes de valerem em produção.
 """
@@ -17,7 +17,8 @@ from pathlib import Path
 from django.db import transaction
 from lxml import etree
 
-from .models import Configuracao, NotaAnterior, Participante, ProdutoFiscal, RegraFiscal
+from .models import (Configuracao, ItemNota, Nota, NotaAnterior, Participante, ProdutoFiscal, ReferenciaProdutor,
+                     RegraFiscal)
 
 NS = '{http://www.portalfiscal.inf.br/nfe}'
 AUTORIZADA = ('100', '150')
@@ -63,11 +64,16 @@ def ler_arquivos(caminhos):
         yield None, ruins
 
 
-def importar(caminhos, cnpj):
-    """Grava as notas autorizadas do emitente `cnpj` e marca as canceladas. Devolve um resumo."""
-    autorizadas, canceladas = {}, set()
-    resumo = Counter()
-    for nome, dados in ler_arquivos(caminhos):
+def _fontes(caminhos):
+    yield from ler_arquivos(caminhos)
+    for anterior in NotaAnterior.objects.all():  # importação antiga, guardada à parte: entra também
+        yield anterior.chave, anterior.xml.encode()
+
+
+def ler(caminhos, cnpj):
+    """{chave: (inf, protocolo, texto do nfeProc)} das notas autorizadas do emitente, as chaves canceladas e um resumo."""
+    autorizadas, canceladas, resumo = {}, set(), Counter()
+    for nome, dados in _fontes(caminhos):
         if nome is None:
             resumo['corrompidos'] += dados
             continue
@@ -87,31 +93,11 @@ def importar(caminhos, cnpj):
         if _x(inf, 'emit/CNPJ') != cnpj:
             resumo['de outro emitente'] += 1
             continue
-        autorizadas[inf.get('Id')[3:]] = (inf, protocolo, raiz)
-    with transaction.atomic():
-        for chave, (inf, protocolo, raiz) in autorizadas.items():
-            dest = inf.find(f'{NS}dest')
-            NotaAnterior.objects.update_or_create(chave=chave, defaults=dict(
-                serie=int(_x(inf, 'ide/serie')), numero=int(_x(inf, 'ide/nNF')),
-                emissao=datetime.fromisoformat(_x(inf, 'ide/dhEmi')), tipo=int(_x(inf, 'ide/tpNF')),
-                natureza=_x(inf, 'ide/natOp')[:60], cfop=_x(inf, 'det/prod/CFOP'), nome=_x(dest, 'xNome')[:60],
-                documento=_x(dest, 'CNPJ') or _x(dest, 'CPF'), valor=Decimal(_x(inf, 'total/ICMSTot/vNF') or '0'),
-                protocolo=_x(protocolo, 'infProt/nProt'), cancelada=chave in canceladas,
-                xml=etree.tostring(raiz, encoding='unicode')))
-        NotaAnterior.objects.filter(chave__in=canceladas).update(cancelada=True)
-    resumo['notas autorizadas'] = len(autorizadas)
-    resumo['canceladas'] = NotaAnterior.objects.filter(cancelada=True).count()
-    return resumo
+        autorizadas[inf.get('Id')[3:]] = (inf, protocolo, etree.tostring(raiz, encoding='unicode'))
+    return autorizadas, canceladas, resumo
 
 
 # ─── O que se aprende das notas ──────────────────────────────────────────────
-
-def _infs(qs):
-    for nota in qs.iterator():
-        inf = etree.fromstring(nota.xml.encode()).find(f'.//{NS}infNFe')
-        if inf is not None:
-            yield nota, inf
-
 
 def _valores_da_nota(inf):
     """Os campos da conferência numa nota (por item quando é do item)."""
@@ -128,14 +114,15 @@ def _valores_da_nota(inf):
                'classificacao_tributaria': _x(det, 'imposto/IBSCBS/cClassTrib')}
 
 
-def estatisticas(natureza, tipo):
-    """{'notas': n, 'itens': n, 'campos': {campo: {valor: itens}}, 'ultima': data} das notas não canceladas."""
-    qs = NotaAnterior.objects.filter(natureza=natureza, tipo=tipo, cancelada=False)
+def estatisticas(infs):
+    """{'notas', 'itens', 'campos': {campo: {valor: itens}}, 'ultima'} e contagens auxiliares, das notas dadas."""
     campos = defaultdict(Counter)
-    notas = itens = 0
-    textos_fisco, textos, funrural, governo, refs, aliquotas = Counter(), Counter(), Counter(), Counter(), 0, Counter()
-    for nota, inf in _infs(qs):
+    notas = itens = refs = 0
+    textos_fisco, textos, funrural, governo, aliquotas = Counter(), Counter(), Counter(), Counter(), Counter()
+    ultima = ''
+    for inf in infs:
         notas += 1
+        ultima = max(ultima, _x(inf, 'ide/dhEmi')[:10])
         for det in inf.findall(f'{NS}det'):
             if _x(det, 'imposto/ICMS/ICMS00/pICMS'):
                 aliquotas[_x(det, 'imposto/ICMS/ICMS00/pICMS')] += 1
@@ -151,37 +138,54 @@ def estatisticas(natureza, tipo):
         textos[re.sub(r'Recolhido FUNRURAL.*', '', cpl).strip()] += 1
         governo[_x(inf, 'ide/gCompraGov/tpEnteGov')] += 1
         refs += inf.find(f'{NS}ide/{NS}NFref') is not None
-    ultima = qs.order_by('-emissao').values_list('emissao', flat=True).first()
-    return {'notas': notas, 'itens': itens, 'campos': {c: dict(v) for c, v in campos.items()},
-            'ultima': ultima.date().isoformat() if ultima else '', 'com_referencia': refs,
-            '_textos_fisco': textos_fisco, '_textos': textos, '_funrural': funrural, '_governo': governo,
-            '_aliquotas': aliquotas}
+    return {'notas': notas, 'itens': itens, 'campos': {c: dict(v) for c, v in campos.items()}, 'ultima': ultima,
+            'com_referencia': refs, '_textos_fisco': textos_fisco, '_textos': textos, '_funrural': funrural,
+            '_governo': governo, '_aliquotas': aliquotas}
 
 
 def _predominante(contagem, padrao=''):
     return contagem.most_common(1)[0][0] if contagem else padrao
 
 
-def criar_regras():
-    """Uma regra por natureza de operação do histórico. Regra já conferida só tem o histórico atualizado."""
-    criadas = atualizadas = 0
-    for natureza, tipo in (NotaAnterior.objects.filter(cancelada=False).order_by()
-                           .values_list('natureza', 'tipo').distinct()):
-        est = estatisticas(natureza, tipo)
-        if not est['itens']:
-            continue
+def categoria_padrao(natureza, tipo, finalidade):
+    """Categoria do financeiro para a operação nova (a gestão pode trocar)."""
+    from financeiro.models import Categoria
+    n = _normal(natureza)
+    if tipo == 0 and finalidade == 4:
+        chave = 'devolucoes_vendas'
+    elif tipo == 1 and finalidade == 1:
+        chave = ('vendas_pnae_municipal' if 'PORTO ALEGRE' in n or 'PNAE' in n else
+                 'vendas_pnae_estadual' if 'ALIMENTACAO ESCOLAR' in n else 'vendas_paa' if 'PAA' in n else
+                 'vendas_institucional' if 'FOME ZERO' in n or 'SEGURANCA' in n else 'vendas')
+    else:
+        return None  # entrada da produção: o pagamento ao associado já entra pelos repasses
+    return Categoria.objects.filter(chave=chave).first()
+
+
+def criar_regras(autorizadas, canceladas=()):
+    """Uma regra por natureza de operação. Regra já conferida só tem o histórico atualizado. Devolve o mapa e contagens."""
+    grupos = defaultdict(list)
+    for chave, (inf, _, _) in autorizadas.items():
+        if chave not in canceladas:
+            grupos[(_x(inf, 'ide/natOp')[:60], int(_x(inf, 'ide/tpNF')))].append(inf)
+    for chave, (inf, _, _) in autorizadas.items():  # operação só com canceladas também precisa existir
+        grupos.setdefault((_x(inf, 'ide/natOp')[:60], int(_x(inf, 'ide/tpNF'))), [])
+    regras, criadas, atualizadas = {}, 0, 0
+    for (natureza, tipo), infs in grupos.items():
+        est = estatisticas(infs)
         campos = {c: Counter(v) for c, v in est['campos'].items()}
         historico = {k: v for k, v in est.items() if not k.startswith('_')}
         regra = RegraFiscal.objects.filter(nome=natureza, tipo=tipo).first()
         if regra and regra.conferida:
             regra.historico = historico
             regra.save(update_fields=['historico'])
+            regras[(natureza, tipo)] = regra
             atualizadas += 1
             continue
         pis = _predominante(campos['cst_pis'], '07')
+        finalidade = int(_predominante(campos['finalidade'], '1'))
         dados = dict(
-            natureza=natureza, cfop=_predominante(campos['cfop'], '5102'),
-            finalidade=int(_predominante(campos['finalidade'], '1')),
+            natureza=natureza, cfop=_predominante(campos['cfop'], '5102' if tipo else '1102'), finalidade=finalidade,
             consumidor_final=_predominante(campos['consumidor_final'], '1') == '1',
             destinatario_tipo=_predominante(campos['destinatario_tipo']),
             destinatario_ie=','.join(sorted(campos['destinatario_ie'])),
@@ -190,47 +194,47 @@ def criar_regras():
             cst_ibscbs=_predominante(campos['cst_ibscbs'], '200') or '200',
             classificacao_tributaria=_predominante(campos['classificacao_tributaria'], '200020') or '200020',
             pagamento=_predominante(campos['pagamento'], '90'),
-            observacao_icms=_predominante(est['_textos_fisco']),
-            informacoes=_predominante(est['_textos']),
-            # FUNRURAL e alíquota só valem se forem a regra nas notas, não um caso isolado
+            observacao_icms=_predominante(est['_textos_fisco']), informacoes=_predominante(est['_textos']),
             funrural=Decimal(_predominante(est['_funrural'], '0')) if sum(est['_funrural'].values()) > est['notas'] / 2
             else Decimal('0'),
             aliquota_icms=Decimal(_predominante(est['_aliquotas'], '0'))
             if _predominante(campos['cst_icms']) == '00' else Decimal('0'),
             ente_governamental=_predominante(est['_governo']),
-            exige_referencia=est['com_referencia'] > est['notas'] / 2,
+            exige_referencia=est['com_referencia'] > est['notas'] / 2 and tipo == 0 and finalidade == 1,
             historico=historico, conferida=False)
         if dados['cst_icms'] == '90':
             dados['cbenef'] = 'SEM CBENEF'
         if regra:
             for campo, valor in dados.items():
                 setattr(regra, campo, valor)
-            regra._change_reason = 'refeita a partir das notas do sistema anterior'
+            regra._change_reason = 'refeita a partir das notas autorizadas'
             regra.save()
             atualizadas += 1
         else:
-            regra = RegraFiscal(nome=natureza, tipo=tipo, **dados)
-            regra._change_reason = 'criada a partir das notas do sistema anterior'
+            regra = RegraFiscal(nome=natureza, tipo=tipo, categoria_financeira=categoria_padrao(natureza, tipo, finalidade),
+                                **dados)
+            regra._change_reason = 'criada a partir das notas autorizadas'
             regra.save()
             criadas += 1
-    # As duas regras de ponto de partida, nunca conferidas, saem de cena quando há regras reais.
-    if criadas:
+        regras[(natureza, tipo)] = regra
+    if criadas:  # as regras de ponto de partida, nunca conferidas nem usadas, saem de cena
         RegraFiscal.objects.filter(conferida=False, historico={}, notas__isnull=True).update(ativa=False)
-    return criadas, atualizadas
+    return regras, criadas, atualizadas
 
 
-def cadastrar_participantes():
-    """Destinatários das vendas e produtores das entradas, com endereço; liga a cooperado e comprador pelo documento."""
+def cadastrar_participantes(autorizadas):
+    """Destinatários das vendas e produtores das entradas; liga ao cooperado e ao comprador pelo documento."""
     from cooperados.models import Cooperado
     from pedidos.models import Cliente
-    novos = 0
+    from .nfe import NOME_HOMOLOGACAO
     vistos = {}
-    for nota, inf in _infs(NotaAnterior.objects.filter(cancelada=False).order_by('emissao')):
+    for inf, _, _ in sorted(autorizadas.values(), key=lambda v: _x(v[0], 'ide/dhEmi')):
         dest = inf.find(f'{NS}dest')
         documento = _x(dest, 'CNPJ') or _x(dest, 'CPF')
         if documento:
             vistos[documento] = dest  # fica o endereço mais recente
-    from .nfe import NOME_HOMOLOGACAO
+    participantes, novos = {}, 0
+    clientes = {''.join(c for c in cl.documento if c.isdigit()): cl for cl in Cliente.objects.filter(fiscal__isnull=True)}
     for documento, dest in vistos.items():
         nome = _x(dest, 'xNome')[:60]
         if nome == NOME_HOMOLOGACAO:  # nota de teste: o nome verdadeiro não está no XML
@@ -249,53 +253,119 @@ def cadastrar_participantes():
             if cooperado:
                 participante.cooperado = cooperado
                 participante.save(update_fields=['cooperado'])
-        if len(documento) == 14 and participante.cliente_id is None:
-            for cliente in Cliente.objects.filter(fiscal__isnull=True):
-                if ''.join(c for c in cliente.documento if c.isdigit()) == documento:
-                    participante.cliente = cliente
-                    participante.save(update_fields=['cliente'])
-                    break
-    return novos, len(vistos)
+        if len(documento) == 14 and participante.cliente_id is None and documento in clientes:
+            participante.cliente = clientes.pop(documento)
+            participante.save(update_fields=['cliente'])
+        participantes[documento] = participante
+    return participantes, novos
 
 
-def cadastrar_ncm():
-    """NCM e unidade dos produtos do sistema cujo nome bate com o das notas. Devolve (gravados, nomes sem par)."""
+def cadastrar_ncm(autorizadas):
+    """NCM do histórico por nome; grava nos produtos de nome igual. Devolve ({nome normalizado: produto}, gravados)."""
     from pedidos.models import Produto
     das_notas = {}
-    for nota, inf in _infs(NotaAnterior.objects.filter(cancelada=False).order_by('emissao')):
+    for inf, _, _ in sorted(autorizadas.values(), key=lambda v: _x(v[0], 'ide/dhEmi')):
         for det in inf.findall(f'{NS}det'):
             das_notas[_normal(_x(det, 'prod/xProd'))] = (_x(det, 'prod/NCM'), _x(det, 'prod/uCom')[:6] or 'KG')
     cfg = Configuracao.atual()
-    cfg.ncm_historico = {nome: list(v) for nome, v in sorted(das_notas.items())}
+    cfg.ncm_historico = {**cfg.ncm_historico, **{nome: list(v) for nome, v in das_notas.items()}}
     cfg.save(update_fields=['ncm_historico'])
+    produtos = {_normal(p.nome): p for p in Produto.objects.all()}
     gravados = 0
-    usados = set()
-    for produto in Produto.objects.filter(fiscal__isnull=True):
-        nome = _normal(produto.nome)
-        if nome in das_notas:
+    for nome, produto in produtos.items():
+        if nome in das_notas and not hasattr(produto, 'fiscal'):
             ncm, unidade = das_notas[nome]
             ProdutoFiscal.objects.create(produto=produto, ncm=ncm, unidade=unidade)
             gravados += 1
-            usados.add(nome)
-    return gravados, sorted(set(das_notas) - usados - {_normal(p.produto.nome) for p in ProdutoFiscal.objects.select_related('produto')})
+    return produtos, gravados
+
+
+def _data(texto):
+    try:
+        return datetime.fromisoformat(texto)
+    except (TypeError, ValueError):
+        return None
+
+
+@transaction.atomic
+def criar_notas(autorizadas, canceladas, regras, participantes, produtos):
+    """Cada XML vira uma nota do sistema (autorizada ou cancelada), com itens e referências. Não lança no financeiro."""
+    existentes = dict(Nota.objects.exclude(chave='').values_list('chave', 'status'))
+    novas = 0
+    for chave, (inf, protocolo, texto) in sorted(autorizadas.items(), key=lambda kv: _x(kv[1][0], 'ide/dhEmi')):
+        cancelada = chave in canceladas
+        if chave in existentes:
+            if cancelada and existentes[chave] != Nota.CANCELADA:
+                Nota.objects.filter(chave=chave).update(status=Nota.CANCELADA)
+            continue
+        dest = inf.find(f'{NS}dest')
+        natureza, tipo = _x(inf, 'ide/natOp')[:60], int(_x(inf, 'ide/tpNF'))
+        refs = [r.text for r in inf.iter(f'{NS}refNFe')]
+        nfe = inf.getparent()
+        nota = Nota.objects.create(
+            tipo=tipo, regra=regras[(natureza, tipo)], participante=participantes[_x(dest, 'CNPJ') or _x(dest, 'CPF')],
+            ambiente=int(_x(inf, 'ide/tpAmb') or 1), serie=int(_x(inf, 'ide/serie')), numero=int(_x(inf, 'ide/nNF')),
+            codigo_numerico=_x(inf, 'ide/cNF'), chave=chave, emissao=_data(_x(inf, 'ide/dhEmi')),
+            status=Nota.CANCELADA if cancelada else Nota.AUTORIZADA, referencias='\n'.join(refs),
+            valor_total=Decimal(_x(inf, 'total/ICMSTot/vNF') or '0'), xml=etree.tostring(nfe, encoding='unicode'),
+            xml_autorizado=texto, protocolo=_x(protocolo, 'infProt/nProt'),
+            autorizada_em=_data(_x(protocolo, 'infProt/dhRecbto')), motivo=_x(protocolo, 'infProt/xMotivo')[:500],
+            importada=True)
+        itens = []
+        for det in inf.findall(f'{NS}det'):
+            nome = _x(det, 'prod/xProd')
+            itens.append(ItemNota(
+                nota=nota, produto=produtos.get(_normal(nome)), codigo=_x(det, 'prod/cProd')[:60], ncm=_x(det, 'prod/NCM'),
+                unidade=_x(det, 'prod/uCom')[:6], descricao=nome[:120], quantidade=Decimal(_x(det, 'prod/qCom') or '0'),
+                valor_unitario=Decimal(_x(det, 'prod/vUnCom') or '0')))
+        ItemNota.objects.bulk_create(itens)
+        for ref in inf.iter(f'{NS}refNFP'):
+            aamm = _x(ref, 'AAMM')
+            ReferenciaProdutor.objects.create(
+                nota=nota, emissao=datetime(2000 + int(aamm[:2]), int(aamm[2:]), 1).date(), cpf=_x(ref, 'CPF'),
+                ie=_x(ref, 'IE'), modelo=_x(ref, 'mod') or '04', serie=int(_x(ref, 'serie') or 0),
+                numero=int(_x(ref, 'nNF') or 0), uf='RS')
+        novas += 1
+    return novas
 
 
 def acertar_numeracao():
-    """A numeração continua depois da maior nota da série (nunca volta atrás). Devolve (série, próximo número)."""
+    """A numeração continua depois da maior nota da série no ambiente atual (nunca volta). (série, próximo, IE gravada)"""
     cfg = Configuracao.atual()
-    maior = NotaAnterior.objects.filter(serie=cfg.serie).order_by('-numero').values_list('numero', flat=True).first()
+    maior = (Nota.objects.filter(serie=cfg.serie, ambiente=cfg.ambiente, numero__isnull=False).order_by('-numero')
+             .values_list('numero', flat=True).first())
+    if cfg.ambiente == 2:  # em teste a numeração é outra; olha a de produção para não começar abaixo dela
+        maior = max(maior or 0, Nota.objects.filter(serie=cfg.serie, ambiente=1, numero__isnull=False)
+                    .order_by('-numero').values_list('numero', flat=True).first() or 0)
     if maior and cfg.proximo_numero <= maior:
         cfg.proximo_numero = maior + 1
-        cfg._change_reason = f'numeração continua após a nota {maior} do sistema anterior'
+        cfg._change_reason = f'numeração continua após a nota {maior}'
         cfg.save()
     ie = None
-    ultima = NotaAnterior.objects.order_by('-emissao').first()
-    if ultima and not cfg.ie:
-        inf = etree.fromstring(ultima.xml.encode()).find(f'.//{NS}infNFe')
-        cfg.ie = _x(inf, 'emit/IE')
-        cfg.save()
-        ie = cfg.ie
+    if not cfg.ie:
+        ultima = Nota.objects.filter(importada=True).order_by('-emissao').first()
+        if ultima:
+            cfg.ie = _x(etree.fromstring(ultima.xml_autorizado.encode()), 'emit/IE')
+            cfg.save()
+            ie = cfg.ie
     return cfg.serie, cfg.proximo_numero, ie
+
+
+def importar_tudo(caminhos, cnpj):
+    """Lê, cria as operações, os destinatários, o NCM e as notas, e acerta a numeração. Devolve um resumo."""
+    autorizadas, canceladas, contagem = ler(caminhos, cnpj)
+    resumo = dict(contagem)
+    regras, criadas, atualizadas = criar_regras(autorizadas, canceladas)
+    participantes, novos = cadastrar_participantes(autorizadas)
+    produtos, ncm = cadastrar_ncm(autorizadas)
+    resumo['notas novas'] = criar_notas(autorizadas, canceladas, regras, participantes, produtos)
+    NotaAnterior.objects.all().delete()
+    serie, proximo, ie = acertar_numeracao()
+    resumo.update({'notas autorizadas lidas': len(autorizadas), 'canceladas': len(canceladas & set(autorizadas)),
+                   'regras criadas': criadas, 'regras atualizadas': atualizadas, 'destinatários': len(participantes),
+                   'destinatários novos': novos, 'produtos com NCM gravado': ncm, 'série': serie, 'próxima nota': proximo,
+                   'IE gravada': ie or ''})
+    return resumo
 
 
 def sugestao_de_ncm(nome, tabela):

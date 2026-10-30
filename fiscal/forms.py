@@ -2,11 +2,13 @@ from django import forms
 
 from pedidos.forms import DATA
 
-from .models import Configuracao, ItemNota, Nota, Participante, ProdutoFiscal, ReferenciaProdutor, RegraFiscal
+from .models import (Configuracao, ItemNota, Nota, Participante, ProdutoFiscal, ProgramaEntrega, ReferenciaProdutor,
+                     RegraFiscal)
 
 
 class ConfiguracaoForm(forms.ModelForm):
-    GRUPOS = [('Emitente e ambiente', ['ambiente', 'ie', 'crt', 'cnae', 'im', 'telefone']),
+    GRUPOS = [('Emitente e ambiente', ['ambiente', 'razao_social', 'nome_fantasia', 'ie', 'crt', 'cnae', 'im', 'telefone',
+                                       'dados_bancarios']),
               ('Numeração', ['serie', 'proximo_numero']),
               ('Endereço do emitente', ['logradouro', 'numero', 'complemento', 'bairro', 'codigo_municipio', 'municipio',
                                         'uf', 'cep']),
@@ -27,8 +29,9 @@ class RegraForm(forms.ModelForm):
               ('PIS e COFINS', ['cst_pis', 'aliquota_pis', 'cst_cofins', 'aliquota_cofins']),
               ('IBS e CBS (reforma tributária)', ['cst_ibscbs', 'classificacao_tributaria', 'reducao_ibscbs']),
               ('Compra governamental', ['ente_governamental', 'redutor_compra_governamental']),
-              ('Pagamento', ['pagamento', 'a_prazo', 'descricao_pagamento']),
-              ('Demais observações da nota', ['informacoes']),
+              ('Pagamento e fatura', ['pagamento', 'a_prazo', 'prazo_pagamento', 'descricao_pagamento']),
+              ('Informações complementares (na ordem em que saem na nota)',
+               ['informacoes', 'modelo_observacoes', 'irpj', 'listar_recibos', 'listar_produtores']),
               ('Entrada da produção do associado', ['exige_referencia', 'funrural']),
               ('Financeiro', ['categoria_financeira']),
               ('Conferência', ['conferida'])]
@@ -36,7 +39,8 @@ class RegraForm(forms.ModelForm):
     class Meta:
         model = RegraFiscal
         exclude = ['historico']
-        widgets = {'informacoes': forms.Textarea(attrs={'rows': 3}), 'observacao_icms': forms.Textarea(attrs={'rows': 3})}
+        widgets = {'informacoes': forms.Textarea(attrs={'rows': 3}), 'observacao_icms': forms.Textarea(attrs={'rows': 3}),
+                   'modelo_observacoes': forms.Textarea(attrs={'rows': 3})}
 
 
 def agrupar(form):
@@ -48,8 +52,10 @@ def agrupar(form):
 class NotaForm(forms.ModelForm):
     class Meta:
         model = Nota
-        fields = ['regra', 'participante', 'informacoes', 'referencias']
-        widgets = {'referencias': forms.Textarea(attrs={'rows': 2}), 'informacoes': forms.Textarea(attrs={'rows': 2})}
+        fields = ['regra', 'participante', 'empenho_numero', 'entrega_em', 'programa_entrega', 'recibos', 'informacoes',
+                  'referencias']
+        widgets = {'referencias': forms.Textarea(attrs={'rows': 2}), 'informacoes': forms.Textarea(attrs={'rows': 2}),
+                   'recibos': forms.Textarea(attrs={'rows': 2}), 'entrega_em': DATA}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -116,3 +122,9 @@ class ItemForm(forms.ModelForm):
     class Meta:
         model = ItemNota
         fields = ['produto', 'quantidade', 'valor_unitario', 'descricao']
+
+
+class ProgramaEntregaForm(forms.ModelForm):
+    class Meta:
+        model = ProgramaEntrega
+        fields = ['nome', 'descricao', 'ativo']

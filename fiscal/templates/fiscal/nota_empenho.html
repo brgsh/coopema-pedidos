@@ -1,0 +1,35 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Nota do empenho{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'fiscal_nota_nova' %}?tipo=1">← Nova nota</a><h1>Nota de venda do empenho</h1>
+  <p>Soma as entregas dos cooperados no período, por produto; as observações saem preenchidas (empenho, entrega, programa, recibos, produtores e CAF).</p></div></div>
+{% include 'fiscal/_abas.html' %}
+{% if pendente %}<div class="aviso aviso-atencao">Já existe uma nota pendente: <a href="{% url 'fiscal_nota' pendente.pk %}"><strong>{{ pendente }}</strong></a>. Termine ou exclua antes.</div>{% else %}
+<form method="get" class="filtros" style="flex-wrap:wrap;">
+  <select name="empenho" required aria-label="Empenho" style="max-width:24rem;"><option value="">Escolha o empenho</option>{% for e in empenhos %}<option value="{{ e.pk }}" {% if e == empenho %}selected{% endif %}>{{ e.numero }} — {{ e.comprador }} ({{ e.inicio|date:"d/m" }} a {{ e.fim|date:"d/m/Y" }})</option>{% endfor %}</select>
+  <label>entregas de <input type="date" name="de" value="{{ inicio|date:'Y-m-d' }}"></label><label>até <input type="date" name="ate" value="{{ fim|date:'Y-m-d' }}"></label>
+  <button class="btn btn-secondary">Ver entregas</button>
+</form>
+{% if empenho %}
+<form method="post" class="card">
+  {% csrf_token %}<input type="hidden" name="empenho" value="{{ empenho.pk }}"><input type="hidden" name="de" value="{{ inicio|date:'Y-m-d' }}"><input type="hidden" name="ate" value="{{ fim|date:'Y-m-d' }}">
+  <div class="card-tabela tabela" style="margin-bottom:1rem;"><table>
+    <thead><tr><th></th><th>Entrega</th><th>Produto</th><th>Cooperado</th><th>CAF</th><th class="num">Quantidade</th><th class="num">Preço</th></tr></thead>
+    <tbody>{% for f in entregas %}<tr><td><input type="checkbox" name="entrega" value="{{ f.pk }}" checked aria-label="Incluir"></td><td>{{ f.data_entrega|date:"d/m/Y" }}</td><td>{{ f.produto }}</td><td>{{ f.cooperado }}</td><td>{{ f.unidade.caf_numero|default:"—" }}</td>
+      <td class="num">{% if f.quantidade_aceita != None %}{{ f.quantidade_aceita|floatformat:"-2" }}{% else %}{{ f.quantidade_entregue|floatformat:"-2" }}{% endif %} {{ f.produto.unidade }}</td><td class="num">{{ f.preco|reais }}</td></tr>
+    {% empty %}<tr><td colspan="7" class="vazio">Nenhuma entrega recebida no período sem nota (programa {{ empenho.comprador.programa }}).</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if entregas %}
+  <div class="grade-form">
+    <div class="campo"><label for="e-r">Operação</label><select id="e-r" name="regra" required>{% for r in regras %}<option value="{{ r.pk }}" {% if r == sugerida %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}</select></div>
+    <div class="campo"><label for="e-p">Programa</label><select id="e-p" name="programa"><option value="">—</option>{% for p in programas %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select><div class="ajuda"><a href="{% url 'fiscal_programas' %}">Cadastrar programas</a></div></div>
+    <div class="campo"><label for="e-d">Entrega em</label><input id="e-d" type="date" name="entrega_em" value="{{ fim|date:'Y-m-d' }}"></div>
+    <div class="campo largo"><label for="e-rc">Recibos de entrega</label><textarea id="e-rc" name="recibos" rows="2" placeholder="6402; 6403; 6404 ..."></textarea><div class="ajuda">Números separados por espaço, vírgula ou ponto e vírgula.</div></div>
+  </div>
+  <button class="btn btn-primary">Criar a nota do empenho {{ empenho.numero }}</button>
+  {% endif %}
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -24,9 +24,10 @@ from pedidos.models import Cliente, Pedido, Produto
 from pedidos.perfis import pode, requer
 
 from . import conferencia, historico, leitura, nfe, sefaz, servicos
-from .forms import (ConfiguracaoForm, ItemForm, NotaForm, NovaNotaForm, ParticipanteForm, ProdutoFiscalForm,
+from .forms import (ConfiguracaoForm, ItemForm, NotaForm, NovaNotaForm, ParticipanteForm, ProdutoFiscalForm, ProgramaEntregaForm,
                     ReferenciaProdutorForm, RegraForm, agrupar)
 from .models import (ENTRADA, SAIDA, Configuracao, Inutilizacao, ItemNota, Nota, NotaAnterior, Participante, ProdutoFiscal,
+                     ProgramaEntrega,
                      RegraFiscal)
 
 AREA = {'area': 'fiscal'}
@@ -210,7 +211,7 @@ def nota(request, nota_id):
     else:
         itens_xml, resumo = None, conferencia.impostos(n)
         obs_icms = regra.observacao_icms
-        obs_demais = '\n'.join(t for t in (regra.informacoes, nfe.texto_funrural(regra, resumo['total']), n.informacoes) if t)
+        obs_demais = nfe.informacoes_complementares(n, resumo['total'])
     ordem = Nota.objects.annotate(quando=Coalesce('emissao', 'criado_em'))
     quando = n.emissao or n.criado_em
     anterior = (ordem.filter(Q(quando__lt=quando) | Q(quando=quando, pk__lt=n.pk)).order_by('-quando', '-pk')
@@ -413,3 +414,52 @@ def cadastros(request):
                  sem_conferir=RegraFiscal.objects.filter(ativa=True, conferida=False).count(),
                  participantes=Participante.objects.count(), produtos_sem_ncm=Produto.objects.filter(
                      ativo=True, fiscal__isnull=True).count(), inutilizacoes=Inutilizacao.objects.count())
+
+
+@requer('fiscal.emitir')
+def nota_do_empenho(request):
+    """Nota de venda de um empenho (SMED, GHC, CONAB): as entregas do período, o programa e os recibos."""
+    from fornecimentos.models import Empenho
+    pendente = servicos.pendente()
+    fonte = request.POST if request.method == 'POST' else request.GET
+    empenho = Empenho.objects.select_related('comprador').filter(pk=fonte.get('empenho') or 0).first()
+    try:
+        inicio = date.fromisoformat(fonte.get('de')) if fonte.get('de') else (empenho.inicio if empenho else None)
+        fim = date.fromisoformat(fonte.get('ate')) if fonte.get('ate') else (empenho.fim if empenho else None)
+    except ValueError:
+        inicio = fim = None
+    entregas = servicos.entregas_do_empenho(empenho, inicio, fim) if empenho and inicio and fim else []
+    if request.method == 'POST' and empenho:
+        try:
+            regra = RegraFiscal.objects.filter(pk=request.POST.get('regra') or 0, tipo=SAIDA).first()
+            if regra is None:
+                raise ValidationError('Escolha a operação.')
+            entrega_em = date.fromisoformat(request.POST['entrega_em']) if request.POST.get('entrega_em') else None
+            nota = servicos.nota_do_empenho(
+                empenho, regra, request.user, entregas.filter(pk__in=request.POST.getlist('entrega')), entrega_em=entrega_em,
+                programa=ProgramaEntrega.objects.filter(pk=request.POST.get('programa') or 0).first(),
+                recibos=request.POST.get('recibos', ''))
+        except ValidationError as erro:
+            _mensagens(request, erro)
+        else:
+            messages.success(request, 'Nota do empenho criada: confira os itens e as observações.')
+            return redirect(f'{reverse("fiscal_nota", args=[nota.pk])}#observacoes')
+    regras = RegraFiscal.objects.filter(ativa=True, tipo=SAIDA, finalidade=1)
+    sugerida = regras.exclude(modelo_observacoes='').first()
+    return _tela(request, 'nota_empenho.html', 'nova', pendente=pendente, empenho=empenho, inicio=inicio, fim=fim,
+                 entregas=entregas, empenhos=Empenho.objects.select_related('comprador').order_by('-inicio')[:100],
+                 regras=regras, sugerida=sugerida, programas=ProgramaEntrega.objects.filter(ativo=True))
+
+
+@requer('fiscal.ver')
+def programas(request):
+    form = ProgramaEntregaForm(request.POST or None)
+    if request.method == 'POST':
+        if not pode(request.user, 'fiscal.configurar'):
+            raise Http404
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Programa cadastrado.')
+            return redirect('fiscal_programas')
+        _erros(request, form)
+    return _tela(request, 'programas.html', 'programas', form=form, programas=ProgramaEntrega.objects.annotate(n=Count('notas')))

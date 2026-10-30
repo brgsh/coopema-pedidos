@@ -17,8 +17,8 @@ from pathlib import Path
 from django.db import transaction
 from lxml import etree
 
-from .models import (Configuracao, ItemNota, Nota, NotaAnterior, Participante, ProdutoFiscal, ReferenciaProdutor,
-                     RegraFiscal)
+from .models import (Configuracao, ItemNota, Nota, NotaAnterior, Participante, ProdutoFiscal, ProgramaEntrega,
+                     ReferenciaProdutor, RegraFiscal)
 
 NS = '{http://www.portalfiscal.inf.br/nfe}'
 AUTORIZADA = ('100', '150')
@@ -99,6 +99,38 @@ def ler(caminhos, cnpj):
 
 # ─── O que se aprende das notas ──────────────────────────────────────────────
 
+MARCADORES = ('DEPOSITO EM FAVOR', 'Recolhido IRPJ', 'Recolhido FUNRURAL', 'RECIBOS:', 'PRODUTORES:')
+MODELO_PREFEITURA = ('DEPOSITO EM FAVOR DESTE EMITENTE: [[banco]]. AQUISICAO DE ALIMENTO ESCOLAR PARA ESCOLAS MUNICIPAIS '
+                     'CONFORME EMPENHO No [[empenho]]. Entrega em: [[entrega]]. Programa: [[programa]].')
+
+
+def _fixo(texto):
+    """A parte fixa das observações: tudo antes do primeiro trecho que muda de nota para nota."""
+    corte = min([texto.find(m) for m in MARCADORES if m in texto] or [len(texto)])
+    return re.sub(r'\s+', ' ', texto[:corte]).strip()
+
+
+def programa(nome):
+    """Nome único do programa, que nas notas foi escrito de vários jeitos (EMEFs, EMEIS, Quilombilas, "- Entrega: ...")."""
+    n = re.split(r' - | ENTREGA', _normal(nome))[0].strip()
+    for prefixo, canonico in (('EMEF', 'EMEF'), ('EMEI', 'EMEI'), ('EJA', 'EJA'), ('FILANTROP', 'FILANTROPICAS'),
+                              ('QUILOMB', 'QUILOMBOLAS')):
+        if n.startswith(prefixo):
+            return canonico
+    return n
+
+
+def _variaveis(texto):
+    """Empenho, entrega, programa, recibos, banco e IRPJ escritos nas observações (notas da prefeitura)."""
+    t = re.sub(r'\s+', ' ', texto)
+    achar = lambda padrao: (re.search(padrao, t) or [None, ''])[1].strip()
+    entrega = achar(r'Entrega(?: em)?:? ?(\d{2}/\d{2}/\d{4})')
+    return {'banco': achar(r'DEPOSITO EM FAVOR DESTE EMITENTE: ?(.+?)\. (?:AQUISICAO|[A-Z]{4,})'),
+            'empenho': achar(r'EMPENHO No ?([\w/.-]+?)\.?(?: |$)'), 'programa': programa(achar(r'Programa: ?([^.]+?)\.')),
+            'entrega': datetime.strptime(entrega, '%d/%m/%Y').date() if entrega else None,
+            'recibos': achar(r'RECIBOS: ?([\d; ]+)'), 'irpj': achar(r'Recolhido IRPJ de ([\d,]+)%').replace(',', '.')}
+
+
 def _valores_da_nota(inf):
     """Os campos da conferência numa nota (por item quando é do item)."""
     dest = inf.find(f'{NS}dest')
@@ -119,6 +151,7 @@ def estatisticas(infs):
     campos = defaultdict(Counter)
     notas = itens = refs = 0
     textos_fisco, textos, funrural, governo, aliquotas = Counter(), Counter(), Counter(), Counter(), Counter()
+    prefeitura = Counter()
     ultima = ''
     for inf in infs:
         notas += 1
@@ -135,12 +168,21 @@ def estatisticas(infs):
         achado = re.search(r'FUNRURAL de ([\d,]+)%', cpl)
         if achado:
             funrural[achado.group(1).replace(',', '.')] += 1
-        textos[re.sub(r'Recolhido FUNRURAL.*', '', cpl).strip()] += 1
+        textos[_fixo(cpl)] += 1
+        variaveis = _variaveis(cpl)
+        if 'DEPOSITO EM FAVOR' in cpl:
+            prefeitura['deposito'] += 1
+        if variaveis['banco']:
+            prefeitura['banco:' + variaveis['banco']] += 1
+        if variaveis['irpj']:
+            prefeitura['irpj:' + variaveis['irpj']] += 1
+        if variaveis['recibos']:
+            prefeitura['recibos'] += 1
         governo[_x(inf, 'ide/gCompraGov/tpEnteGov')] += 1
         refs += inf.find(f'{NS}ide/{NS}NFref') is not None
     return {'notas': notas, 'itens': itens, 'campos': {c: dict(v) for c, v in campos.items()}, 'ultima': ultima,
             'com_referencia': refs, '_textos_fisco': textos_fisco, '_textos': textos, '_funrural': funrural,
-            '_governo': governo, '_aliquotas': aliquotas}
+            '_governo': governo, '_aliquotas': aliquotas, '_prefeitura': prefeitura}
 
 
 def _predominante(contagem, padrao=''):
@@ -175,6 +217,7 @@ def criar_regras(autorizadas, canceladas=()):
         est = estatisticas(infs)
         campos = {c: Counter(v) for c, v in est['campos'].items()}
         historico = {k: v for k, v in est.items() if not k.startswith('_')}
+        historico['bancos'] = {k[6:]: v for k, v in est['_prefeitura'].items() if k.startswith('banco:')}
         regra = RegraFiscal.objects.filter(nome=natureza, tipo=tipo).first()
         if regra and regra.conferida:
             regra.historico = historico
@@ -204,6 +247,17 @@ def criar_regras(autorizadas, canceladas=()):
             historico=historico, conferida=False)
         if dados['cst_icms'] == '90':
             dados['cbenef'] = 'SEM CBENEF'
+        pref, metade = est['_prefeitura'], est['notas'] / 2
+        venda = tipo == 1 and finalidade == 1
+        if venda and pref['deposito'] > metade:  # notas da prefeitura: bloco de depósito, empenho, entrega e programa
+            dados['modelo_observacoes'] = MODELO_PREFEITURA
+            dados['listar_produtores'] = True
+            dados['prazo_pagamento'] = 0
+        irpj = Counter({k[5:]: v for k, v in pref.items() if k.startswith('irpj:')})
+        if venda and sum(irpj.values()) > metade:
+            dados['irpj'] = Decimal(_predominante(irpj))
+        if venda and pref['recibos'] > metade:
+            dados['listar_recibos'] = True
         if regra:
             for campo, valor in dados.items():
                 setattr(regra, campo, valor)
@@ -220,6 +274,109 @@ def criar_regras(autorizadas, canceladas=()):
     if criadas:  # as regras de ponto de partida, nunca conferidas nem usadas, saem de cena
         RegraFiscal.objects.filter(conferida=False, historico={}, notas__isnull=True).update(ativa=False)
     return regras, criadas, atualizadas
+
+
+PROGRAMAS = {'PNAE Estadual': ('ALIMENTACAO ESCOLAR',), 'PNAE Municipal': ('PNAE', 'PORTO ALEGRE', 'MUNICIPIO'),
+             'GHC': ('HOSPITAL', 'CONCEICAO'), 'CONAB PAA': ('PAA', 'FOME ZERO', 'SEGURANCA', 'CONAB')}
+
+
+def _programa_do_comprador(natureza, nome, ie):
+    """O programa do comprador criado a partir das notas (a gestão confere depois)."""
+    from fornecimentos.models import Programa
+    texto = _normal(natureza + ' ' + nome)
+    if 'MUNICIPIO' in texto or 'PORTO ALEGRE' in texto or 'PNAE' in _normal(natureza) and ie != '1':
+        sigla = 'PNAE Municipal'
+    elif 'HOSPITAL' in texto or 'CONCEICAO' in texto:
+        sigla = 'GHC'
+    elif 'ALIMENTACAO ESCOLAR' in _normal(natureza):
+        sigla = 'PNAE Estadual'
+    else:
+        sigla = 'CONAB PAA'
+    return Programa.objects.filter(sigla=sigla).first() or Programa.objects.order_by('pk').first()
+
+
+def _formatar_documento(d):
+    if len(d) == 14:
+        return f'{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}'
+    return d
+
+
+def ligar_cadastros(participantes, naturezas):
+    """
+    Os destinatários são os compradores e cooperados do sistema: liga cada um, cria o comprador que falta (com o programa
+    deduzido da operação) e o cooperado de cada produtor das notas de entrada. Devolve (compradores novos, cooperados novos).
+    """
+    from cooperados.models import Cooperado
+    from fornecimentos.models import Comprador
+    compradores = cooperados = 0
+    for documento, p in participantes.items():
+        if len(documento) == 11:
+            if p.cooperado_id:
+                continue
+            cooperado = Cooperado.objects.filter(cpf=documento).first()
+            if cooperado is None:
+                endereco = f'{p.logradouro}, {p.numero}' + (f' — {p.complemento}' if p.complemento else '') + \
+                           f', {p.bairro}, {p.municipio}/{p.uf}, CEP {p.cep}'
+                cooperado = Cooperado.objects.create(
+                    nome=p.nome, cpf=documento, endereco=endereco, telefone=p.telefone, situacao=Cooperado.ATIVO,
+                    observacoes=f'Cadastrado a partir das notas fiscais de entrada (IE de produtor {p.ie}). '
+                                'Falta a CAF e a unidade produtiva.')
+                cooperados += 1
+            if not hasattr(cooperado, 'fiscal'):
+                p.cooperado = cooperado
+                p.save(update_fields=['cooperado'])
+        else:
+            if p.cliente_id or p.comprador_id:
+                continue
+            comprador = next((c for c in Comprador.objects.filter(fiscal__isnull=True)
+                              if ''.join(x for x in c.documento if x.isdigit()) == documento), None)
+            if comprador is None:
+                natureza = naturezas.get(documento, '')
+                comprador = Comprador.objects.create(
+                    nome=p.nome[:200], documento=_formatar_documento(documento),
+                    programa=_programa_do_comprador(natureza, p.nome, str(p.indicador_ie)),
+                    observacoes='Cadastrado a partir das notas fiscais emitidas. Confira o programa.')
+                compradores += 1
+            elif not comprador.documento:
+                comprador.documento = _formatar_documento(documento)
+                comprador.save(update_fields=['documento'])
+            p.comprador = comprador
+            p.save(update_fields=['comprador'])
+    return compradores, cooperados
+
+
+def dados_do_emitente(autorizadas):
+    """Razão social, nome fantasia, endereço e telefone como na nota de produção mais recente (cadastro da SEFAZ)."""
+    producao = [inf for inf, _, _ in autorizadas.values() if _x(inf, 'ide/tpAmb') == '1']
+    if not producao:
+        return False
+    emit = max(producao, key=lambda inf: _x(inf, 'ide/dhEmi')).find(f'{NS}emit')
+    cfg = Configuracao.atual()
+    for campo, caminho, tamanho in (('razao_social', 'xNome', 60), ('nome_fantasia', 'xFant', 60),
+                                    ('logradouro', 'enderEmit/xLgr', 60), ('numero', 'enderEmit/nro', 60),
+                                    ('complemento', 'enderEmit/xCpl', 60), ('bairro', 'enderEmit/xBairro', 60),
+                                    ('codigo_municipio', 'enderEmit/cMun', 7), ('municipio', 'enderEmit/xMun', 60),
+                                    ('uf', 'enderEmit/UF', 2), ('cep', 'enderEmit/CEP', 8), ('telefone', 'enderEmit/fone', 14),
+                                    ('ie', 'IE', 14)):
+        valor = _x(emit, caminho)[:tamanho]
+        if valor:
+            setattr(cfg, campo, valor)
+    cfg._change_reason = 'emitente como nas notas autorizadas (cadastro da SEFAZ)'
+    cfg.save()
+    return True
+
+
+def dados_bancarios(regras):
+    """A conta de depósito mais usada nas notas da prefeitura, se a Configuração ainda não tiver."""
+    cfg = Configuracao.atual()
+    contas = Counter()
+    for regra in regras.values():
+        for chave, n in (regra.historico.get('bancos') or {}).items():
+            contas[chave] += n
+    if contas and not cfg.dados_bancarios:
+        cfg.dados_bancarios = contas.most_common(1)[0][0][:120]
+        cfg.save(update_fields=['dados_bancarios'])
+    return cfg.dados_bancarios
 
 
 def cadastrar_participantes(autorizadas):
@@ -302,7 +459,12 @@ def criar_notas(autorizadas, canceladas, regras, participantes, produtos):
         natureza, tipo = _x(inf, 'ide/natOp')[:60], int(_x(inf, 'ide/tpNF'))
         refs = [r.text for r in inf.iter(f'{NS}refNFe')]
         nfe = inf.getparent()
+        variaveis = _variaveis(_x(inf, 'infAdic/infCpl'))
+        programa = (ProgramaEntrega.objects.get_or_create(nome=variaveis['programa'][:60])[0]
+                    if variaveis['programa'] else None)
         nota = Nota.objects.create(
+            empenho_numero=variaveis['empenho'][:50], entrega_em=variaveis['entrega'], programa_entrega=programa,
+            recibos=variaveis['recibos'].strip(' ;'),
             tipo=tipo, regra=regras[(natureza, tipo)], participante=participantes[_x(dest, 'CNPJ') or _x(dest, 'CPF')],
             ambiente=int(_x(inf, 'ide/tpAmb') or 1), serie=int(_x(inf, 'ide/serie')), numero=int(_x(inf, 'ide/nNF')),
             codigo_numerico=_x(inf, 'ide/cNF'), chave=chave, emissao=_data(_x(inf, 'ide/dhEmi')),
@@ -357,13 +519,22 @@ def importar_tudo(caminhos, cnpj):
     resumo = dict(contagem)
     regras, criadas, atualizadas = criar_regras(autorizadas, canceladas)
     participantes, novos = cadastrar_participantes(autorizadas)
+    naturezas = {}
+    for inf, _, _ in autorizadas.values():
+        dest = inf.find(f'{NS}dest')
+        naturezas.setdefault(_x(dest, 'CNPJ'), _x(inf, 'ide/natOp'))
+    compradores, cooperados = ligar_cadastros(participantes, naturezas)
+    dados_do_emitente(autorizadas)
+    banco = dados_bancarios(regras)
     produtos, ncm = cadastrar_ncm(autorizadas)
     resumo['notas novas'] = criar_notas(autorizadas, canceladas, regras, participantes, produtos)
     NotaAnterior.objects.all().delete()
     serie, proximo, ie = acertar_numeracao()
     resumo.update({'notas autorizadas lidas': len(autorizadas), 'canceladas': len(canceladas & set(autorizadas)),
                    'regras criadas': criadas, 'regras atualizadas': atualizadas, 'destinatários': len(participantes),
-                   'destinatários novos': novos, 'produtos com NCM gravado': ncm, 'série': serie, 'próxima nota': proximo,
+                   'destinatários novos': novos, 'compradores criados': compradores, 'cooperados criados': cooperados,
+                   'conta para depósito': banco, 'programas da entrega': ProgramaEntrega.objects.count(),
+                   'produtos com NCM gravado': ncm, 'série': serie, 'próxima nota': proximo,
                    'IE gravada': ie or ''})
     return resumo
 

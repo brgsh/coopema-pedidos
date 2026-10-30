@@ -13,6 +13,11 @@
 </div>
 {% if tipo == None %}<p class="discreto">Escolha o tipo. Para devolver uma nota autorizada, abra a nota e use "Gerar devolução".</p>{% else %}
 
+{% if tipo == 1 %}
+<div class="card" style="margin-bottom:1rem;"><h2 class="secao" style="margin-top:0;font-size:1rem;">A partir de um empenho</h2>
+  <p class="discreto">Prefeitura de Gravataí (SMED), GHC, CONAB: soma as entregas do período e preenche empenho, entrega, programa, recibos e produtores.</p>
+  <a class="btn btn-secondary btn-sm" href="{% url 'fiscal_nota_empenho' %}">Nota do empenho</a></div>
+{% endif %}
 {% if tipo == 1 and pedidos %}
 <form method="post" action="{% url 'fiscal_gerar' 'pedido' %}" class="card" style="margin-bottom:1rem;">
   {% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">

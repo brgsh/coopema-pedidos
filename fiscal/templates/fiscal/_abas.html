@@ -1,13 +1,14 @@
 <nav class="abas" aria-label="Notas fiscais">
   <a href="{% url 'fiscal_notas' %}" {% if aba == 'notas' %}class="ativo" aria-current="page"{% endif %}>Notas</a>
   {% if 'fiscal.emitir' in permissoes %}<a href="{% url 'fiscal_nota_nova' %}" {% if aba == 'nova' %}class="ativo" aria-current="page"{% endif %}>+ Nova nota</a>{% endif %}
-  <a href="{% url 'fiscal_cadastros' %}" {% if aba in 'cadastros regras produtos participantes configuracao inutilizacoes' %}class="ativo" aria-current="page"{% endif %}>Cadastros</a>
+  <a href="{% url 'fiscal_cadastros' %}" {% if aba in 'cadastros regras produtos participantes configuracao inutilizacoes programas' %}class="ativo" aria-current="page"{% endif %}>Cadastros</a>
 </nav>
-{% if aba in 'cadastros regras produtos participantes configuracao inutilizacoes' and aba != 'cadastros' %}
+{% if aba in 'cadastros regras produtos participantes configuracao inutilizacoes programas' and aba != 'cadastros' %}
 <nav class="abas" aria-label="Cadastros da nota fiscal" style="font-size:.9em;margin-top:-.5rem;">
   <a href="{% url 'fiscal_regras' %}" {% if aba == 'regras' %}class="ativo"{% endif %}>Operações (regras fiscais)</a>
   <a href="{% url 'fiscal_produtos' %}" {% if aba == 'produtos' %}class="ativo"{% endif %}>Produtos (NCM)</a>
   <a href="{% url 'fiscal_participantes' %}" {% if aba == 'participantes' %}class="ativo"{% endif %}>Dados fiscais de compradores e cooperados</a>
+  <a href="{% url 'fiscal_programas' %}" {% if aba == 'programas' %}class="ativo"{% endif %}>Programas da entrega</a>
   <a href="{% url 'fiscal_inutilizacoes' %}" {% if aba == 'inutilizacoes' %}class="ativo"{% endif %}>Inutilização</a>
   <a href="{% url 'fiscal_configuracao' %}" {% if aba == 'configuracao' %}class="ativo"{% endif %}>Configuração</a>
 </nav>

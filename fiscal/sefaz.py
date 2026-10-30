@@ -29,6 +29,7 @@ from .models import PRODUCAO, CartaCorrecao, Configuracao, Inutilizacao, Nota
 
 NS = nfe.NS
 RAIZ_ICP = Path(__file__).resolve().parent / 'certificados' / 'icp-brasil-raiz-v10.pem'
+LOGO = Path(__file__).resolve().parent.parent / 'pedidos' / 'static' / 'pedidos' / 'logo-completa.jpg'
 TEMPO_LIMITE = 40  # segundos
 AUTORIZADA = ('100', '150')
 DENEGADA = ('110', '205', '301', '302', '303')
@@ -380,5 +381,5 @@ def danfe(nota):
     if nota.status not in (Nota.AUTORIZADA, Nota.CANCELADA) or not nota.xml_autorizado:
         raise ValidationError('O DANFE sai só de nota autorizada.')
     from brazilfiscalreport.danfe import Danfe, DanfeConfig
-    config = DanfeConfig(watermark_cancelled=nota.status == Nota.CANCELADA)
+    config = DanfeConfig(watermark_cancelled=nota.status == Nota.CANCELADA, logo=str(LOGO) if LOGO.exists() else None)
     return bytes(Danfe(xml=nota.xml_autorizado, config=config).output())

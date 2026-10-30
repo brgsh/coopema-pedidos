@@ -1,0 +1,9 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Programas da entrega{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Notas fiscais</h1><p>Programas que aparecem na nota (ex.: EMEF) — base dos futuros recibos de entrega</p></div></div>
+{% include 'fiscal/_abas.html' %}
+<div class="lista" style="margin-bottom:1rem;">{% for p in programas %}<div class="linha-lista"><div class="info"><div class="titulo">{{ p.nome }}{% if not p.ativo %} <span class="selo selo-cancelado">inativo</span>{% endif %}</div><div class="discreto">{{ p.descricao }} · {{ p.n }} nota{{ p.n|pluralize }}</div></div></div>
+{% empty %}<div class="card"><p class="vazio">Nenhum programa.</p></div>{% endfor %}</div>
+{% if 'fiscal.configurar' in permissoes %}<form method="post" class="card grade-form">{% csrf_token %}{% for campo in form %}{% include 'pedidos/cadastros/_campo.html' %}{% endfor %}<div><button class="btn btn-secondary btn-sm">+ Cadastrar programa</button></div></form>{% endif %}
+{% endblock %}

@@ -223,6 +223,19 @@ produtos, dados fiscais de compradores e cooperados, inutilização e configura�
   PIS/COFINS, IBS/CBS, compra governamental, pagamento, observações, entrada do produtor, financeiro), todas
   **"a conferir pela contadora"**; em produção não se emite com operação não conferida. As alíquotas de IBS/CBS do ano
   ficam na Configuração. Antes de assinar, a nota lista só o que impede (NCM, nota do produtor, IE...).
+- **Nota da prefeitura (empenho):** Nova nota → Saída → **Nota do empenho**. Escolhe-se o empenho e o período; o
+  sistema lista as entregas recebidas dos cooperados (marca-se o que entra), e pede o **programa** (EJA, EMEF, EMEI,
+  FILANTROPICAS, QUILOMBOLAS — Cadastros → Programas da entrega), a data da entrega e os **recibos**. A nota soma as
+  entregas por produto e as observações saem montadas, nesta ordem: o texto fixo da operação; "DEPOSITO EM FAVOR DESTE
+  EMITENTE: [conta]. ... EMPENHO No ... Entrega em: ... Programa: ..."; "Recolhido IRPJ de 1,20% ... = R$ ..."
+  (calculado); "RECIBOS: ..."; observações da nota; e **"PRODUTORES: nome (CAF ...)"** de quem entregou. O modelo do
+  bloco, o IRPJ, os recibos e os produtores ficam na operação (Cadastros → Operações → Informações complementares) e a
+  conta de depósito na Configuração.
+- **DANFE** com o logo da COOPEMA, o emitente como no cadastro da SEFAZ (razão social, COOPEMA, RS 020 - KM 16) e a
+  fatura/duplicata (as notas a prazo levam o grupo de cobrança no XML).
+- **Cadastros a partir das notas:** a importação liga cada destinatário ao **comprador** (cria o que falta, com o programa
+  deduzido da operação) e cria o **cooperado** de cada produtor das notas de entrada (nome, CPF, endereço, IE de produtor;
+  a CAF e a unidade produtiva ficam para completar).
 - Importar notas autorizadas de outro sistema (zips de XML), pelo terminal:
   `cd /opt/coopema-pedidos && sudo -u coopema bash -c "set -a; . /etc/coopema-pedidos/env; .venv/bin/python manage.py importar_notas_anteriores /caminho/*.zip"`
 

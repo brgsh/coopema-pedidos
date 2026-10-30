@@ -7,6 +7,7 @@ o sistema só emite em produção com regra conferida. Nada aqui inventa tributa
 partida marcado "a conferir".
 """
 
+import re
 from datetime import timedelta
 from decimal import Decimal
 
@@ -29,6 +30,12 @@ class Configuracao(models.Model):
     CRTS = [(3, 'Regime normal'), (1, 'Simples Nacional'), (2, 'Simples Nacional, excesso de sublimite'), (4, 'MEI')]
 
     ambiente = models.PositiveSmallIntegerField(choices=AMBIENTES, default=HOMOLOGACAO)
+    razao_social = models.CharField('razão social na nota', max_length=60, blank=True,
+                                    help_text='Como no cadastro da SEFAZ. Em branco, usa a dos Dados da cooperativa.')
+    nome_fantasia = models.CharField(max_length=60, blank=True, default='COOPEMA')
+    dados_bancarios = models.CharField(
+        'conta para depósito', max_length=120, blank=True,
+        help_text='Ex.: BANCO CRESSOL No 133 - AG 5751, CONTA 75467-6. Entra no texto das notas que pedem depósito.')
     ie = models.CharField('inscrição estadual', max_length=14, blank=True, validators=[SO_DIGITOS],
                           help_text='Só números. Sem ela e sem o credenciamento na SEFAZ-RS não se emite.')
     crt = models.PositiveSmallIntegerField('regime tributário (CRT)', choices=CRTS, default=3,
@@ -129,6 +136,16 @@ class RegraFiscal(models.Model):
                                            help_text='Obrigatória quando a forma é "Outros". Ex.: ordem bancária.')
     informacoes = models.TextField('demais observações (informações complementares)', blank=True,
                                    help_text='Ex.: Lei 5.764/71, isenções de IRPJ e CSLL, programa.')
+    modelo_observacoes = models.TextField(
+        'bloco preenchido pela nota', blank=True,
+        help_text='Vem logo depois das demais observações. Campos: [[banco]], [[empenho]], [[entrega]], [[programa]]. '
+                  'Ex.: DEPOSITO EM FAVOR DESTE EMITENTE: [[banco]]. ... EMPENHO No [[empenho]]. Entrega em: [[entrega]]. '
+                  'Programa: [[programa]].')
+    irpj = models.DecimalField('IRPJ retido pelo comprador (%)', max_digits=5, decimal_places=2, default=Decimal('0'),
+                               help_text='Ex.: 1,20 nas vendas a órgão público (IN RFB 1.234/2012). Zero = não informa.')
+    listar_recibos = models.BooleanField('informar os recibos de entrega', default=False)
+    listar_produtores = models.BooleanField('informar os produtores e a CAF no fim', default=False)
+    prazo_pagamento = models.PositiveSmallIntegerField('vencimento da fatura (dias após a emissão)', default=0)
     exige_referencia = models.BooleanField('exige nota referenciada', default=False,
                                            help_text='Entrada da produção: a nota do produtor (talão ou NF-e).')
     funrural = models.DecimalField('FUNRURAL recolhido (%)', max_digits=5, decimal_places=2, default=Decimal('0'),
@@ -150,6 +167,23 @@ class RegraFiscal(models.Model):
 
     def __str__(self):
         return f'{self.nome} (CFOP {self.cfop})'
+
+
+class ProgramaEntrega(models.Model):
+    """Programa da entrega que aparece na nota (ex.: EMEF). Base, no futuro, dos recibos de entrega."""
+
+    nome = models.CharField(max_length=60, unique=True)
+    descricao = models.CharField('descrição', max_length=200, blank=True)
+    ativo = models.BooleanField(default=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Programa da entrega'
+        verbose_name_plural = 'Programas da entrega'
+        ordering = ['-ativo', 'nome']
+
+    def __str__(self):
+        return self.nome
 
 
 class ProdutoFiscal(models.Model):
@@ -235,6 +269,16 @@ class Nota(models.Model):
     status = models.CharField('situação', max_length=20, choices=STATUS, default=RASCUNHO)
     pedido = models.ForeignKey('pedidos.Pedido', on_delete=models.PROTECT, null=True, blank=True, related_name='notas_emitidas',
                                verbose_name='pedido do comprador')
+    empenho = models.ForeignKey('fornecimentos.Empenho', on_delete=models.PROTECT, null=True, blank=True,
+                                related_name='notas_fiscais')
+    empenho_numero = models.CharField('nº do empenho', max_length=50, blank=True,
+                                      help_text='Preenchido pelo empenho escolhido; pode ser digitado.')
+    entrega_em = models.DateField('entrega em', null=True, blank=True)
+    programa_entrega = models.ForeignKey(ProgramaEntrega, on_delete=models.PROTECT, null=True, blank=True,
+                                         related_name='notas', verbose_name='programa')
+    recibos = models.TextField('recibos de entrega', blank=True, help_text='Números separados por espaço, vírgula ou ;')
+    fornecimentos = models.ManyToManyField('fornecimentos.Fornecimento', blank=True, related_name='notas_de_venda',
+                                           help_text='Entregas dos cooperados que esta nota vende.')
     referencias = models.TextField('NF-e referenciadas', blank=True,
                                    help_text='Chaves de acesso (44 números), uma por linha. Ex.: a NF-e do produtor.')
     informacoes = models.TextField('informações complementares', blank=True)
@@ -285,6 +329,9 @@ class Nota(models.Model):
         from django.utils import timezone
         return (self.status == self.AUTORIZADA and self.autorizada_em is not None
                 and (agora or timezone.now()) - self.autorizada_em <= PRAZO_CANCELAMENTO)
+
+    def lista_de_recibos(self):
+        return [r for r in re.split(r'[\s,;]+', self.recibos) if r]
 
     def lista_de_referencias(self):
         return [''.join(c for c in r if c.isdigit()) for r in self.referencias.splitlines() if r.strip()]

@@ -38,6 +38,10 @@
       {% if nota.chave %}<div class="campo largo"><label>Chave de acesso</label><div><code>{{ nota.chave }}</code></div></div>{% endif %}
       {% if nota.protocolo %}<div class="campo"><label>Protocolo</label><div>{{ nota.protocolo }}{% if nota.autorizada_em %} · {{ nota.autorizada_em|date:"d/m/Y H:i" }}{% endif %}</div></div>{% endif %}
       {% if nota.pedido %}<div class="campo"><label>Pedido</label><div>nº {{ nota.pedido.pk }} de {{ nota.pedido.cliente }}</div></div>{% endif %}
+      {% if nota.empenho_numero %}<div class="campo"><label>Empenho</label><div>{{ nota.empenho_numero }}</div></div>{% endif %}
+      {% if nota.entrega_em %}<div class="campo"><label>Entrega em</label><div>{{ nota.entrega_em|date:"d/m/Y" }}</div></div>{% endif %}
+      {% if nota.programa_entrega %}<div class="campo"><label>Programa</label><div>{{ nota.programa_entrega }}</div></div>{% endif %}
+      {% if nota.recibos %}<div class="campo largo"><label>Recibos</label><div>{{ nota.lista_de_recibos|join:"; " }}</div></div>{% endif %}
     </div>
   </div>
   <h2 class="secao">{% if nota.tipo == 1 %}Destinatário{% else %}Remetente (produtor){% endif %}</h2>

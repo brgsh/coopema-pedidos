@@ -262,7 +262,8 @@ class GeracaoETelasTests(Base):
                                                       'aliquota_cofins', 'pagamento', 'descricao_pagamento', 'informacoes',
                                                       'finalidade', 'destinatario_tipo', 'destinatario_ie', 'observacao_icms',
                                                       'cst_ibscbs', 'classificacao_tributaria', 'reducao_ibscbs',
-                                                      'ente_governamental', 'redutor_compra_governamental', 'funrural')}
+                                                      'ente_governamental', 'redutor_compra_governamental', 'funrural',
+                                                      'modelo_observacoes', 'irpj', 'prazo_pagamento')}
         dados.update(consumidor_final='on', conferida='on', ativa='on', a_prazo='on')
         self.assertRedirects(self.client.post(reverse('fiscal_regra', args=[self.venda.pk]), dados),
                              reverse('fiscal_regra', args=[self.venda.pk]))

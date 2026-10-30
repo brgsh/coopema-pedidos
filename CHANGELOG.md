@@ -5,6 +5,13 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: nota da prefeitura de Gravataí, DANFE no modelo e cadastros a partir das notas
+- Nota do empenho: entregas do período somadas por produto, programa da entrega (5, tirados das notas), recibos e
+  observações automáticas na ordem da COOPEMA (texto fixo, depósito/empenho/entrega/programa, IRPJ calculado, recibos,
+  produtores com a CAF).
+- DANFE com logo, emitente como na SEFAZ e fatura/duplicata (grupo de cobrança no XML).
+- Importação cria e liga compradores e cooperados, grava o emitente, a conta de depósito e os programas.
+
 ### Mudou: notas fiscais num banco só, consulta, devolução, impressão e financeiro
 - Notas do sistema anterior viram notas do sistema (sem área separada); consulta com filtros por cliente, tipo,
   operação, situação, período e número.

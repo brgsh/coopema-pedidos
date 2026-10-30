@@ -125,3 +125,34 @@ def entregas_sem_nota(cooperado):
     return (Fornecimento.objects.filter(cooperado=cooperado, status=Fornecimento.CONFERIDO)
             .exclude(itens_de_nota__nota__status__in=ATIVAS).select_related('produto', 'programa')
             .order_by('data_entrega'))
+
+
+def entregas_do_empenho(empenho, inicio, fim):
+    """Entregas dos cooperados no programa do comprador, no período, recebidas e ainda sem nota de venda."""
+    return (Fornecimento.objects.filter(programa=empenho.comprador.programa, data_entrega__range=(inicio, fim),
+                                        status__in=(Fornecimento.ENTREGUE, Fornecimento.CONFERIDO))
+            .exclude(notas_de_venda__status__in=ATIVAS).select_related('produto', 'cooperado', 'unidade')
+            .order_by('data_entrega', 'produto__nome', 'cooperado__nome'))
+
+
+@transaction.atomic
+def nota_do_empenho(empenho, regra, usuario, entregas, *, entrega_em=None, programa=None, recibos=''):
+    """Nota de venda do empenho: soma as entregas por produto e preço e guarda quais foram (para listar os produtores)."""
+    if regra.tipo != SAIDA:
+        raise ValidationError('Escolha uma operação de saída (venda).')
+    entregas = list(entregas)
+    if not entregas:
+        raise ValidationError('Escolha ao menos uma entrega.')
+    nota = nova(regra=regra, participante=_participante(empenho.comprador, 'comprador'), usuario=usuario,
+                empenho=empenho, empenho_numero=empenho.numero, programa_entrega=programa, recibos=recibos,
+                entrega_em=entrega_em or max(f.data_entrega for f in entregas))
+    somas = {}
+    for f in entregas:
+        quantidade = f.quantidade_aceita if f.quantidade_aceita is not None else (f.quantidade_entregue or 0)
+        chave = (f.produto_id, f.preco)
+        somas.setdefault(chave, [f.produto, 0])[1] += quantidade
+    for (_, preco), (produto, quantidade) in sorted(somas.items(), key=lambda kv: kv[1][0].nome):
+        if quantidade:
+            ItemNota.objects.create(nota=nota, produto=produto, quantidade=quantidade, valor_unitario=preco)
+    nota.fornecimentos.set(entregas)
+    return nota

@@ -9,7 +9,7 @@ import os
 import random
 import re
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from functools import lru_cache
 from pathlib import Path
@@ -283,6 +283,49 @@ def texto_funrural(regra, total):
     return f'Recolhido FUNRURAL de {virgula(regra.funrural)}% sobre o valor da NF-e = R$ {virgula(valor)}.'
 
 
+def _virgula(valor):
+    return f'{valor:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
+def produtores_da_nota(nota):
+    """[(nome, CAF)] dos cooperados cujas entregas esta nota vende, sem repetir."""
+    vistos = {}
+    for f in nota.fornecimentos.select_related('cooperado', 'unidade').order_by('cooperado__nome'):
+        caf = (f.unidade.caf_numero if f.unidade_id else '') or ''
+        if not caf and f.cooperado_id:
+            unidade = f.cooperado.unidade_principal()
+            caf = unidade.caf_numero if unidade else ''
+        vistos.setdefault(f.cooperado.nome, f'CAF {caf}' if caf else 'CAF não informada')
+    return list(vistos.items())
+
+
+def informacoes_complementares(nota, total=None):
+    """
+    Texto das informações complementares, na ordem da COOPEMA: demais observações da operação; bloco preenchido pela
+    nota (depósito, empenho, entrega, programa); IRPJ retido; FUNRURAL; RECIBOS; observações desta nota; PRODUTORES.
+    """
+    regra, cfg = nota.regra, Configuracao.atual()
+    total = total if total is not None else sum((i.valor_total() for i in nota.itens.all()), Decimal('0'))
+    partes = [regra.informacoes]
+    if regra.modelo_observacoes:
+        campos = {'banco': cfg.dados_bancarios, 'empenho': nota.empenho_numero or (nota.empenho.numero if nota.empenho_id else ''),
+                  'entrega': f'{nota.entrega_em:%d/%m/%Y}' if nota.entrega_em else '',
+                  'programa': nota.programa_entrega.nome if nota.programa_entrega_id else ''}
+        partes.append(re.sub(r'\[\[(\w+)\]\]', lambda m: campos.get(m.group(1), m.group(0)), regra.modelo_observacoes))
+    if regra.irpj:
+        valor = (total * regra.irpj / 100).quantize(Decimal('0.01'), ROUND_HALF_UP)
+        partes.append(f'Recolhido IRPJ de {_virgula(regra.irpj)}% sobre o valor da NF-e = R$ {_virgula(valor)}.')
+    partes.append(texto_funrural(regra, total))
+    if regra.listar_recibos and nota.lista_de_recibos():
+        partes.append('RECIBOS: ' + '; '.join(nota.lista_de_recibos()) + ';')
+    partes.append(nota.informacoes)
+    if regra.listar_produtores:
+        produtores = produtores_da_nota(nota)
+        if produtores:
+            partes.append('PRODUTORES: ' + '; '.join(f'{nome} ({caf})' for nome, caf in produtores) + '.')
+    return ' '.join(p.strip() for p in partes if p and p.strip())
+
+
 def montar(nota, *, cnpj, razao_social, configuracao=None):
     """XML da NF-e (sem assinatura). Também confere os cadastros e devolve a lista do que falta, se faltar."""
     cfg = configuracao or Configuracao.atual()
@@ -343,7 +386,9 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
 
     emit = _sub(inf, 'emit')
     _sub(emit, 'CNPJ', digitos(cnpj))
-    _sub(emit, 'xNome', _texto(razao_social, 60))
+    _sub(emit, 'xNome', _texto(cfg.razao_social or razao_social, 60))
+    if cfg.nome_fantasia:
+        _sub(emit, 'xFant', _texto(cfg.nome_fantasia, 60))
     _endereco(emit, 'enderEmit', cfg)
     _sub(emit, 'IE', cfg.ie)
     if cfg.im and cfg.cnae:
@@ -413,6 +458,16 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
         _sub(tot.getparent(), 'vNFTot', _dinheiro(total_produtos))
 
     _sub(_sub(inf, 'transp'), 'modFrete', 9)
+    if nota.tipo == 1 and regra.a_prazo and regra.pagamento != '90':
+        cobr = _sub(inf, 'cobr')
+        fat = _sub(cobr, 'fat')
+        for tag, v in (('nFat', nota.numero), ('vOrig', _dinheiro(total_produtos)), ('vDesc', '0.00'),
+                       ('vLiq', _dinheiro(total_produtos))):
+            _sub(fat, tag, v)
+        dup = _sub(cobr, 'dup')
+        vencimento = timezone.localtime(nota.emissao).date() + timedelta(days=regra.prazo_pagamento)
+        for tag, v in (('nDup', '001'), ('dVenc', vencimento.isoformat()), ('vDup', _dinheiro(total_produtos))):
+            _sub(dup, tag, v)
     det_pag = _sub(_sub(inf, 'pag'), 'detPag')
     if regra.pagamento != '90':
         _sub(det_pag, 'indPag', 1 if regra.a_prazo else 0)
@@ -421,8 +476,7 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
         _sub(det_pag, 'xPag', _texto(regra.descricao_pagamento, 60))
     _sub(det_pag, 'vPag', _dinheiro(0 if regra.pagamento == '90' else total_produtos))
 
-    funrural = texto_funrural(regra, total_produtos)
-    informacoes = ' '.join(t.strip() for t in (regra.informacoes, funrural, nota.informacoes) if t and t.strip())
+    informacoes = informacoes_complementares(nota, total_produtos)
     if regra.observacao_icms or informacoes:
         adic = _sub(inf, 'infAdic')
         if regra.observacao_icms:

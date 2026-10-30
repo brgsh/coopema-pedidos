@@ -4,6 +4,7 @@
   <a href="{% url 'fiscal_produtos' %}" {% if aba == 'produtos' %}class="ativo" aria-current="page"{% endif %}>Produtos (NCM)</a>
   <a href="{% url 'fiscal_inutilizacoes' %}" {% if aba == 'inutilizacoes' %}class="ativo" aria-current="page"{% endif %}>Inutilização</a>
   <a href="{% url 'fiscal_regras' %}" {% if aba == 'regras' %}class="ativo" aria-current="page"{% endif %}>Regras fiscais</a>
+  <a href="{% url 'fiscal_anteriores' %}" {% if aba == 'anteriores' %}class="ativo" aria-current="page"{% endif %}>Sistema anterior</a>
   <a href="{% url 'fiscal_configuracao' %}" {% if aba == 'configuracao' %}class="ativo" aria-current="page"{% endif %}>Configuração</a>
 </nav>
 {% if configuracao.ambiente == 2 %}<div class="aviso aviso-info"><strong>Ambiente de homologação (teste):</strong> as notas não têm valor fiscal.</div>{% endif %}

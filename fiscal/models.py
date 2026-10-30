@@ -47,6 +47,14 @@ class Configuracao(models.Model):
     uf = models.CharField('UF', max_length=2, default='RS')
     cep = models.CharField('CEP', max_length=8, default='94251010', validators=[SO_DIGITOS])
     telefone = models.CharField(max_length=14, blank=True, validators=[SO_DIGITOS])
+    # Reforma tributária (EC 132/2023, LC 214/2025): alíquotas de IBS e CBS do ano, iguais para todas as operações.
+    # Em 2026, ano de teste: IBS 0,1% e CBS 0,9%. Atualize a cada ano conforme a legislação.
+    reforma_ano = models.PositiveSmallIntegerField('ano das alíquotas da reforma', default=2026)
+    aliquota_ibs_uf = models.DecimalField('IBS estadual (%)', max_digits=6, decimal_places=4, default=Decimal('0.10'))
+    aliquota_ibs_mun = models.DecimalField('IBS municipal (%)', max_digits=6, decimal_places=4, default=Decimal('0'))
+    aliquota_cbs = models.DecimalField('CBS (%)', max_digits=6, decimal_places=4, default=Decimal('0.90'))
+    informar_ibscbs = models.BooleanField('informar IBS/CBS nas notas', default=True)
+    ncm_historico = models.JSONField('NCM usado no sistema anterior, por nome de produto', default=dict, blank=True)
     # Responsável técnico pelo sistema emissor (grupo infRespTec): sendo sistema próprio, a própria cooperativa.
     resp_cnpj = models.CharField('CNPJ do responsável técnico', max_length=14, blank=True, validators=[SO_DIGITOS])
     resp_contato = models.CharField('contato do responsável técnico', max_length=60, blank=True)
@@ -74,29 +82,58 @@ class RegraFiscal(models.Model):
                 ('07', '07 — isenta'), ('08', '08 — sem incidência'), ('09', '09 — suspensão'),
                 ('49', '49 — outras de saída'), ('70', '70 — aquisição sem crédito'), ('73', '73 — aquisição a alíquota zero'),
                 ('98', '98 — outras de entrada'), ('99', '99 — outras')]
-    PAGAMENTOS = [('90', 'Sem pagamento'), ('15', 'Boleto'), ('03', 'Cartão de crédito'), ('01', 'Dinheiro'),
-                  ('17', 'PIX'), ('18', 'Transferência, TED, DOC'), ('99', 'Outros')]
+    PAGAMENTOS = [('90', 'Sem pagamento'), ('01', 'Dinheiro'), ('02', 'Cheque'), ('03', 'Cartão de crédito'),
+                  ('04', 'Cartão de débito'), ('15', 'Boleto'), ('16', 'Depósito bancário'), ('17', 'PIX'),
+                  ('18', 'Transferência, TED, DOC'), ('99', 'Outros')]
+
+    FINALIDADES = [(1, 'Normal'), (4, 'Devolução de mercadoria')]
+    ENTES = [('', 'Não é compra governamental'), ('1', 'União'), ('2', 'Estado'), ('3', 'Distrito Federal'), ('4', 'Município')]
+    INDICADORES_IE = [('1', 'contribuinte (com IE)'), ('2', 'isento de IE'), ('9', 'não contribuinte')]
 
     nome = models.CharField(max_length=100, help_text='Ex.: Venda ao PNAE estadual, Entrada da produção do associado.')
     tipo = models.PositiveSmallIntegerField(choices=TIPOS)
+    finalidade = models.PositiveSmallIntegerField(choices=FINALIDADES, default=1)
     natureza = models.CharField('natureza da operação', max_length=60)
     cfop = models.CharField('CFOP dentro do estado', max_length=4, validators=[SO_DIGITOS])
     cfop_interestadual = models.CharField('CFOP para outro estado', max_length=4, blank=True, validators=[SO_DIGITOS])
     consumidor_final = models.BooleanField('destinatário é consumidor final', default=True,
                                            help_text='Órgão público que compra para merenda é consumidor final.')
+    destinatario_tipo = models.CharField('destinatário esperado', max_length=4, blank=True,
+                                         choices=[('', 'CPF ou CNPJ'), ('cnpj', 'CNPJ (órgão, empresa)'), ('cpf', 'CPF (produtor)')])
+    destinatario_ie = models.CharField(
+        'situação do destinatário perante o ICMS', max_length=10, blank=True,
+        help_text='Códigos aceitos, separados por vírgula: 1 contribuinte, 2 isento de IE, 9 não contribuinte. '
+                  'A nota avisa se o destinatário não bater.')
     cst_icms = models.CharField('CST do ICMS', max_length=2, choices=CSTS_ICMS)
     aliquota_icms = models.DecimalField('alíquota do ICMS (%)', max_digits=5, decimal_places=2, default=0)
     cbenef = models.CharField('código de benefício fiscal (cBenef)', max_length=10, blank=True,
-                              help_text='Exigido pela SEFAZ-RS em operações isentas, com diferimento ou redução.')
+                              help_text='Quando exigido. As notas anteriores da COOPEMA usam "SEM CBENEF" no CST 90.')
+    observacao_icms = models.TextField('observação do ICMS (texto legal)', blank=True,
+                                       help_text='Vai no campo de interesse do fisco. Ex.: o inciso do RICMS da isenção.')
     cst_pis = models.CharField('CST do PIS', max_length=2, choices=CSTS_PIS)
     aliquota_pis = models.DecimalField('alíquota do PIS (%)', max_digits=5, decimal_places=2, default=0)
     cst_cofins = models.CharField('CST da COFINS', max_length=2, choices=CSTS_PIS)
     aliquota_cofins = models.DecimalField('alíquota da COFINS (%)', max_digits=5, decimal_places=2, default=0)
+    cst_ibscbs = models.CharField('CST do IBS/CBS', max_length=3, default='200')
+    classificacao_tributaria = models.CharField('classificação tributária (cClassTrib)', max_length=6, default='200020')
+    reducao_ibscbs = models.DecimalField('redução da alíquota do IBS/CBS (%)', max_digits=6, decimal_places=2,
+                                         default=Decimal('100'),
+                                         help_text='100 = alíquota efetiva zero (como nas notas da COOPEMA em 2026).')
+    ente_governamental = models.CharField('compra governamental', max_length=1, choices=ENTES, blank=True,
+                                          help_text='Preenche o grupo de compra governamental (ex.: prefeitura).')
+    redutor_compra_governamental = models.DecimalField('redutor da compra governamental (%)', max_digits=6,
+                                                       decimal_places=2, default=Decimal('100'))
     pagamento = models.CharField('forma de pagamento', max_length=2, choices=PAGAMENTOS, default='90')
+    a_prazo = models.BooleanField('pagamento a prazo', default=True)
     descricao_pagamento = models.CharField('descrição do pagamento', max_length=60, blank=True,
                                            help_text='Obrigatória quando a forma é "Outros". Ex.: ordem bancária.')
-    informacoes = models.TextField('informações complementares padrão', blank=True,
-                                   help_text='Vão no fim da nota. Ex.: dispositivo legal da isenção, nº do empenho.')
+    informacoes = models.TextField('demais observações (informações complementares)', blank=True,
+                                   help_text='Ex.: Lei 5.764/71, isenções de IRPJ e CSLL, programa.')
+    exige_referencia = models.BooleanField('exige nota referenciada', default=False,
+                                           help_text='Entrada da produção: a nota do produtor (talão ou NF-e).')
+    funrural = models.DecimalField('FUNRURAL recolhido (%)', max_digits=5, decimal_places=2, default=Decimal('0'),
+                                   help_text='Na entrada do produtor pessoa física. Zero = não informa.')
+    historico = models.JSONField('como foi emitida no sistema anterior', default=dict, blank=True)
     conferida = models.BooleanField('conferida pela contadora', default=False,
                                     help_text='Sem esta marca a regra só serve em homologação (teste).')
     ativa = models.BooleanField(default=True)
@@ -194,8 +231,8 @@ class Nota(models.Model):
     status = models.CharField('situação', max_length=20, choices=STATUS, default=RASCUNHO)
     pedido = models.ForeignKey('pedidos.Pedido', on_delete=models.PROTECT, null=True, blank=True, related_name='notas_emitidas',
                                verbose_name='pedido do comprador')
-    referencias = models.TextField('notas referenciadas', blank=True,
-                                   help_text='Chaves de acesso (44 números), uma por linha. Ex.: a nota do produtor.')
+    referencias = models.TextField('NF-e referenciadas', blank=True,
+                                   help_text='Chaves de acesso (44 números), uma por linha. Ex.: a NF-e do produtor.')
     informacoes = models.TextField('informações complementares', blank=True)
     valor_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     xml = models.TextField('XML assinado', blank=True)
@@ -304,3 +341,50 @@ class Inutilizacao(models.Model):
 
     def __str__(self):
         return f'Inutilização {self.inicio}–{self.fim}, série {self.serie}'
+
+
+class ReferenciaProdutor(models.Model):
+    """Nota de produtor em talão (modelo 04) referenciada na nota de entrada."""
+
+    nota = models.ForeignKey(Nota, on_delete=models.CASCADE, related_name='referencias_produtor')
+    uf = models.CharField('UF', max_length=2, default='RS')
+    emissao = models.DateField('emissão', help_text='Só o mês e o ano vão na nota.')
+    cpf = models.CharField('CPF do produtor', max_length=11, validators=[SO_DIGITOS])
+    ie = models.CharField('inscrição estadual do produtor', max_length=14, validators=[SO_DIGITOS])
+    modelo = models.CharField(max_length=2, default='04', choices=[('04', '04 — talão de produtor'), ('01', '01 — nota modelo 1')])
+    serie = models.PositiveIntegerField('série')
+    numero = models.PositiveIntegerField('número')
+
+    class Meta:
+        verbose_name = 'Nota de produtor referenciada'
+        verbose_name_plural = 'Notas de produtor referenciadas'
+
+    def __str__(self):
+        return f'Nota de produtor {self.numero}, série {self.serie}'
+
+
+class NotaAnterior(models.Model):
+    """Nota autorizada no sistema anterior (importada dos XMLs): consulta e base das regras fiscais."""
+
+    chave = models.CharField(max_length=44, unique=True)
+    serie = models.PositiveSmallIntegerField()
+    numero = models.PositiveIntegerField()
+    emissao = models.DateTimeField()
+    tipo = models.PositiveSmallIntegerField(choices=TIPOS)
+    natureza = models.CharField(max_length=60)
+    cfop = models.CharField(max_length=4)
+    nome = models.CharField('destinatário / remetente', max_length=60)
+    documento = models.CharField(max_length=14)
+    valor = models.DecimalField(max_digits=14, decimal_places=2)
+    protocolo = models.CharField(max_length=20)
+    cancelada = models.BooleanField(default=False)
+    xml = models.TextField()
+
+    class Meta:
+        verbose_name = 'Nota do sistema anterior'
+        verbose_name_plural = 'Notas do sistema anterior'
+        ordering = ['-emissao']
+        indexes = [models.Index(fields=['natureza', 'tipo'])]
+
+    def __str__(self):
+        return f'NF-e {self.numero} ({self.natureza})'

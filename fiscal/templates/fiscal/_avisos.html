@@ -1,0 +1,1 @@
+{% for a in avisos %}<div class="aviso {% if a.nivel == 'erro' %}aviso-perigo{% elif a.nivel == 'atencao' %}aviso-atencao{% else %}aviso-info{% endif %}" style="margin-bottom:.4rem;">{% if a.nivel == 'ok' %}✓ {% elif a.nivel == 'erro' %}✗ {% else %}⚠ {% endif %}{{ a.texto }}</div>{% endfor %}

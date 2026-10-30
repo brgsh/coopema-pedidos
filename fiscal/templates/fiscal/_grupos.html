@@ -1,0 +1,6 @@
+{% for titulo, campos in grupos %}
+<fieldset class="card" style="margin-bottom:.75rem;">
+  <legend style="font-weight:600;padding:0 .35rem;">{{ titulo }}</legend>
+  <div class="grade-form">{% for campo, largo in campos %}{% include 'pedidos/cadastros/_campo.html' with campo=campo largo=largo %}{% endfor %}</div>
+</fieldset>
+{% endfor %}

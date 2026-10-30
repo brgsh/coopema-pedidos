@@ -200,7 +200,56 @@ def _icms(imposto, regra, origem, valor):
         _sub(icms, 'vBC', _dinheiro(valor))
         _sub(icms, 'pICMS', _dinheiro(regra.aliquota_icms, 4))
         _sub(icms, 'vICMS', _dinheiro(valor_icms))
+    elif regra.cst_icms == '51':  # diferimento total, como nas entradas para CONAB e PAA
+        for tag, v in (('modBC', '3'), ('pRedBC', '100.00'), ('vBC', '0.00'), ('pICMS', '0.00'), ('vICMSOp', '0.00'),
+                       ('pDif', '100.0000'), ('vICMSDif', '0.00'), ('vICMS', '0.00')):
+            _sub(icms, tag, v)
+    elif regra.cst_icms == '90':
+        for tag, v in (('modBC', '3'), ('vBC', '0.00'), ('pRedBC', '100.00'), ('pICMS', '0.00'), ('vICMS', '0.00')):
+            _sub(icms, tag, v)
     return valor_icms, (valor if regra.cst_icms == '00' else Decimal('0'))
+
+
+def _percentual(valor):
+    return _dinheiro(valor, 2 if Decimal(valor) == Decimal(valor).quantize(Decimal('0.01')) else 4)
+
+
+def _ibscbs(imposto, regra, cfg, valor):
+    """Grupo IBS/CBS do item (reforma tributária), com a redução da regra e, se houver, a compra governamental."""
+    g = _sub(imposto, 'IBSCBS')
+    _sub(g, 'CST', regra.cst_ibscbs)
+    _sub(g, 'cClassTrib', regra.classificacao_tributaria)
+    base = _sub(g, 'gIBSCBS')
+    _sub(base, 'vBC', _dinheiro(valor))
+    fator = (100 - regra.reducao_ibscbs) / 100
+    valores = {}
+    for grupo, tag, aliquota in (('gIBSUF', 'IBSUF', cfg.aliquota_ibs_uf), ('gIBSMun', 'IBSMun', cfg.aliquota_ibs_mun)):
+        el = _sub(base, grupo)
+        _sub(el, f'p{tag}', _percentual(aliquota))
+        efetiva = aliquota * fator
+        if regra.reducao_ibscbs:
+            red = _sub(el, 'gRed')
+            _sub(red, 'pRedAliq', _dinheiro(regra.reducao_ibscbs))
+            _sub(red, 'pAliqEfet', _percentual(efetiva))
+        valores[tag] = (valor * efetiva / 100).quantize(Decimal('0.01'), ROUND_HALF_UP)
+        _sub(el, f'v{tag}', _dinheiro(valores[tag]))
+    _sub(base, 'vIBS', _dinheiro(valores['IBSUF'] + valores['IBSMun']))
+    cbs = _sub(base, 'gCBS')
+    _sub(cbs, 'pCBS', _percentual(cfg.aliquota_cbs))
+    efetiva = cfg.aliquota_cbs * fator
+    if regra.reducao_ibscbs:
+        red = _sub(cbs, 'gRed')
+        _sub(red, 'pRedAliq', _dinheiro(regra.reducao_ibscbs))
+        _sub(red, 'pAliqEfet', _percentual(efetiva))
+    valores['CBS'] = (valor * efetiva / 100).quantize(Decimal('0.01'), ROUND_HALF_UP)
+    _sub(cbs, 'vCBS', _dinheiro(valores['CBS']))
+    if regra.ente_governamental:
+        gov = _sub(base, 'gTribCompraGov')
+        resto = (100 - regra.redutor_compra_governamental) / 100
+        for tag, aliquota in (('IBSUF', cfg.aliquota_ibs_uf), ('IBSMun', cfg.aliquota_ibs_mun), ('CBS', cfg.aliquota_cbs)):
+            _sub(gov, f'pAliq{tag}', _percentual(aliquota * resto))
+            _sub(gov, f'vTrib{tag}', _dinheiro(valor * aliquota * resto / 100))
+    return valores
 
 
 def _pis_cofins(imposto, tag, cst, aliquota, valor):
@@ -225,6 +274,15 @@ def _pis_cofins(imposto, tag, cst, aliquota, valor):
     return calculado
 
 
+def texto_funrural(regra, total):
+    """Texto do FUNRURAL recolhido na entrada do produtor, como nas notas anteriores da COOPEMA."""
+    if not regra.funrural:
+        return ''
+    valor = (total * regra.funrural / 100).quantize(Decimal('0.01'), ROUND_HALF_UP)
+    virgula = lambda v: f'{v:.2f}'.replace('.', ',')
+    return f'Recolhido FUNRURAL de {virgula(regra.funrural)}% sobre o valor da NF-e = R$ {virgula(valor)}.'
+
+
 def montar(nota, *, cnpj, razao_social, configuracao=None):
     """XML da NF-e (sem assinatura). Também confere os cadastros e devolve a lista do que falta, se faltar."""
     cfg = configuracao or Configuracao.atual()
@@ -244,6 +302,10 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
         faltas.append(f'{p}: contribuinte do ICMS precisa da inscrição estadual.')
     if regra.pagamento == '99' and not regra.descricao_pagamento:
         faltas.append(f'Regra "{regra}": com forma de pagamento "Outros", descreva o pagamento.')
+    if regra.exige_referencia and not nota.lista_de_referencias() and not nota.referencias_produtor.exists():
+        faltas.append(f'A operação "{regra}" exige a nota do produtor referenciada (aba Referências).')
+    if regra.tipo != nota.tipo:
+        faltas.append('A regra fiscal é de outro tipo de nota (entrada × saída).')
     if nota.ambiente == PRODUCAO and not regra.conferida:
         faltas.append(f'Regra "{regra}" ainda não foi conferida pela contadora: em produção não se emite com ela.')
     if faltas:
@@ -262,13 +324,22 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
                        ('mod', MODELO), ('serie', nota.serie), ('nNF', nota.numero),
                        ('dhEmi', emissao.isoformat(timespec='seconds')), ('tpNF', nota.tipo),
                        ('idDest', 2 if interestadual else 1), ('cMunFG', cfg.codigo_municipio), ('tpImp', 1),
-                       ('tpEmis', 1), ('cDV', nota.chave[-1]), ('tpAmb', nota.ambiente), ('finNFe', 1),
-                       ('indFinal', 1 if regra.consumidor_final else 0), ('indPres', 9), ('procEmi', 0),
-                       ('verProc', VERSAO_SISTEMA)):
+                       ('tpEmis', 1), ('cDV', nota.chave[-1]), ('tpAmb', nota.ambiente), ('finNFe', regra.finalidade),
+                       ('indFinal', 1 if regra.consumidor_final else 0), ('indPres', 9), ('indIntermed', 0),
+                       ('procEmi', 0), ('verProc', VERSAO_SISTEMA)):
         _sub(ide, tag, valor)
-    referencias = nota.lista_de_referencias()
-    for ref in referencias:
+    for ref in nota.lista_de_referencias():
         _sub(_sub(ide, 'NFref'), 'refNFe', ref)
+    for ref in nota.referencias_produtor.all():
+        nfp = _sub(_sub(ide, 'NFref'), 'refNFP')
+        for tag, valor in (('cUF', UF_CODIGO[ref.uf]), ('AAMM', f'{ref.emissao:%y%m}'), ('CPF', digitos(ref.cpf)),
+                           ('IE', digitos(ref.ie)), ('mod', ref.modelo), ('serie', ref.serie), ('nNF', ref.numero)):
+            _sub(nfp, tag, valor)
+    if regra.ente_governamental:
+        gov = _sub(ide, 'gCompraGov')
+        _sub(gov, 'tpEnteGov', regra.ente_governamental)
+        _sub(gov, 'pRedutor', _dinheiro(regra.redutor_compra_governamental))
+        _sub(gov, 'tpOperGov', 1)
 
     emit = _sub(inf, 'emit')
     _sub(emit, 'CNPJ', digitos(cnpj))
@@ -291,6 +362,7 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
         _sub(dest, 'email', p.email)
 
     total_produtos = total_icms = total_bc = total_pis = total_cofins = Decimal('0')
+    reforma = {'IBSUF': Decimal('0'), 'IBSMun': Decimal('0'), 'CBS': Decimal('0')}
     for n, item in enumerate(itens, 1):
         fiscal = item.produto.fiscal
         valor = item.valor_total()
@@ -314,6 +386,9 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
         icms, bc = _icms(imposto, regra, fiscal.origem, valor)
         total_pis += _pis_cofins(imposto, 'PIS', regra.cst_pis, regra.aliquota_pis, valor)
         total_cofins += _pis_cofins(imposto, 'COFINS', regra.cst_cofins, regra.aliquota_cofins, valor)
+        if cfg.informar_ibscbs:
+            for k, v in _ibscbs(imposto, regra, cfg, valor).items():
+                reforma[k] += v
         total_produtos, total_icms, total_bc = total_produtos + valor, total_icms + icms, total_bc + bc
 
     tot = _sub(_sub(inf, 'total'), 'ICMSTot')
@@ -322,17 +397,38 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
                    ('vII', 0), ('vIPI', 0), ('vIPIDevol', 0), ('vPIS', total_pis), ('vCOFINS', total_cofins), ('vOutro', 0),
                    ('vNF', total_produtos)):
         _sub(tot, tag, _dinheiro(v))
+    if cfg.informar_ibscbs:
+        rt = _sub(tot.getparent(), 'IBSCBSTot')
+        _sub(rt, 'vBCIBSCBS', _dinheiro(total_produtos))
+        gibs = _sub(rt, 'gIBS')
+        for grupo, tag in (('gIBSUF', 'IBSUF'), ('gIBSMun', 'IBSMun')):
+            el = _sub(gibs, grupo)
+            for t, v in (('vDif', 0), ('vDevTrib', 0), (f'v{tag}', reforma[tag])):
+                _sub(el, t, _dinheiro(v))
+        for t, v in (('vIBS', reforma['IBSUF'] + reforma['IBSMun']), ('vCredPres', 0), ('vCredPresCondSus', 0)):
+            _sub(gibs, t, _dinheiro(v))
+        gcbs = _sub(rt, 'gCBS')
+        for t, v in (('vDif', 0), ('vDevTrib', 0), ('vCBS', reforma['CBS']), ('vCredPres', 0), ('vCredPresCondSus', 0)):
+            _sub(gcbs, t, _dinheiro(v))
+        _sub(tot.getparent(), 'vNFTot', _dinheiro(total_produtos))
 
     _sub(_sub(inf, 'transp'), 'modFrete', 9)
     det_pag = _sub(_sub(inf, 'pag'), 'detPag')
+    if regra.pagamento != '90':
+        _sub(det_pag, 'indPag', 1 if regra.a_prazo else 0)
     _sub(det_pag, 'tPag', regra.pagamento)
     if regra.pagamento == '99':
         _sub(det_pag, 'xPag', _texto(regra.descricao_pagamento, 60))
     _sub(det_pag, 'vPag', _dinheiro(0 if regra.pagamento == '90' else total_produtos))
 
-    informacoes = ' '.join(t for t in (regra.informacoes, nota.informacoes) if t and t.strip())
-    if informacoes:
-        _sub(_sub(inf, 'infAdic'), 'infCpl', _texto(informacoes, 5000))
+    funrural = texto_funrural(regra, total_produtos)
+    informacoes = ' '.join(t.strip() for t in (regra.informacoes, funrural, nota.informacoes) if t and t.strip())
+    if regra.observacao_icms or informacoes:
+        adic = _sub(inf, 'infAdic')
+        if regra.observacao_icms:
+            _sub(adic, 'infAdFisco', _texto(regra.observacao_icms, 2000))
+        if informacoes:
+            _sub(adic, 'infCpl', _texto(informacoes, 5000))
     if cfg.resp_cnpj:
         resp = _sub(inf, 'infRespTec')
         _sub(resp, 'CNPJ', cfg.resp_cnpj)

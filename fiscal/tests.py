@@ -258,9 +258,13 @@ class GeracaoETelasTests(Base):
         self.client.force_login(contadora)
         dados = {c: getattr(self.venda, c) for c in ('nome', 'tipo', 'natureza', 'cfop', 'cfop_interestadual', 'cst_icms',
                                                       'aliquota_icms', 'cbenef', 'cst_pis', 'aliquota_pis', 'cst_cofins',
-                                                      'aliquota_cofins', 'pagamento', 'descricao_pagamento', 'informacoes')}
-        dados.update(consumidor_final='on', conferida='on', ativa='on')
-        self.assertRedirects(self.client.post(reverse('fiscal_regra', args=[self.venda.pk]), dados), reverse('fiscal_regras'))
+                                                      'aliquota_cofins', 'pagamento', 'descricao_pagamento', 'informacoes',
+                                                      'finalidade', 'destinatario_tipo', 'destinatario_ie', 'observacao_icms',
+                                                      'cst_ibscbs', 'classificacao_tributaria', 'reducao_ibscbs',
+                                                      'ente_governamental', 'redutor_compra_governamental', 'funrural')}
+        dados.update(consumidor_final='on', conferida='on', ativa='on', a_prazo='on')
+        self.assertRedirects(self.client.post(reverse('fiscal_regra', args=[self.venda.pk]), dados),
+                             reverse('fiscal_regra', args=[self.venda.pk]))
         self.venda.refresh_from_db()
         self.assertTrue(self.venda.conferida)
         self.assertEqual(self.client.get(reverse('fiscal_nota_nova')).status_code, 403)

@@ -1,0 +1,18 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Notas do sistema anterior{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Notas fiscais</h1><p>Notas autorizadas no sistema anterior (consulta; base das regras fiscais)</p></div></div>
+{% include 'fiscal/_abas.html' %}
+<form method="get" class="filtros">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Número, chave, nome ou documento" aria-label="Buscar">
+  <select name="natureza" aria-label="Operação" onchange="this.form.submit()"><option value="">Todas as operações</option>{% for n in naturezas %}<option {% if n == natureza %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+  <button class="btn btn-secondary">Buscar</button>
+</form>
+<p class="discreto" style="margin-bottom:.5rem;">{{ total }} nota{{ total|pluralize }}{% if total > 200 %} (mostrando as 200 mais recentes){% endif %}</p>
+<div class="card card-tabela tabela"><table>
+  <thead><tr><th>Nº</th><th>Emissão</th><th>Operação</th><th>Destinatário / remetente</th><th class="num">Valor</th><th></th></tr></thead>
+  <tbody>{% for n in notas %}<tr><td>{{ n.numero }}{% if n.cancelada %} <span class="selo selo-cancelado">cancelada</span>{% endif %}</td><td>{{ n.emissao|date:"d/m/Y" }}</td><td>{{ n.natureza }}</td><td>{{ n.nome }} <span class="discreto">{{ n.documento }}</span></td><td class="num">{{ n.valor|reais }}</td><td><a class="btn btn-secondary btn-sm" href="{% url 'fiscal_xml_anterior' n.pk %}">XML</a></td></tr>
+  {% empty %}<tr><td colspan="6" class="vazio">Nenhuma nota importada. Rode no servidor: manage.py importar_notas_anteriores.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

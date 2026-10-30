@@ -202,7 +202,26 @@ intermediário: **nota de venda** aos compradores e **nota de entrada** da produ
    (titular, CNPJ, validade e status do serviço da SEFAZ, que deve ser 107). Na tela: Notas fiscais → Configuração →
    **"Testar conexão com a SEFAZ-RS"**.
 
-**Fluxo da nota:** gerar (de um pedido, das entregas de um cooperado ou avulsa) → conferir itens → **Numerar, assinar e
+**Operações fiscais (Notas fiscais → Regras fiscais).** Criadas a partir das notas que a COOPEMA já emitiu (venda para
+alimentação escolar, PNAE, PAA, Fome Zero, Segurança Alimentar, entradas para alimentação escolar, CONAB e PAA, devoluções),
+com os campos agrupados como no sistema anterior: identificação (natureza, CFOP, finalidade, consumidor final),
+destinatário esperado (CPF/CNPJ e situação perante o ICMS), ICMS (CST, alíquota, cBenef, **observação do ICMS** = texto
+legal, que vai no campo do fisco), PIS e COFINS, **IBS e CBS da reforma** (CST, classificação tributária, redução), compra
+governamental, pagamento, demais observações e entrada do produtor (nota referenciada e FUNRURAL). Todas chegam
+**"a conferir pela contadora"**.
+- **Conferência:** cada regra mostra se bate com o que foi emitido nessa operação ("igual a 100% das 562 notas", "CST 50
+  nunca foi usado") e a distribuição de cada campo no histórico; a nota mostra também se o destinatário é o esperado,
+  se falta NCM ou a nota do produtor, e se as alíquotas da reforma estão desatualizadas.
+- **Reforma tributária:** as alíquotas de IBS (estadual e municipal) e CBS do ano ficam em **Configuração** e valem para
+  todas as operações (2026: 0,1% e 0,9%, com redução de 100% nas operações da COOPEMA); a conferência avisa quando o
+  ano mudou e as alíquotas não foram atualizadas.
+- **Notas do sistema anterior:** importadas uma vez pelo terminal (abaixo); ficam para consulta (aba Sistema anterior) e
+  servem de base para as regras, os destinatários, o NCM sugerido dos produtos e a numeração (que continua depois da
+  última nota: série 1, nº 32.565.541).
+  `cd /opt/coopema-pedidos && sudo -u coopema bash -c "set -a; . /etc/coopema-pedidos/env; .venv/bin/python manage.py importar_notas_anteriores /caminho/dos/zips/*.zip"`
+
+**Fluxo da nota:** gerar (de um pedido, das entregas de um cooperado ou avulsa) → conferir as abas Principal, Itens,
+Observações, Impostos, Referências e **Conferência** → **Numerar, assinar e
 validar** → **Transmitir à SEFAZ-RS** → autorizada: **DANFE** (PDF) e **XML autorizado** para baixar. Depois, se preciso:
 **cancelar** (até 24 horas, justificativa de 15 a 255 caracteres) ou **carta de correção** (até 20; não corrige valores,
 impostos, partes nem datas). Números que não serão usados: **Inutilização**.

@@ -4,10 +4,11 @@ Telas das notas fiscais. Ver: 'fiscal.ver'; preparar e assinar: 'fiscal.emitir';
 """
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from assembleias.models import Cooperativa
@@ -17,9 +18,11 @@ from fornecimentos.views import _mensagens
 from pedidos.models import Cliente, Pedido, Produto
 from pedidos.perfis import pode, requer
 
-from . import nfe, sefaz, servicos
-from .forms import (ConfiguracaoForm, ItemForm, NovaNotaForm, ParticipanteForm, ProdutoFiscalForm, RegraForm)
-from .models import ENTRADA, SAIDA, Configuracao, Inutilizacao, ItemNota, Nota, Participante, ProdutoFiscal, RegraFiscal
+from . import conferencia, historico, nfe, sefaz, servicos
+from .forms import (ConfiguracaoForm, ItemForm, NotaForm, NovaNotaForm, ParticipanteForm, ProdutoFiscalForm,
+                    ReferenciaProdutorForm, RegraForm, agrupar)
+from .models import (ENTRADA, SAIDA, Configuracao, Inutilizacao, ItemNota, Nota, NotaAnterior, Participante, ProdutoFiscal,
+                     RegraFiscal)
 
 AREA = {'area': 'fiscal'}
 
@@ -91,10 +94,19 @@ def nota(request, nota_id):
         if not pode(request.user, 'fiscal.emitir'):
             raise Http404
         acao = request.POST.get('acao')
+        aba = request.POST.get('aba', '')
         try:
-            if acao in ('item', 'remover', 'preparar', 'excluir') and not n.editavel():
+            if acao in ('dados', 'item', 'remover', 'nfp', 'nfp_remover', 'preparar', 'excluir') and not n.editavel():
                 raise ValidationError('Esta nota não pode mais ser alterada.')
-            if acao == 'item':
+            if acao == 'dados':
+                form = NotaForm(request.POST, instance=n)
+                if not form.is_valid():
+                    raise ValidationError([f'{form.fields[c].label}: {e}' for c, es in form.errors.items() for e in es])
+                n = form.save(commit=False)
+                n.tipo = n.regra.tipo
+                n.save()
+                messages.success(request, 'Dados da nota salvos.')
+            elif acao == 'item':
                 form = ItemForm(request.POST)
                 if not form.is_valid():
                     raise ValidationError([f'{form.fields[c].label}: {e}' for c, es in form.errors.items() for e in es])
@@ -105,6 +117,17 @@ def nota(request, nota_id):
             elif acao == 'remover':
                 get_object_or_404(n.itens, pk=request.POST.get('item')).delete()
                 messages.success(request, 'Item retirado.')
+            elif acao == 'nfp':
+                form = ReferenciaProdutorForm(request.POST)
+                if not form.is_valid():
+                    raise ValidationError([f'{form.fields[c].label}: {e}' for c, es in form.errors.items() for e in es])
+                ref = form.save(commit=False)
+                ref.nota = n
+                ref.save()
+                messages.success(request, 'Nota do produtor referenciada.')
+            elif acao == 'nfp_remover':
+                get_object_or_404(n.referencias_produtor, pk=request.POST.get('referencia')).delete()
+                messages.success(request, 'Referência retirada.')
             elif acao == 'preparar':
                 nfe.preparar(n, request.user)
                 messages.success(request, f'Nota {n.numero} assinada e validada. Chave {n.chave}.')
@@ -128,10 +151,14 @@ def nota(request, nota_id):
                 raise Http404
         except ValidationError as erro:
             _mensagens(request, erro)
-        return redirect('fiscal_nota', n.pk)
+        return redirect(f'{reverse("fiscal_nota", args=[n.pk])}#{aba}' if aba else reverse('fiscal_nota', args=[n.pk]))
     itens = list(n.itens.select_related('produto', 'produto__fiscal'))
-    return _tela(request, 'nota.html', 'notas', nota=n, itens=itens, total=sum(i.valor_total() for i in itens),
-                 item_form=ItemForm(), cartas=n.cartas.all())
+    regra = n.regra
+    resumo = conferencia.impostos(n)
+    return _tela(request, 'nota.html', 'notas', nota=n, itens=itens, total=resumo['total'], item_form=ItemForm(),
+                 cartas=n.cartas.all(), nota_form=NotaForm(instance=n), nfp_form=ReferenciaProdutorForm(),
+                 referencias_produtor=n.referencias_produtor.all(), avisos=conferencia.da_nota(n), impostos=resumo,
+                 funrural=nfe.texto_funrural(regra, resumo['total']))
 
 
 @requer('fiscal.ver')
@@ -202,8 +229,6 @@ def xml_inutilizacao(request, inutilizacao_id):
     return resposta
 
 
-# ─── Cadastros ───────────────────────────────────────────────────────────────
-
 @requer('fiscal.ver')
 def configuracao(request):
     cfg = Configuracao.atual()
@@ -227,8 +252,8 @@ def configuracao(request):
                     'problemas': nfe.conferir_certificado(certificado, cooperativa.cnpj)}
     except ValidationError as erro:
         situacao = {'erro': ' '.join(erro.messages)}
-    return _tela(request, 'configuracao.html', 'configuracao', form=form, editar=editar, certificado=situacao,
-                 cooperativa=cooperativa)
+    return _tela(request, 'configuracao.html', 'configuracao', form=form, grupos=agrupar(form), editar=editar,
+                 certificado=situacao, cooperativa=cooperativa, anteriores=NotaAnterior.objects.count())
 
 
 @requer('fiscal.ver')
@@ -236,17 +261,27 @@ def regras(request):
     return _tela(request, 'regras.html', 'regras', regras=RegraFiscal.objects.annotate(n=Count('notas')))
 
 
-@requer('fiscal.configurar')
+@requer('fiscal.ver')
 def regra_form(request, regra_id=None):
     regra = get_object_or_404(RegraFiscal, pk=regra_id) if regra_id else None
+    editar = pode(request.user, 'fiscal.configurar')
+    if regra is None and not editar:
+        raise PermissionDenied
     form = RegraForm(request.POST or None, instance=regra)
     if request.method == 'POST':
+        if not editar:
+            raise Http404
         if form.is_valid():
-            form.save()
+            regra = form.save()
             messages.success(request, 'Regra fiscal salva.')
-            return redirect('fiscal_regras')
+            return redirect('fiscal_regra', regra.pk)
         _erros(request, form)
-    return _tela(request, 'form.html', 'regras', form=form, titulo=str(regra or 'Nova regra fiscal'), voltar='fiscal_regras')
+    if not editar:
+        for campo in form.fields.values():
+            campo.disabled = True
+    return _tela(request, 'regra_form.html', 'regras', form=form, regra=regra, grupos=agrupar(form), editar=editar,
+                 avisos=conferencia.da_regra(regra) if regra else [],
+                 distribuicao=conferencia.distribuicao(regra) if regra else [])
 
 
 @requer('fiscal.ver')
@@ -262,8 +297,12 @@ def produtos(request):
         else:
             _erros(request, form)
         return redirect(f'{request.path}#p{produto.pk}')
-    lista = Produto.objects.select_related('fiscal').order_by('-ativo', 'nome')
-    return _tela(request, 'produtos.html', 'produtos', produtos=lista, unidades=['KG', 'UN', 'MC', 'CX', 'DZ', 'BDJ', 'LT', 'PCT'])
+    tabela = Configuracao.atual().ncm_historico
+    lista = list(Produto.objects.select_related('fiscal').order_by('-ativo', 'nome'))
+    for p in lista:
+        p.sugestao = None if hasattr(p, 'fiscal') else historico.sugestao_de_ncm(p.nome, tabela)
+    return _tela(request, 'produtos.html', 'produtos', produtos=lista,
+                 unidades=['KG', 'UN', 'MC', 'CX', 'DZ', 'BDJ', 'L', 'PC', 'PCT'])
 
 
 @requer('fiscal.ver')
@@ -298,3 +337,25 @@ def participante_form(request, participante_id=None):
         _erros(request, form)
     return _tela(request, 'form.html', 'participantes', form=form, voltar='fiscal_participantes',
                  titulo=str(participante or (f'Endereço fiscal de {next(iter(dono.values()))}' if dono else 'Novo destinatário')))
+
+
+@requer('fiscal.ver')
+def anteriores(request):
+    lista = NotaAnterior.objects.all()
+    busca, natureza = request.GET.get('q', '').strip(), request.GET.get('natureza', '')
+    if busca:
+        lista = lista.filter(Q(nome__icontains=busca) | Q(documento__icontains=busca) | Q(numero__icontains=busca) |
+                             Q(chave__icontains=busca))
+    if natureza:
+        lista = lista.filter(natureza=natureza)
+    naturezas = NotaAnterior.objects.order_by('natureza').values_list('natureza', flat=True).distinct()
+    return _tela(request, 'anteriores.html', 'anteriores', notas=lista[:200], total=lista.count(), busca=busca,
+                 natureza=natureza, naturezas=naturezas)
+
+
+@requer('fiscal.ver')
+def xml_anterior(request, nota_id):
+    nota = get_object_or_404(NotaAnterior, pk=nota_id)
+    resposta = HttpResponse(nota.xml, content_type='application/xml; charset=utf-8')
+    resposta['Content-Disposition'] = f'attachment; filename="{nota.chave}-nfe.xml"'
+    return resposta

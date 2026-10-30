@@ -5,6 +5,16 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Mudou: NF-e no modelo do sistema anterior, com operações conferíveis e a reforma tributária
+- Importação das notas do sistema anterior (`manage.py importar_notas_anteriores`): consulta, operações fiscais criadas a
+  partir do que foi emitido, destinatários, NCM sugerido e numeração continuando após a última nota.
+- Regra fiscal agrupada (identificação, destinatário esperado, ICMS, PIS/COFINS, IBS/CBS, compra governamental, pagamento,
+  textos, entrada do produtor) com **conferência** contra o histórico; nota em abas (Principal, Itens, Observações,
+  Impostos, Referências, Conferência, SEFAZ).
+- XML como o que a SEFAZ aceitava da COOPEMA: grupo IBS/CBS por item e total (alíquotas do ano na Configuração),
+  observação do ICMS em infAdFisco, ICMS 51 e 90 completos, nota de produtor modelo 04 (refNFP), compra governamental,
+  FUNRURAL, indicador de pagamento a prazo.
+
 ### Novo: senha do certificado em arquivo e conferência pelo terminal
 - `FISCAL_CERTIFICADO_SENHA_ARQUIVO`: a senha do A1 fica num arquivo próprio (sem problemas de aspas do systemd).
 - `manage.py conferir_certificado [--sefaz]`: mostra titular, CNPJ e validade e testa a conexão com a SEFAZ-RS.

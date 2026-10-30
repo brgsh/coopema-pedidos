@@ -6,8 +6,8 @@
 {% include 'fiscal/_abas.html' %}
 <div class="lista">{% for r in regras %}
   <div class="linha-lista"><div class="info">
-    <div class="titulo">{% if 'fiscal.configurar' in permissoes %}<a href="{% url 'fiscal_regra' r.pk %}">{{ r.nome }}</a>{% else %}{{ r.nome }}{% endif %}
+    <div class="titulo"><a href="{% url 'fiscal_regra' r.pk %}">{{ r.nome }}</a>
       {% if r.conferida %}<span class="selo selo-ativo">conferida</span>{% else %}<span class="selo selo-atencao">a conferir pela contadora</span>{% endif %}{% if not r.ativa %} <span class="selo selo-cancelado">inativa</span>{% endif %}</div>
-    <div class="discreto">{{ r.get_tipo_display }} · CFOP {{ r.cfop }} · ICMS {{ r.get_cst_icms_display }} · PIS {{ r.cst_pis }} · COFINS {{ r.cst_cofins }} · {{ r.n }} nota{{ r.n|pluralize }}</div>
+    <div class="discreto">{{ r.get_tipo_display }} · CFOP {{ r.cfop }} · ICMS {{ r.get_cst_icms_display }} · PIS {{ r.cst_pis }} · COFINS {{ r.cst_cofins }} · IBS/CBS {{ r.cst_ibscbs }}/{{ r.classificacao_tributaria }} · {{ r.n }} nota{{ r.n|pluralize }} aqui{% if r.historico.notas %} · {{ r.historico.notas }} no sistema anterior{% endif %}</div>
   </div></div>{% endfor %}</div>
 {% endblock %}

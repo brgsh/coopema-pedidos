@@ -7,6 +7,7 @@ o sistema só emite em produção com regra conferida. Nada aqui inventa tributa
 partida marcado "a conferir".
 """
 
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -18,6 +19,7 @@ SO_DIGITOS = RegexValidator(r'^\d*$', 'Só números.')
 PRODUCAO, HOMOLOGACAO = 1, 2
 AMBIENTES = [(HOMOLOGACAO, 'Homologação (teste, sem valor fiscal)'), (PRODUCAO, 'Produção (nota com valor fiscal)')]
 ENTRADA, SAIDA = 0, 1
+PRAZO_CANCELAMENTO = timedelta(hours=24)
 TIPOS = [(SAIDA, 'Saída (venda)'), (ENTRADA, 'Entrada (recebimento da produção)')]
 
 
@@ -173,10 +175,11 @@ class Participante(models.Model):
 
 
 class Nota(models.Model):
-    RASCUNHO, PRONTA, AUTORIZADA, REJEITADA, CANCELADA, DENEGADA = (
-        'rascunho', 'pronta', 'autorizada', 'rejeitada', 'cancelada', 'denegada')
+    RASCUNHO, PRONTA, AUTORIZADA, REJEITADA, CANCELADA, DENEGADA, INUTILIZADA = (
+        'rascunho', 'pronta', 'autorizada', 'rejeitada', 'cancelada', 'denegada', 'inutilizada')
     STATUS = [(RASCUNHO, 'Em preparação'), (PRONTA, 'Assinada, pronta para transmitir'), (AUTORIZADA, 'Autorizada'),
-              (REJEITADA, 'Rejeitada pela SEFAZ'), (CANCELADA, 'Cancelada'), (DENEGADA, 'Denegada')]
+              (REJEITADA, 'Rejeitada pela SEFAZ'), (CANCELADA, 'Cancelada'), (DENEGADA, 'Denegada'),
+              (INUTILIZADA, 'Número inutilizado')]
 
     tipo = models.PositiveSmallIntegerField(choices=TIPOS)
     regra = models.ForeignKey(RegraFiscal, on_delete=models.PROTECT, related_name='notas', verbose_name='regra fiscal')
@@ -197,8 +200,15 @@ class Nota(models.Model):
     valor_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     xml = models.TextField('XML assinado', blank=True)
     xml_autorizado = models.TextField('XML autorizado (com protocolo)', blank=True)
-    protocolo = models.CharField(max_length=20, blank=True)
+    protocolo = models.CharField('protocolo de autorização', max_length=20, blank=True)
+    recibo = models.CharField('recibo do lote', max_length=20, blank=True)
+    autorizada_em = models.DateTimeField(null=True, blank=True)
+    transmitida_em = models.DateTimeField('última transmissão', null=True, blank=True)
     motivo = models.CharField('retorno da SEFAZ', max_length=500, blank=True)
+    cancelamento_justificativa = models.CharField(max_length=255, blank=True)
+    cancelamento_protocolo = models.CharField(max_length=20, blank=True)
+    cancelada_em = models.DateTimeField(null=True, blank=True)
+    xml_cancelamento = models.TextField('XML do cancelamento (com protocolo)', blank=True)
     criado_em = models.DateTimeField(auto_now_add=True)
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     history = HistoricalRecords()
@@ -217,6 +227,12 @@ class Nota(models.Model):
 
     def editavel(self):
         return self.status in (self.RASCUNHO, self.REJEITADA)
+
+    def cancelavel(self, agora=None):
+        """Autorizada e dentro das 24 horas do prazo de cancelamento."""
+        from django.utils import timezone
+        return (self.status == self.AUTORIZADA and self.autorizada_em is not None
+                and (agora or timezone.now()) - self.autorizada_em <= PRAZO_CANCELAMENTO)
 
     def lista_de_referencias(self):
         return [''.join(c for c in r if c.isdigit()) for r in self.referencias.splitlines() if r.strip()]
@@ -241,3 +257,50 @@ class ItemNota(models.Model):
 
     def valor_total(self):
         return (self.quantidade * self.valor_unitario).quantize(Decimal('0.01'))
+
+
+class CartaCorrecao(models.Model):
+    """Carta de correção (CC-e): corrige dados que não mexem em valores, impostos, partes nem datas. Até 20 por nota."""
+
+    nota = models.ForeignKey(Nota, on_delete=models.PROTECT, related_name='cartas')
+    sequencia = models.PositiveSmallIntegerField('nº da carta')
+    texto = models.TextField('correção')
+    protocolo = models.CharField(max_length=20, blank=True)
+    registrada_em = models.DateTimeField(null=True, blank=True)
+    xml = models.TextField('XML (com protocolo)', blank=True)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Carta de correção'
+        verbose_name_plural = 'Cartas de correção'
+        ordering = ['nota', 'sequencia']
+        constraints = [models.UniqueConstraint(fields=['nota', 'sequencia'], name='cce_sequencia_unica')]
+
+    def __str__(self):
+        return f'CC-e {self.sequencia} da {self.nota}'
+
+
+class Inutilizacao(models.Model):
+    """Faixa de números que não vai ser usada (pulo na numeração ou nota numerada e nunca autorizada)."""
+
+    ambiente = models.PositiveSmallIntegerField(choices=AMBIENTES)
+    serie = models.PositiveSmallIntegerField('série')
+    inicio = models.PositiveIntegerField('do número')
+    fim = models.PositiveIntegerField('até o número')
+    justificativa = models.CharField(max_length=255)
+    protocolo = models.CharField(max_length=20, blank=True)
+    homologada_em = models.DateTimeField(null=True, blank=True)
+    motivo = models.CharField('retorno da SEFAZ', max_length=500, blank=True)
+    xml = models.TextField('XML (com protocolo)', blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Inutilização de numeração'
+        verbose_name_plural = 'Inutilizações de numeração'
+        ordering = ['-criado_em']
+
+    def __str__(self):
+        return f'Inutilização {self.inicio}–{self.fim}, série {self.serie}'

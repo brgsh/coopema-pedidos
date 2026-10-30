@@ -4,12 +4,18 @@
 {% block content %}
 <div class="cabecalho"><div><a class="voltar" href="{% url 'fiscal_notas' %}">← Notas fiscais</a><h1>{{ nota }}</h1>
   <p>{{ nota.get_tipo_display }} · {{ nota.regra }} · {{ nota.get_status_display }}{% if nota.ambiente == 2 %} · homologação (sem valor fiscal){% endif %}</p></div>
-  {% if nota.xml %}<a class="btn btn-secondary" href="{% url 'fiscal_xml' nota.pk %}">⬇ XML</a>{% endif %}</div>
+  <div class="botoes">
+    {% if nota.status == 'autorizada' or nota.status == 'cancelada' %}<a class="btn btn-primary" href="{% url 'fiscal_danfe' nota.pk %}" target="_blank">🖨 DANFE</a>{% endif %}
+    {% if nota.xml %}<a class="btn btn-secondary" href="{% url 'fiscal_xml' nota.pk %}">⬇ XML{% if nota.xml_autorizado %} autorizado{% endif %}</a>{% endif %}
+    {% if nota.xml_cancelamento %}<a class="btn btn-secondary" href="{% url 'fiscal_xml_de' nota.pk 'cancelamento' %}">⬇ XML do cancelamento</a>{% endif %}
+  </div></div>
 
-{% if nota.motivo %}<div class="aviso aviso-perigo">{{ nota.motivo }}</div>{% endif %}
+{% if nota.motivo %}<div class="aviso {% if nota.status == 'autorizada' %}aviso-info{% else %}aviso-atencao{% endif %}">{{ nota.motivo }}</div>{% endif %}
 <div class="card" style="margin-bottom:1rem;">
   <p><strong>{% if nota.tipo == 1 %}Destinatário{% else %}Remetente{% endif %}:</strong> <a href="{% url 'fiscal_participante' nota.participante.pk %}">{{ nota.participante }}</a> · {{ nota.participante.documento }} · {{ nota.participante.municipio }}/{{ nota.participante.uf }}</p>
   {% if nota.chave %}<p><strong>Chave de acesso:</strong> <code>{{ nota.chave }}</code> · emitida em {{ nota.emissao|date:"d/m/Y H:i" }}</p>{% endif %}
+  {% if nota.protocolo %}<p><strong>Protocolo:</strong> {{ nota.protocolo }}{% if nota.autorizada_em %} · autorizada em {{ nota.autorizada_em|date:"d/m/Y H:i" }}{% endif %}</p>{% endif %}
+  {% if nota.cancelamento_protocolo %}<p><strong>Cancelada</strong> em {{ nota.cancelada_em|date:"d/m/Y H:i" }} · protocolo {{ nota.cancelamento_protocolo }} · {{ nota.cancelamento_justificativa }}</p>{% endif %}
   {% if nota.pedido %}<p><strong>Pedido:</strong> nº {{ nota.pedido.pk }} de {{ nota.pedido.cliente }}</p>{% endif %}
   {% if nota.referencias %}<p><strong>Notas referenciadas:</strong> {% for r in nota.lista_de_referencias %}<code>{{ r }}</code> {% endfor %}</p>{% endif %}
   {% if nota.informacoes %}<p><strong>Informações complementares:</strong> {{ nota.informacoes }}</p>{% endif %}
@@ -36,5 +42,34 @@
 </div>
 <p class="discreto" style="margin-top:.5rem;">Ao numerar, o número fica reservado: se a nota não for transmitida, ele precisa ser inutilizado na SEFAZ.</p>
 {% endif %}
-{% if nota.status == 'pronta' %}<div class="aviso aviso-info">Nota assinada e validada contra o esquema oficial. A transmissão à SEFAZ-RS entra na próxima etapa.</div>{% endif %}
+{% if 'fiscal.emitir' in permissoes %}
+{% if nota.status == 'pronta' %}
+<div class="botoes" style="margin-bottom:1rem;">
+  {% if not nota.transmitida_em %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="transmitir"><button class="btn btn-primary">Transmitir à SEFAZ-RS</button></form>{% endif %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="consultar"><button class="btn btn-secondary">Consultar na SEFAZ</button></form>
+  {% if nota.transmitida_em %}<form method="post" onsubmit="return confirm('Só transmita de novo se a consulta disser que a nota não consta na SEFAZ. Continuar?');">{% csrf_token %}<input type="hidden" name="acao" value="transmitir"><button class="btn btn-secondary">Transmitir de novo</button></form>{% endif %}
+</div>
+{% elif nota.chave and nota.status != 'rascunho' %}
+<form method="post" style="margin-bottom:1rem;">{% csrf_token %}<input type="hidden" name="acao" value="consultar"><button class="btn btn-secondary btn-sm">Consultar na SEFAZ</button></form>
+{% endif %}
+{% if nota.cancelavel %}
+<h2 class="secao">Cancelar a nota</h2>
+<form method="post" class="card" onsubmit="return confirm('Cancelar esta nota na SEFAZ? Não tem volta.');">
+  {% csrf_token %}<input type="hidden" name="acao" value="cancelar">
+  <div class="campo"><label for="c-j">Justificativa (15 a 255 caracteres)</label><input id="c-j" name="justificativa" minlength="15" maxlength="255" required></div>
+  <p class="discreto">Prazo: 24 horas da autorização (até {{ nota.autorizada_em|date:"d/m/Y H:i" }} + 24h).</p>
+  <button class="btn btn-secondary">Cancelar na SEFAZ</button>
+</form>
+{% endif %}
+{% if nota.status == 'autorizada' %}
+<h2 class="secao">Carta de correção</h2>
+<form method="post" class="card">
+  {% csrf_token %}<input type="hidden" name="acao" value="carta">
+  <p class="discreto">Não corrige valores, quantidades, impostos, remetente ou destinatário nem datas. Cada carta substitui a anterior: escreva todas as correções juntas.</p>
+  <div class="campo"><label for="cc">Correção (15 a 1000 caracteres)</label><textarea id="cc" name="texto" rows="3" minlength="15" maxlength="1000" required></textarea></div>
+  <button class="btn btn-secondary">Registrar carta de correção</button>
+</form>
+{% endif %}
+{% endif %}
+{% if cartas %}<div class="lista" style="margin-top:.75rem;">{% for c in cartas %}<div class="linha-lista"><div class="info"><div class="titulo">CC-e {{ c.sequencia }} · protocolo {{ c.protocolo }} · {{ c.registrada_em|date:"d/m/Y H:i" }}</div><div class="discreto">{{ c.texto }}</div></div><div class="botoes"><a class="btn btn-secondary btn-sm" href="{% url 'fiscal_xml_cce' nota.pk c.sequencia %}">XML</a></div></div>{% endfor %}</div>{% endif %}
 {% endblock %}

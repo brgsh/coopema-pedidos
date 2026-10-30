@@ -340,13 +340,13 @@ def _c14n(elemento):
     return etree.tostring(elemento, method='c14n', exclusive=False, with_comments=False)
 
 
-def assinar(raiz, certificado):
+def assinar(raiz, certificado, elemento=None):
     """
     Assinatura XMLDSig envelopada da infNFe, como o Manual de Orientação pede: RSA-SHA1, digest SHA1, C14N inclusiva e
     a Signature sem prefixo (namespace padrão do xmldsig), irmã da infNFe. Feita à mão porque as bibliotecas que
     trocam o prefixo "ds:" depois de assinar invalidam a assinatura.
     """
-    inf = raiz.find(f'{{{NS}}}infNFe')
+    inf = elemento if elemento is not None else raiz.find(f'{{{NS}}}infNFe')
     digest = base64.b64encode(hashlib.sha1(_c14n(inf)).digest()).decode()
     assinatura = etree.SubElement(raiz, f'{{{DS}}}Signature', nsmap={None: DS})
     info = etree.SubElement(assinatura, f'{{{DS}}}SignedInfo')
@@ -366,14 +366,14 @@ def assinar(raiz, certificado):
     return raiz
 
 
-@lru_cache(maxsize=1)
-def _esquema():
-    return etree.XMLSchema(etree.parse(str(XSD)))
+@lru_cache(maxsize=8)
+def _esquema(caminho=XSD):
+    return etree.XMLSchema(etree.parse(str(caminho)))
 
 
-def validar(raiz):
+def validar(raiz, esquema=XSD):
     """Erros do XML contra o esquema oficial (lista vazia = válido)."""
-    esquema = _esquema()
+    esquema = _esquema(esquema)
     if esquema.validate(raiz):
         return []
     return [f'linha {e.line}: {e.message}' for e in esquema.error_log]
@@ -419,3 +419,67 @@ def preparar(nota, usuario=None, *, certificado=None, cnpj=None, razao_social=No
         nota._change_reason = f'assinada: chave {nota.chave}'
         nota.save()
     return nota
+
+
+# ─── Eventos (cancelamento, carta de correção) e inutilização ──────────────────
+
+ESQUEMAS = XSD.parent
+CANCELAMENTO, CARTA_CORRECAO = '110111', '110110'
+# Texto obrigatório da carta de correção, copiado do esquema oficial (e110110_v1.00.xsd).
+CONDICAO_DE_USO_CCE = 'A Carta de Correcao e disciplinada pelo paragrafo 1o-A do art. 7o do Convenio S/N, de 15 de dezembro de 1970 e pode ser utilizada para regularizacao de erro ocorrido na emissao de documento fiscal, desde que o erro nao esteja relacionado com: I - as variaveis que determinam o valor do imposto tais como: base de calculo, aliquota, diferenca de preco, quantidade, valor da operacao ou da prestacao; II - a correcao de dados cadastrais que implique mudanca do remetente ou do destinatario; III - a data de emissao ou de saida.'
+
+
+def _agora():
+    return timezone.localtime().isoformat(timespec='seconds')
+
+
+def evento(*, tipo, chave, cnpj, ambiente, sequencia, detalhes, certificado, uf='RS'):
+    """Evento assinado (layout 1.00). `detalhes` = [(tag, valor)] do detEvento, depois da descrição."""
+    raiz = etree.Element(f'{{{NS}}}evento', nsmap={None: NS})
+    raiz.set('versao', '1.00')
+    inf = _sub(raiz, 'infEvento')
+    inf.set('Id', f'ID{tipo}{chave}{sequencia:02d}')
+    for tag, valor in (('cOrgao', UF_CODIGO[uf]), ('tpAmb', ambiente), ('CNPJ', digitos(cnpj)), ('chNFe', chave),
+                       ('dhEvento', _agora()), ('tpEvento', tipo), ('nSeqEvento', sequencia), ('verEvento', '1.00')):
+        _sub(inf, tag, valor)
+    det = _sub(inf, 'detEvento')
+    det.set('versao', '1.00')
+    _sub(det, 'descEvento', {CANCELAMENTO: 'Cancelamento', CARTA_CORRECAO: 'Carta de Correcao'}[tipo])
+    for tag, valor in detalhes:
+        _sub(det, tag, valor)
+    return etree.fromstring(para_texto(assinar(raiz, certificado, inf)).encode())
+
+
+def evento_cancelamento(nota, justificativa, *, cnpj, certificado):
+    return evento(tipo=CANCELAMENTO, chave=nota.chave, cnpj=cnpj, ambiente=nota.ambiente, sequencia=1,
+                  certificado=certificado, detalhes=[('nProt', nota.protocolo), ('xJust', _texto(justificativa, 255))])
+
+
+def evento_carta_correcao(nota, texto, sequencia, *, cnpj, certificado):
+    return evento(tipo=CARTA_CORRECAO, chave=nota.chave, cnpj=cnpj, ambiente=nota.ambiente, sequencia=sequencia,
+                  certificado=certificado, detalhes=[('xCorrecao', _texto(texto, 1000)), ('xCondUso', CONDICAO_DE_USO_CCE)])
+
+
+def pedido_de_inutilizacao(*, ambiente, cnpj, serie, inicio, fim, justificativa, certificado, uf='RS', ano=None):
+    ano = ano if ano is not None else timezone.localdate().year % 100
+    raiz = etree.Element(f'{{{NS}}}inutNFe', nsmap={None: NS})
+    raiz.set('versao', VERSAO)
+    inf = _sub(raiz, 'infInut')
+    inf.set('Id', f'ID{UF_CODIGO[uf]}{ano:02d}{digitos(cnpj):0>14}{MODELO}{serie:03d}{inicio:09d}{fim:09d}')
+    for tag, valor in (('tpAmb', ambiente), ('xServ', 'INUTILIZAR'), ('cUF', UF_CODIGO[uf]), ('ano', f'{ano:02d}'),
+                       ('CNPJ', digitos(cnpj)), ('mod', MODELO), ('serie', serie), ('nNFIni', inicio), ('nNFFin', fim),
+                       ('xJust', _texto(justificativa, 255))):
+        _sub(inf, tag, valor)
+    return etree.fromstring(para_texto(assinar(raiz, certificado, inf)).encode())
+
+
+def validar_evento(raiz):
+    """Valida o evento dentro de um envEvento (é o que a SEFAZ recebe)."""
+    tipo = raiz.findtext(f'.//{{{NS}}}tpEvento')
+    pasta = ESQUEMAS / ('cancelamento' if tipo == CANCELAMENTO else 'cce')
+    nome = 'envEventoCancNFe_v1.00.xsd' if tipo == CANCELAMENTO else 'envCCe_v1.00.xsd'
+    lote = etree.Element(f'{{{NS}}}envEvento', nsmap={None: NS})
+    lote.set('versao', '1.00')
+    _sub(lote, 'idLote', '1')
+    lote.append(etree.fromstring(para_texto(raiz).encode()))
+    return validar(lote, pasta / nome)

@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: NF-e etapa 2 — transmissão à SEFAZ-RS
+- Transmitir (autorização síncrona), consultar pela chave (recupera autorização perdida e duplicidade), cancelar (24 h),
+  carta de correção (até 20) e inutilizar numeração; DANFE em PDF (BrazilFiscalReport) e XML autorizado, do cancelamento
+  e das cartas para baixar; botão para testar a conexão (status do serviço).
+- Conexão com a SEFAZ exige o certificado ICP-Brasil do servidor (raiz v10 no projeto, impressão digital conferida),
+  apresenta o A1 da cooperativa e não reenvia sozinha. Envelopes SOAP próprios (a nfelib não funciona no Python 3.14).
+- Todo documento enviado e guardado é validado contra os esquemas oficiais. Nova dependência: BrazilFiscalReport.
+
 ### Novo: emissão de NF-e, etapa 1 (preparar, assinar e validar)
 - App `fiscal`: configuração do emitente e numeração, certificado A1 lido do servidor, regras fiscais (conferidas pela
   contadora antes de valer em produção), NCM dos produtos, destinatários, nota de venda a partir do pedido e de entrada a

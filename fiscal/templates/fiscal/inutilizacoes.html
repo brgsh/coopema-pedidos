@@ -1,0 +1,22 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Inutilização de numeração{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Notas fiscais</h1><p>Números que não serão usados: pulo na numeração ou nota numerada e nunca autorizada</p></div></div>
+{% include 'fiscal/_abas.html' %}
+{% if 'fiscal.emitir' in permissoes %}
+<form method="post" class="card grade-form" style="margin-bottom:1rem;" onsubmit="return confirm('Inutilizar estes números na SEFAZ? Não tem volta.');">
+  {% csrf_token %}
+  <div class="campo"><label for="i-s">Série</label><input id="i-s" name="serie" type="number" min="0" value="{{ configuracao.serie }}" required></div>
+  <div class="campo"><label for="i-i">Do número</label><input id="i-i" name="inicio" type="number" min="1" required></div>
+  <div class="campo"><label for="i-f">Até o número</label><input id="i-f" name="fim" type="number" min="1" required></div>
+  <div class="campo largo"><label for="i-j">Justificativa (15 a 255 caracteres)</label><input id="i-j" name="justificativa" minlength="15" maxlength="255" required></div>
+  <div><button class="btn btn-primary">Inutilizar na SEFAZ</button></div>
+</form>
+<p class="discreto" style="margin-bottom:1rem;">Não aceita número de nota autorizada, cancelada ou transmitida sem resposta (consulte antes).</p>
+{% endif %}
+<div class="lista">{% for i in inutilizacoes %}
+  <div class="linha-lista"><div class="info"><div class="titulo">{{ i }}{% if i.protocolo %} <span class="selo selo-ativo">homologada</span>{% else %} <span class="selo selo-atencao">não homologada</span>{% endif %}{% if i.ambiente == 2 %} <span class="selo selo-neutro">teste</span>{% endif %}</div>
+    <div class="discreto">{{ i.justificativa }} · {{ i.motivo }}{% if i.protocolo %} · protocolo {{ i.protocolo }}{% endif %}</div></div>
+    {% if i.xml %}<div class="botoes"><a class="btn btn-secondary btn-sm" href="{% url 'fiscal_xml_inutilizacao' i.pk %}">XML</a></div>{% endif %}</div>
+{% empty %}<div class="card"><p class="vazio">Nenhuma inutilização.</p></div>{% endfor %}</div>
+{% endblock %}

@@ -10,6 +10,8 @@
   {% else %}
   <p><strong>{{ certificado.titular }}</strong> · CNPJ {{ certificado.cnpj|default:"não identificado" }} · válido até {{ certificado.validade|date:"d/m/Y" }}</p>
   {% for p in certificado.problemas %}<div class="aviso aviso-perigo">{{ p }}</div>{% empty %}<p class="discreto">Certificado em ordem para assinar as notas da {{ cooperativa.razao_social }}.</p>{% endfor %}
+  {% if 'fiscal.emitir' in permissoes %}<form method="post" action="{% url 'fiscal_testar_conexao' %}" style="margin-top:.5rem;">{% csrf_token %}<button class="btn btn-secondary btn-sm">Testar conexão com a SEFAZ-RS ({{ configuracao.get_ambiente_display|lower }})</button></form>
+  <p class="discreto">Consulta o status do serviço: não emite nada nem tem efeito fiscal.</p>{% endif %}
   {% endif %}
 </div>
 <h2 class="secao">Emitente e numeração</h2>

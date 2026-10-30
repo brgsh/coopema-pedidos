@@ -188,27 +188,43 @@ tesoureiro e secretário; os demais só consultam.
   (o art. 16 é ambíguo nesse ponto: confirme com a assessoria jurídica).
 
 ### Notas fiscais — NF-e (menu Notas fiscais)
-A COOPEMA emite NF-e (modelo 55) direto na SEFAZ-RS, sem serviço intermediário: **nota de venda** aos compradores e **nota
-de entrada** da produção recebida dos associados. Etapa atual: **preparar, numerar, assinar e validar**; a transmissão à
-SEFAZ entra na próxima etapa (depende do credenciamento da inscrição estadual como emissora).
-- **Configuração:** inscrição estadual, regime (CRT), série, próximo número, endereço e ambiente (homologação/teste ou
-  produção). Mostra a situação do certificado (titular, CNPJ, validade) e avisa se venceu ou é de outro CNPJ.
-- **Certificado A1:** fica **só no servidor**, nunca no banco nem enviado pela tela. Como root:
-  `install -o root -g coopema -m 640 certificado.pfx /etc/coopema-pedidos/certificado.pfx` e, em `/etc/coopema-pedidos/env`,
-  `FISCAL_CERTIFICADO=/etc/coopema-pedidos/certificado.pfx` e `FISCAL_CERTIFICADO_SENHA=...`; depois reinicie o serviço.
-- **Regras fiscais:** natureza da operação, CFOP, CST e alíquotas de ICMS, PIS e COFINS, cBenef, forma de pagamento e texto
-  padrão. Vêm duas regras de ponto de partida (venda a órgão público e entrada da produção) **marcadas "a conferir"**: só a
-  contadora (ou o administrador) altera e marca como conferida, e **em produção o sistema não emite com regra não conferida**.
-- **Produtos (NCM):** NCM, CEST e unidade fiscal de cada produto; sem NCM o produto não entra em nota.
-- **Destinatários:** endereço fiscal, CPF/CNPJ, situação perante o ICMS e IE de compradores e cooperados.
-- **Gerar a nota:** venda a partir de um pedido de colégio (itens, preços e nº da AF); entrada a partir das entregas
-  conferidas de um cooperado, já **referenciando as notas de produtor** que ele anexou. Ou nota avulsa.
-- **Numerar, assinar e validar:** reserva o número, monta o XML 4.00 (pacote PL_010, com os grupos da reforma tributária
-  disponíveis), assina (XMLDSig RSA-SHA1, como o Manual de Orientação exige) e valida contra o **esquema oficial**; o XML
-  pode ser baixado. Em homologação o destinatário sai com o nome obrigatório de teste. Número reservado e não transmitido
-  precisa ser inutilizado na SEFAZ.
-- Permissões: ver — gestão, Conselho Fiscal, contadora, administrativo e tesoureiro; emitir — gestão, administrativo e
-  tesoureiro; configuração e regras — administrador e contadora.
+A COOPEMA (credenciada como emissora na SEFAZ-RS desde 2022) emite NF-e modelo 55 direto na SEFAZ-RS, sem serviço
+intermediário: **nota de venda** aos compradores e **nota de entrada** da produção recebida dos associados.
+
+**Antes de começar (uma vez, como root no servidor):**
+1. Copiar o certificado A1: `install -o root -g coopema -m 640 certificado.pfx /etc/coopema-pedidos/certificado.pfx`
+2. Em `/etc/coopema-pedidos/env`: `FISCAL_CERTIFICADO=/etc/coopema-pedidos/certificado.pfx` e `FISCAL_CERTIFICADO_SENHA=...`
+3. `/opt/coopema-pedidos/deploy/atualizar.sh`. Em Notas fiscais → Configuração, conferir o certificado e usar
+   **"Testar conexão com a SEFAZ-RS"** (só consulta o status do serviço; deve responder 107).
+
+**Fluxo da nota:** gerar (de um pedido, das entregas de um cooperado ou avulsa) → conferir itens → **Numerar, assinar e
+validar** → **Transmitir à SEFAZ-RS** → autorizada: **DANFE** (PDF) e **XML autorizado** para baixar. Depois, se preciso:
+**cancelar** (até 24 horas, justificativa de 15 a 255 caracteres) ou **carta de correção** (até 20; não corrige valores,
+impostos, partes nem datas). Números que não serão usados: **Inutilização**.
+- **Sem resposta da SEFAZ** (queda de rede, demora): a nota **não** é assinada de novo (a chave mudaria e o número seria
+  usado duas vezes). Use **Consultar na SEFAZ**: se estiver autorizada, o sistema recupera o protocolo; se "não consta",
+  pode transmitir de novo. Duplicidade (código 204) é resolvida sozinha pela consulta.
+- **Rejeitada:** a nota volta a poder ser corrigida e reassinada com o mesmo número.
+- **Homologação × produção:** comece em homologação (teste, sem valor fiscal, o destinatário sai com o nome de teste) e
+  troque para produção na Configuração. Em produção só se emite com **regra fiscal conferida pela contadora**.
+- **Cadastros:** configuração do emitente e numeração; regras fiscais (CFOP, CST e alíquotas de ICMS/PIS/COFINS, cBenef,
+  pagamento) — as duas iniciais vêm **"a conferir"** e só a contadora ou o administrador as alteram; NCM dos produtos;
+  endereço fiscal de compradores e cooperados. A nota de entrada referencia sozinha as notas de produtor que o cooperado anexou.
+
+**Segurança e técnica:**
+- O certificado fica **só no servidor** (nunca no banco nem na tela). A conexão com a SEFAZ **exige o certificado
+  ICP-Brasil do servidor** (raiz v10, em `fiscal/certificados/`, com a impressão digital conferida) e confere o nome do
+  servidor: conexão com servidor falso é recusada. O sistema nunca reenvia sozinho.
+- XML no leiaute 4.00 (pacote PL_010, com os grupos da reforma tributária disponíveis), assinatura XMLDSig RSA-SHA1 feita
+  pelo próprio sistema e verificada nos testes, e tudo (nota, nota autorizada, cancelamento, carta de correção,
+  inutilização) validado contra os **esquemas oficiais** em `fiscal/schemas/`.
+- Bibliotecas do ERP Brasil avaliadas: o DANFE usa a **BrazilFiscalReport**. O cliente SOAP da nfelib não é usado porque
+  depende da xsdata < 26, que não funciona no Python 3.14 do servidor; endereços e SOAPAction da SEFAZ-RS foram conferidos
+  com ela. A erpbrasil.assinatura não instala no Python 3.14.
+- Ainda não feito: contingência (SVC-RS) para quando a SEFAZ-RS estiver fora do ar, e envio automático do XML e do
+  DANFE ao destinatário por e-mail (por enquanto, baixar e enviar).
+- Permissões: ver — gestão, Conselho Fiscal, contadora, administrativo e tesoureiro; emitir, transmitir, cancelar,
+  corrigir e inutilizar — gestão, administrativo e tesoureiro; configuração e regras — administrador e contadora.
 
 ### Plano de contas (Financeiro → Contas e categorias)
 Plano gerencial completo, com código, em três blocos: **1 Receitas**, **2 Despesas** e **3 Movimentos patrimoniais** (entram e

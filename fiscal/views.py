@@ -17,9 +17,9 @@ from fornecimentos.views import _mensagens
 from pedidos.models import Cliente, Pedido, Produto
 from pedidos.perfis import pode, requer
 
-from . import nfe, servicos
+from . import nfe, sefaz, servicos
 from .forms import (ConfiguracaoForm, ItemForm, NovaNotaForm, ParticipanteForm, ProdutoFiscalForm, RegraForm)
-from .models import ENTRADA, SAIDA, Configuracao, ItemNota, Nota, Participante, ProdutoFiscal, RegraFiscal
+from .models import ENTRADA, SAIDA, Configuracao, Inutilizacao, ItemNota, Nota, Participante, ProdutoFiscal, RegraFiscal
 
 AREA = {'area': 'fiscal'}
 
@@ -92,7 +92,7 @@ def nota(request, nota_id):
             raise Http404
         acao = request.POST.get('acao')
         try:
-            if not n.editavel():
+            if acao in ('item', 'remover', 'preparar', 'excluir') and not n.editavel():
                 raise ValidationError('Esta nota não pode mais ser alterada.')
             if acao == 'item':
                 form = ItemForm(request.POST)
@@ -108,6 +108,18 @@ def nota(request, nota_id):
             elif acao == 'preparar':
                 nfe.preparar(n, request.user)
                 messages.success(request, f'Nota {n.numero} assinada e validada. Chave {n.chave}.')
+            elif acao == 'transmitir':
+                sefaz.transmitir(n, request.user)
+                (messages.success if n.status == Nota.AUTORIZADA else messages.warning)(request, f'SEFAZ: {n.motivo}')
+            elif acao == 'consultar':
+                sefaz.consultar(n)
+                messages.info(request, f'SEFAZ: {n.motivo}')
+            elif acao == 'cancelar':
+                sefaz.cancelar(n, request.POST.get('justificativa'), request.user)
+                messages.success(request, n.motivo)
+            elif acao == 'carta':
+                carta = sefaz.carta_correcao(n, request.POST.get('texto'), request.user)
+                messages.success(request, f'Carta de correção {carta.sequencia} registrada: protocolo {carta.protocolo}.')
             elif acao == 'excluir' and n.numero is None:
                 n.delete()
                 messages.success(request, 'Rascunho excluído.')
@@ -119,17 +131,74 @@ def nota(request, nota_id):
         return redirect('fiscal_nota', n.pk)
     itens = list(n.itens.select_related('produto', 'produto__fiscal'))
     return _tela(request, 'nota.html', 'notas', nota=n, itens=itens, total=sum(i.valor_total() for i in itens),
-                 item_form=ItemForm())
+                 item_form=ItemForm(), cartas=n.cartas.all())
 
 
 @requer('fiscal.ver')
-def xml(request, nota_id):
+def danfe(request, nota_id):
     n = get_object_or_404(Nota, pk=nota_id)
-    conteudo = n.xml_autorizado or n.xml
+    try:
+        pdf = sefaz.danfe(n)
+    except ValidationError:
+        raise Http404
+    resposta = HttpResponse(pdf, content_type='application/pdf')
+    resposta['Content-Disposition'] = f'inline; filename="{n.chave}-danfe.pdf"'
+    return resposta
+
+
+@requer('fiscal.ver')
+def xml(request, nota_id, qual='nfe', sequencia=None):
+    n = get_object_or_404(Nota, pk=nota_id)
+    if qual == 'cancelamento':
+        conteudo, sufixo = n.xml_cancelamento, 'cancelamento'
+    elif sequencia is not None:
+        carta = get_object_or_404(n.cartas, sequencia=sequencia)
+        conteudo, sufixo = carta.xml, f'cce{carta.sequencia}'
+    else:
+        conteudo, sufixo = n.xml_autorizado or n.xml, 'nfe'
     if not conteudo:
         raise Http404
     resposta = HttpResponse(conteudo, content_type='application/xml; charset=utf-8')
-    resposta['Content-Disposition'] = f'attachment; filename="{n.chave or n.pk}-nfe.xml"'
+    resposta['Content-Disposition'] = f'attachment; filename="{n.chave or n.pk}-{sufixo}.xml"'
+    return resposta
+
+
+@requer('fiscal.emitir')
+@require_POST
+def testar_conexao(request):
+    try:
+        codigo, mensagem = sefaz.status_servico()
+    except ValidationError as erro:
+        _mensagens(request, erro)
+    else:
+        (messages.success if codigo == '107' else messages.warning)(request, f'SEFAZ-RS respondeu: {codigo} — {mensagem}')
+    return redirect('fiscal_configuracao')
+
+
+@requer('fiscal.ver')
+def inutilizacoes(request):
+    if request.method == 'POST':
+        if not pode(request.user, 'fiscal.emitir'):
+            raise Http404
+        try:
+            registro = sefaz.inutilizar(serie=int(request.POST.get('serie') or 0), inicio=int(request.POST.get('inicio') or 0),
+                                        fim=int(request.POST.get('fim') or 0), justificativa=request.POST.get('justificativa'),
+                                        usuario=request.user)
+        except (ValidationError, ValueError) as erro:
+            _mensagens(request, erro if isinstance(erro, ValidationError) else ValidationError('Números inválidos.'))
+        else:
+            messages.success(request, f'{registro} homologada: protocolo {registro.protocolo}.')
+        return redirect('fiscal_inutilizacoes')
+    return _tela(request, 'inutilizacoes.html', 'inutilizacoes', inutilizacoes=Inutilizacao.objects.all())
+
+
+@requer('fiscal.ver')
+def xml_inutilizacao(request, inutilizacao_id):
+    registro = get_object_or_404(Inutilizacao, pk=inutilizacao_id)
+    if not registro.xml:
+        raise Http404
+    resposta = HttpResponse(registro.xml, content_type='application/xml; charset=utf-8')
+    resposta['Content-Disposition'] = f'attachment; filename="inutilizacao-{registro.serie}-{registro.inicio}-{registro.fim}.xml"'
     return resposta
 
 

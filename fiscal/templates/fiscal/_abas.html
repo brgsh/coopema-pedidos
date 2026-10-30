@@ -2,6 +2,7 @@
   <a href="{% url 'fiscal_notas' %}" {% if aba == 'notas' %}class="ativo" aria-current="page"{% endif %}>Notas</a>
   <a href="{% url 'fiscal_participantes' %}" {% if aba == 'participantes' %}class="ativo" aria-current="page"{% endif %}>Destinatários</a>
   <a href="{% url 'fiscal_produtos' %}" {% if aba == 'produtos' %}class="ativo" aria-current="page"{% endif %}>Produtos (NCM)</a>
+  <a href="{% url 'fiscal_inutilizacoes' %}" {% if aba == 'inutilizacoes' %}class="ativo" aria-current="page"{% endif %}>Inutilização</a>
   <a href="{% url 'fiscal_regras' %}" {% if aba == 'regras' %}class="ativo" aria-current="page"{% endif %}>Regras fiscais</a>
   <a href="{% url 'fiscal_configuracao' %}" {% if aba == 'configuracao' %}class="ativo" aria-current="page"{% endif %}>Configuração</a>
 </nav>

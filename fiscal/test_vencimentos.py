@@ -92,7 +92,7 @@ class VencimentoDaNotaTests(Base):
         self.preparar(n)
         n.refresh_from_db()
         raiz = etree.fromstring(n.xml.encode())
-        q = lambda caminho: raiz.findtext(f'.//{{{NS}}}{caminho}')
+        q = lambda caminho: raiz.findtext('.//' + '/'.join(f'{{{NS}}}{parte}' for parte in caminho.split('/')))
         n.status = Nota.AUTORIZADA
         n.save()
         self.assertEqual(lancamento.lancar(n), '')

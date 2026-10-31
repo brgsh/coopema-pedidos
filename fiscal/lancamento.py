@@ -4,6 +4,8 @@ import logging
 
 from django.core.exceptions import ValidationError
 
+from . import nfe
+
 logger = logging.getLogger(__name__)
 
 
@@ -18,9 +20,11 @@ def lancar(nota, usuario=None):
     if usuario is None:
         return 'sem usuário para o lançamento'
     categoria = regra.categoria_financeira
+    emissao = nfe.dia_da_emissao(nota)       # o dia de Brasília, como no XML (e não o dia em UTC)
     movimento = Movimento(
         tipo=Movimento.RECEITA if categoria.tipo == 'receita' else Movimento.DESPESA, categoria=categoria,
-        descricao=f'NF-e {nota.numero} — {regra.nome}'[:250], valor=nota.valor_total, data=nota.emissao.date(),
+        descricao=f'NF-e {nota.numero} — {regra.nome}'[:250], valor=nota.valor_total, data=emissao, emissao=emissao,
+        vencimento=nfe.vencimento_da_fatura(nota) or emissao,
         contraparte=nota.participante.nome[:200], documento=f'NF-e {nota.numero}', origem='nfe', origem_id=nota.pk,
         criado_por=usuario)
     try:

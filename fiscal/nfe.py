@@ -146,6 +146,22 @@ def digito_verificador(base):
     return '0' if resto < 2 else str(11 - resto)
 
 
+def dia_da_emissao(nota):
+    """O dia da emissão no fuso do emissor (o mesmo do XML): é a data de competência do lançamento no financeiro."""
+    return timezone.localtime(nota.emissao).date()
+
+
+def vencimento_da_fatura(nota):
+    """
+    Vencimento da duplicata: emissão + o prazo da regra, para saída a prazo com forma de pagamento (diferente de "90 — sem
+    pagamento"). Sem fatura, devolve None. É o que vai no grupo `cobr` do XML e no vencimento do contas a receber.
+    """
+    regra = nota.regra
+    if nota.tipo == 1 and regra.a_prazo and regra.pagamento != '90':
+        return dia_da_emissao(nota) + timedelta(days=regra.prazo_pagamento)
+    return None
+
+
 def chave_de_acesso(*, uf, emissao, cnpj, serie, numero, codigo_numerico, tipo_emissao=1):
     base = (f'{UF_CODIGO[uf]}{emissao:%y%m}{digitos(cnpj):0>14}{MODELO}{serie:03d}{numero:09d}{tipo_emissao}'
             f'{codigo_numerico:0>8}')
@@ -458,14 +474,14 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
         _sub(tot.getparent(), 'vNFTot', _dinheiro(total_produtos))
 
     _sub(_sub(inf, 'transp'), 'modFrete', 9)
-    if nota.tipo == 1 and regra.a_prazo and regra.pagamento != '90':
+    vencimento = vencimento_da_fatura(nota)
+    if vencimento is not None:
         cobr = _sub(inf, 'cobr')
         fat = _sub(cobr, 'fat')
         for tag, v in (('nFat', nota.numero), ('vOrig', _dinheiro(total_produtos)), ('vDesc', '0.00'),
                        ('vLiq', _dinheiro(total_produtos))):
             _sub(fat, tag, v)
         dup = _sub(cobr, 'dup')
-        vencimento = timezone.localtime(nota.emissao).date() + timedelta(days=regra.prazo_pagamento)
         for tag, v in (('nDup', '001'), ('dVenc', vencimento.isoformat()), ('vDup', _dinheiro(total_produtos))):
             _sub(dup, tag, v)
     det_pag = _sub(_sub(inf, 'pag'), 'detPag')

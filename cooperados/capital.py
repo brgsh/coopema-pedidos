@@ -105,8 +105,7 @@ def _movimento(usuario, *, tipo, chave, descricao, valor, data, conta, cooperado
     movimento = Movimento(tipo=tipo, descricao=descricao, categoria=_categoria(chave), valor=valor, data=data,
                           data_pagamento=data, conta=conta, contraparte=cooperado.nome, criado_por=usuario,
                           origem='capital', origem_id=origem_id)
-    financeiro._validar(movimento)
-    return financeiro._gravar(movimento, descricao)
+    return financeiro.lancar_de_origem(movimento, usuario, descricao)
 
 
 def receber_parcela(parcela, usuario, *, data, conta):

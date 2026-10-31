@@ -1,27 +1,49 @@
-"""Regras do financeiro: lançar, baixar, cancelar, parcelar, saldos, resultado, orçamento e fluxo de caixa."""
+"""
+Regras do financeiro: lançar, baixar, cancelar, parcelar, editar, saldos, resultado, orçamento e fluxo de caixa.
+
+Tudo o que muda um `Movimento` passa por aqui (veja docs/FINANCEIRO_INTEGRIDADE.md). Cada função roda numa transação,
+recarrega o lançamento do banco com trava antes de decidir (nunca confia na instância que a tela guardou) e deixa uma
+linha no histórico com o autor e o motivo.
+"""
 
 import uuid
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
+from django.db.models.fields.files import FieldFile
 from django.utils import timezone
 
 from fornecimentos.models import Fornecimento
 from fornecimentos.models import Lancamento as LancamentoDoExtrato
 
-from .models import Categoria, Conta, ItemOrcamento, Movimento
+from .models import Apuracao, Categoria, Conta, ItemOrcamento, LinhaExtrato, Movimento
 
 ZERO = Decimal('0')
 CENT = Decimal('0.01')
 
+# Campos que a edição conhece. Depois da baixa ou da conciliação só os descritivos mudam (corrigir categoria, data,
+# valor ou conta é estornar, ou o procedimento de retificação). A data do pagamento só muda por baixar/estornar.
+FINANCEIROS = ('tipo', 'valor', 'categoria', 'data', 'conta', 'conta_destino', 'autorizacao')
+DESCRITIVOS = ('descricao', 'contraparte', 'documento', 'anexo', 'observacoes')
+LIVRES_NA_ORIGEM = ('descricao', 'observacoes', 'anexo')
+ORIGENS = {'nfe': 'uma NF-e', 'banco': 'o extrato do banco', 'extrato': 'o extrato de um cooperado',
+           'capital': 'o capital social'}
 
-def _gravar(movimento, motivo):
+
+def _gravar(movimento, motivo, usuario=None, campos=None):
+    """Única porta de gravação (a marca `_servico_autorizado` libera o `save()` protegido do modelo)."""
     movimento._change_reason = motivo[:100]
-    movimento.save()
+    if usuario is not None and getattr(usuario, 'pk', None):
+        movimento._history_user = usuario  # vale também fora de requisição (SEFAZ, rotinas)
+    movimento._servico_autorizado = True
+    try:
+        movimento.save(update_fields=campos)
+    finally:
+        movimento._servico_autorizado = False
     return movimento
 
 
@@ -37,10 +59,92 @@ def _mais_meses(data, n):
             dia -= 1
 
 
-def _exigir_autorizacao(movimento):
+# ─── Situação, trava e versão ────────────────────────────────────────────────
+
+def travar(movimento):
+    """O lançamento como está no banco agora, travado até o fim da transação (chamar dentro de `atomic`)."""
+    try:
+        return Movimento.objects.select_for_update().get(pk=movimento.pk)
+    except Movimento.DoesNotExist:
+        raise ValidationError('Este lançamento não existe mais.')
+
+
+def conciliado(movimento):
+    """Consulta o banco (não o cache da relação): vale também logo depois de desfazer uma conciliação."""
+    return LinhaExtrato.objects.filter(movimento_id=movimento.pk).exists()
+
+
+def situacao(movimento):
+    """'cancelado', 'conciliado', 'pago' ou 'aberto'."""
+    if movimento.cancelado:
+        return 'cancelado'
+    if conciliado(movimento):
+        return 'conciliado'
+    return 'pago' if movimento.pago() else 'aberto'
+
+
+def campos_travados(movimento):
+    """Campos financeiros que a edição não aceita mais (vazio enquanto o lançamento está em aberto)."""
+    if movimento.cancelado or movimento.pago() or movimento.origem:
+        return set(FINANCEIROS) | ({'contraparte', 'documento'} if movimento.origem else set())
+    return set()
+
+
+def versao(movimento):
+    """Marca da última mudança (id do histórico). A tela leva a marca; se mudou no meio do caminho, a edição é recusada."""
+    ultimo = Movimento.history.filter(id=movimento.pk).order_by('-history_id').values_list('history_id', flat=True).first()
+    return str(ultimo or '')
+
+
+_versao_atual = versao
+
+
+def _nota_do_movimento(movimento):
+    try:
+        return movimento.nota_fiscal
+    except ObjectDoesNotExist:
+        return None
+
+
+def _exigir_origem(movimento, acao, por_origem=None):
+    """
+    Lançamento que nasceu de outro módulo é corrigido lá. `por_origem` é o módulo dono chamando. Repasse do extrato e
+    capital social ainda não têm reversão na origem: nada é travado para eles (docs/FINANCEIRO_INTEGRIDADE.md).
+    """
+    if not movimento.origem or por_origem == movimento.origem:
+        return
+    nome = ORIGENS.get(movimento.origem, movimento.origem)
+    if acao == 'editar':
+        raise ValidationError(f'Este lançamento nasceu de {nome}: só descrição, observações e anexo mudam aqui. '
+                              'Corrija na origem.')
+    if movimento.origem == 'banco':
+        raise ValidationError('Este lançamento nasceu do extrato do banco: desfaça a conciliação em "Extrato do banco".')
+    if movimento.origem == 'nfe' and acao == 'cancelar':
+        nota = _nota_do_movimento(movimento)
+        if nota is not None and nota.status not in ('cancelada', 'denegada', 'inutilizada'):
+            raise ValidationError('Este lançamento é de uma NF-e em vigor: cancele a NF-e (ou emita a devolução) em vez '
+                                  'de cancelar o lançamento.')
+
+
+def _afeta_apuracao(movimento):
+    """Mesmo critério da apuração das sobras: sem transferências nem categorias patrimoniais."""
+    if movimento.tipo == Movimento.TRANSFERENCIA:
+        return False
+    return not (movimento.categoria_id and movimento.categoria.patrimonial)
+
+
+def _exigir_exercicio_aberto(movimento, o_que, data=None):
+    data = data or movimento.data
+    if data and _afeta_apuracao(movimento) and Apuracao.objects.filter(ano=data.year, status=Apuracao.APROVADA).exists():
+        raise ValidationError(f'O exercício de {data.year} já foi aprovado pela assembleia: não é possível {o_que}. '
+                              'Correções depois do fechamento seguem o procedimento de retificação '
+                              '(docs/FINANCEIRO_INTEGRIDADE.md).')
+
+
+def _exigir_autorizacao(movimento, verificar=False):
     """Financiamento, imóvel e auditoria só com a assembleia que autorizou (art. 36, § 1º, g e i; art. 31, VI)."""
     exigencia = movimento.categoria.autorizacao
-    if not exigencia or movimento.pk:
+    if not exigencia or (movimento.pk and not verificar):
         return
     encontro = movimento.autorizacao
     if encontro is None:
@@ -56,7 +160,7 @@ def _exigir_autorizacao(movimento):
         raise ValidationError(f'A assembleia de {encontro.data:%d/%m/%Y} é posterior ao lançamento: a autorização vem antes.')
 
 
-def _validar(movimento):
+def _validar(movimento, verificar_autorizacao=False):
     if movimento.tipo == Movimento.TRANSFERENCIA:
         if movimento.conta_id is None or movimento.conta_destino_id is None:
             raise ValidationError('Transferência: informe a conta de origem e a de destino.')
@@ -71,72 +175,205 @@ def _validar(movimento):
         if movimento.categoria.tipo != esperado:
             raise ValidationError(f'A categoria "{movimento.categoria}" é de {movimento.categoria.get_tipo_display().lower()}, '
                                   f'não de {"receita" if esperado == Categoria.RECEITA else "despesa"}.')
-        _exigir_autorizacao(movimento)
+        _exigir_autorizacao(movimento, verificar_autorizacao)
     if movimento.data_pagamento and movimento.conta_id is None:
         raise ValidationError('Para marcar como pago ou recebido, escolha a conta.')
     if movimento.data_pagamento and movimento.data_pagamento > timezone.localdate():
         raise ValidationError('A data do pagamento não pode ser no futuro.')
 
 
+def _exigir_valor(valor):
+    if valor is None or valor < CENT:
+        raise ValidationError('O valor precisa ser de pelo menos R$ 0,01.')
+    if valor != valor.quantize(CENT):
+        raise ValidationError('O valor deve ter no máximo duas casas decimais.')
+
+
+# ─── Lançar e parcelar ───────────────────────────────────────────────────────
+
+def dividir_em_parcelas(total, n):
+    """
+    Divide `total` em `n` parcelas em centavos inteiros: todas iguais e o resto da divisão vai para a última. A soma é
+    exatamente o total e nenhuma parcela fica abaixo de R$ 0,01.
+    """
+    _exigir_valor(total)
+    centavos = int((total * 100).to_integral_exact())
+    if n > centavos:
+        raise ValidationError(f'R$ {str(total).replace(".", ",")} não pode ser dividido em {n} parcelas '
+                              'de pelo menos R$ 0,01.')
+    base, resto = divmod(centavos, n)
+    valores = [Decimal(base) / 100] * n
+    valores[-1] = Decimal(base + resto) / 100
+    return [v.quantize(CENT) for v in valores]
+
+
 def lancar(movimento, usuario, *, parcelas=1, a_cada_meses=1):
     """
-    Grava o lançamento. `parcelas` > 1 cria uma parcela por mês (a primeira no vencimento informado; só a primeira
-    pode vir já paga). Devolve a lista de lançamentos criados.
+    Grava o lançamento. `parcelas` > 1 cria uma parcela por intervalo (a primeira no vencimento informado; só a primeira
+    pode vir já paga), tudo ou nada. Devolve a lista de lançamentos criados.
     """
+    try:
+        parcelas, a_cada_meses = int(parcelas), int(a_cada_meses)
+    except (TypeError, ValueError):
+        raise ValidationError('Parcelas e intervalo precisam ser números inteiros.')
     if parcelas < 1 or parcelas > 120:
         raise ValidationError('O número de parcelas vai de 1 a 120.')
+    if a_cada_meses < 1 or a_cada_meses > 12:
+        raise ValidationError('O intervalo entre as parcelas vai de 1 a 12 meses.')
     movimento.criado_por = usuario
+    _exigir_valor(movimento.valor)
     _validar(movimento)
     if parcelas == 1:
-        return [_gravar(movimento, 'lançado')]
+        _exigir_exercicio_aberto(movimento, 'lançar')
+        with transaction.atomic():
+            return [_gravar(movimento, 'lançado', usuario)]
+    valores = dividir_em_parcelas(movimento.valor, parcelas)
     grupo, base = uuid.uuid4().hex[:12], movimento
-    total, parte = base.valor, (base.valor / parcelas).quantize(CENT)
     criados = []
     with transaction.atomic():
-        for n in range(parcelas):
-            valor = parte if n < parcelas - 1 else total - parte * (parcelas - 1)
-            m = Movimento(tipo=base.tipo, descricao=f'{base.descricao} ({n + 1}/{parcelas})', categoria=base.categoria,
+        for n, valor in enumerate(valores):
+            sufixo = f' ({n + 1}/{parcelas})'
+            m = Movimento(tipo=base.tipo, descricao=base.descricao[:250 - len(sufixo)] + sufixo, categoria=base.categoria,
                           valor=valor, data=_mais_meses(base.data, n * a_cada_meses), conta=base.conta,
                           contraparte=base.contraparte, documento=base.documento, observacoes=base.observacoes,
                           autorizacao=base.autorizacao, grupo_parcelas=grupo, criado_por=usuario,
                           data_pagamento=base.data_pagamento if n == 0 else None)
-            criados.append(_gravar(m, 'lançado em parcelas'))
+            _validar(m)
+            _exigir_exercicio_aberto(m, 'lançar')
+            criados.append(_gravar(m, 'lançado em parcelas', usuario))
     return criados
 
 
+def lancar_de_origem(movimento, usuario, motivo, *, validar=True):
+    """Porta dos outros módulos (capital social, repasses do extrato): cria o lançamento já com a origem preenchida."""
+    movimento.criado_por = usuario
+    if validar:
+        _validar(movimento)
+    _exigir_exercicio_aberto(movimento, 'lançar')
+    with transaction.atomic():
+        return _gravar(movimento, motivo, usuario)
+
+
+# ─── Baixar, estornar, cancelar ──────────────────────────────────────────────
+
 def baixar(movimento, usuario, *, data, conta=None):
     """Marca como pago/recebido."""
-    if movimento.cancelado:
-        raise ValidationError('Lançamento cancelado.')
-    if movimento.pago():
-        raise ValidationError('Este lançamento já está pago.')
-    movimento.data_pagamento, movimento.conta = data, conta or movimento.conta
-    _validar(movimento)
-    return _gravar(movimento, f'pago em {data:%d/%m/%Y}')
+    with transaction.atomic():
+        m = travar(movimento)
+        if m.cancelado:
+            raise ValidationError('Lançamento cancelado.')
+        if m.pago():
+            raise ValidationError('Este lançamento já está pago.')
+        m.data_pagamento, m.conta = data, conta or m.conta
+        _validar(m)
+        _gravar(m, f'pago em {data:%d/%m/%Y}', usuario)
+    movimento.refresh_from_db()
+    return movimento
 
 
-def estornar(movimento, usuario, motivo):
-    """Desfaz a baixa (voltou a ficar em aberto)."""
-    if not movimento.pago():
-        raise ValidationError('Este lançamento não está pago.')
-    if hasattr(movimento, 'linha_extrato'):
-        raise ValidationError('Este lançamento está conciliado com o extrato do banco. Desfaça a conciliação antes.')
-    if not (motivo or '').strip():
-        raise ValidationError('Informe o motivo.')
-    movimento.data_pagamento = None
-    return _gravar(movimento, f'baixa desfeita: {motivo.strip()}')
+def estornar(movimento, usuario, motivo, *, por_origem=None):
+    """Desfaz a baixa (voltou a ficar em aberto). O histórico guarda a versão paga e o motivo."""
+    motivo = (motivo or '').strip()
+    with transaction.atomic():
+        m = travar(movimento)
+        if m.cancelado:
+            raise ValidationError('Lançamento cancelado.')
+        if not m.pago():
+            raise ValidationError('Este lançamento não está pago.')
+        _exigir_origem(m, 'estornar', por_origem)
+        if conciliado(m):
+            raise ValidationError('Este lançamento está conciliado com o extrato do banco. Desfaça a conciliação antes.')
+        if not motivo:
+            raise ValidationError('Informe o motivo.')
+        m.data_pagamento = None
+        _gravar(m, f'baixa desfeita: {motivo}', usuario)
+    movimento.refresh_from_db()
+    return movimento
 
 
-def cancelar(movimento, usuario, motivo):
+def cancelar(movimento, usuario, motivo, *, por_origem=None):
+    """Cancela um lançamento em aberto. Estado final: nada é apagado e não há como reabrir."""
     motivo = (motivo or '').strip()
     if not motivo:
         raise ValidationError('Informe o motivo do cancelamento.')
-    if movimento.cancelado:
-        raise ValidationError('Lançamento já cancelado.')
-    if hasattr(movimento, 'linha_extrato'):
-        raise ValidationError('Este lançamento está conciliado com o extrato do banco. Desfaça a conciliação antes.')
-    movimento.cancelado, movimento.motivo_cancelamento = True, motivo
-    return _gravar(movimento, f'cancelado: {motivo}')
+    with transaction.atomic():
+        m = travar(movimento)
+        if m.cancelado:
+            raise ValidationError('Lançamento já cancelado.')
+        if conciliado(m):
+            raise ValidationError('Este lançamento está conciliado com o extrato do banco. Desfaça a conciliação antes.')
+        if m.pago():
+            raise ValidationError('Este lançamento está pago. Desfaça a baixa (botão "Desfazer baixa") antes de cancelar.')
+        _exigir_origem(m, 'cancelar', por_origem)
+        _exigir_exercicio_aberto(m, 'cancelar este lançamento')
+        m.cancelado, m.motivo_cancelamento = True, motivo[:250]
+        _gravar(m, f'cancelado: {motivo}', usuario)
+    movimento.refresh_from_db()
+    return movimento
+
+
+# ─── Editar ──────────────────────────────────────────────────────────────────
+
+def _mudou(m, campo, novo):
+    atual = getattr(m, campo)
+    if campo == 'anexo':
+        if novo is None:
+            return False
+        if novo is False:
+            return bool(atual)
+        if isinstance(novo, FieldFile):
+            return novo.name != atual.name
+        return True  # arquivo novo
+    if campo in ('categoria', 'conta', 'conta_destino', 'autorizacao'):
+        return getattr(m, campo + '_id') != (novo.pk if novo is not None else None)
+    if campo == 'valor':
+        return Decimal(str(novo)) != atual
+    if isinstance(atual, str):
+        return (novo or '') != atual
+    return novo != atual
+
+
+def editar(movimento, usuario, dados, *, versao=None):
+    """
+    Muda os campos de `dados` ({campo: valor}, só os que a tela envia). Em aberto, tudo que a edição conhece muda. Pago,
+    conciliado, cancelado ou nascido de outro módulo: só o que é descritivo. Campo igual ao do banco não conta como mudança
+    (nada é gravado). `versao` é a marca que a tela recebeu (`servicos.versao`).
+    """
+    for campo in dados:
+        if campo == 'data_pagamento':
+            raise ValidationError('A data do pagamento não muda por aqui: use "Pagar/Receber" ou "desfazer baixa".')
+        if campo not in FINANCEIROS + DESCRITIVOS:
+            raise ValidationError(f'O campo "{campo}" não pode ser alterado por aqui.')
+    with transaction.atomic():
+        m = travar(movimento)
+        if m.cancelado:
+            raise ValidationError('Lançamento cancelado não se edita.')
+        if versao is not None and str(versao) != _versao_atual(m):
+            raise ValidationError('Este lançamento foi alterado por outra pessoa depois que você abriu a tela. '
+                                  'Recarregue a página e confira antes de salvar.')
+        mudancas = {c: v for c, v in dados.items() if _mudou(m, c, v)}
+        if not mudancas:
+            movimento.refresh_from_db()
+            return movimento
+        financeiros = [c for c in mudancas if c in FINANCEIROS]
+        if m.origem:
+            if [c for c in mudancas if c not in LIVRES_NA_ORIGEM]:
+                _exigir_origem(m, 'editar')
+        elif financeiros and (m.pago() or conciliado(m)):
+            raise ValidationError(
+                f'{", ".join(financeiros)}: não podem ser alterados depois da baixa ou da conciliação. Desfaça a baixa '
+                '(e a conciliação, se houver) para corrigir; o histórico guarda tudo.')
+        antes = Movimento(tipo=m.tipo, categoria_id=m.categoria_id, data=m.data)
+        for campo, novo in mudancas.items():
+            setattr(m, campo, '' if campo == 'anexo' and novo is False else novo)
+        if financeiros:
+            _exigir_valor(m.valor)
+            _exigir_exercicio_aberto(antes, 'alterar este lançamento')
+            _exigir_exercicio_aberto(m, 'alterar este lançamento')
+        _validar(m, verificar_autorizacao=any(c in mudancas for c in ('categoria', 'autorizacao', 'data')))
+        _gravar(m, f'editado: {", ".join(mudancas)}', usuario)
+    movimento.refresh_from_db()
+    return movimento
 
 
 # ─── Saldos ──────────────────────────────────────────────────────────────────
@@ -289,18 +526,33 @@ def repasses_nao_trazidos():
             .exclude(pk__in=trazidos).select_related('cooperado').order_by('data'))
 
 
+def _anos_aprovados():
+    return set(Apuracao.objects.filter(status=Apuracao.APROVADA).values_list('ano', flat=True))
+
+
+def repasses_em_exercicio_encerrado():
+    """Repasses ainda não trazidos cuja data cai num exercício já aprovado pela assembleia: não entram sozinhos."""
+    return repasses_nao_trazidos().filter(data__year__in=_anos_aprovados())
+
+
 def trazer_repasses(conta, usuario):
-    """Cria uma despesa paga (categoria "Repasses aos cooperados") para cada repasse/adiantamento do extrato."""
+    """
+    Cria uma despesa paga (categoria "Repasses aos cooperados") para cada repasse/adiantamento do extrato. O que cai em
+    exercício aprovado fica de fora (veja `repasses_em_exercicio_encerrado`): entra pelo procedimento de retificação.
+    """
     categoria = Categoria.objects.filter(chave='repasses').first()
     if categoria is None:
         raise ValidationError('A categoria "Repasses aos cooperados" não existe mais. Recrie-a (chave "repasses").')
-    n = 0
+    n, fechados = 0, _anos_aprovados()
     with transaction.atomic():
         for l in repasses_nao_trazidos():
-            _gravar(Movimento(tipo=Movimento.DESPESA, descricao=f'{l.get_tipo_display()}: {l.cooperado} — {l.descricao}'[:250],
-                              categoria=categoria, valor=l.valor, data=l.data, data_pagamento=l.data, conta=conta,
-                              contraparte=l.cooperado.nome, origem='extrato', origem_id=l.pk, criado_por=usuario),
-                    'trazido do extrato do cooperado')
+            if l.data.year in fechados:
+                continue
+            lancar_de_origem(
+                Movimento(tipo=Movimento.DESPESA, descricao=f'{l.get_tipo_display()}: {l.cooperado} — {l.descricao}'[:250],
+                          categoria=categoria, valor=l.valor, data=l.data, data_pagamento=l.data, conta=conta,
+                          contraparte=l.cooperado.nome, origem='extrato', origem_id=l.pk),
+                usuario, 'trazido do extrato do cooperado', validar=False)
             n += 1
     return n
 

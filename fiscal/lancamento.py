@@ -42,6 +42,6 @@ def cancelar(nota, usuario):
         logger.warning('NF-e %s cancelada com o lançamento já pago (%s).', nota.numero, movimento.pk)
         return
     try:
-        financeiro.cancelar(movimento, usuario, f'NF-e {nota.numero} cancelada')
+        financeiro.cancelar(movimento, usuario, f'NF-e {nota.numero} cancelada', por_origem='nfe')
     except ValidationError as erro:
         logger.warning('Lançamento da NF-e %s não cancelado: %s', nota.numero, erro.messages)

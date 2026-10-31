@@ -10,6 +10,7 @@ guarda cada mudança.
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
@@ -132,6 +133,46 @@ class Movimento(models.Model):
 
     def __str__(self):
         return f'{self.descricao} — R$ {self.valor}'
+
+    # ─── Proteção contra gravação direta ─────────────────────────────────────
+    # O financeiro muda pelos serviços (financeiro/servicos.py), que aplicam as regras e marcam a gravação como
+    # autorizada. Quem chamar `.save()` por fora (Admin, shell, código novo) não muda estado, origem nem, depois da
+    # baixa, o que mexe no caixa ou na classificação.
+    ESTADO_E_ORIGEM = ('origem', 'origem_id', 'grupo_parcelas', 'data_pagamento', 'cancelado', 'motivo_cancelamento')
+    CAIXA_E_CLASSIFICACAO = ('tipo', 'valor', 'conta_id', 'conta_destino_id', 'categoria_id', 'data', 'autorizacao_id')
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        instancia = super().from_db(db, field_names, values)
+        instancia._original = instancia._instantanea()
+        return instancia
+
+    def _instantanea(self):
+        return {c: self.__dict__[c] for c in self.ESTADO_E_ORIGEM + self.CAIXA_E_CLASSIFICACAO if c in self.__dict__}
+
+    def refresh_from_db(self, *args, **kwargs):
+        super().refresh_from_db(*args, **kwargs)
+        self._original = self._instantanea()
+
+    def save(self, *args, **kwargs):
+        if self.pk and not self._state.adding and not getattr(self, '_servico_autorizado', False):
+            original = getattr(self, '_original', None)
+            if original is None:  # instância montada à mão com pk: compara com o que está no banco
+                do_banco = Movimento.objects.filter(pk=self.pk).first()
+                original = do_banco._instantanea() if do_banco else {}
+            mudou = [c for c, v in original.items() if c in self.__dict__ and self.__dict__[c] != v]
+            travado = [c for c in mudou if c in self.ESTADO_E_ORIGEM]
+            if original.get('data_pagamento') is not None or original.get('cancelado'):
+                travado += [c for c in mudou if c in self.CAIXA_E_CLASSIFICACAO]
+            if travado:
+                raise ValidationError('Este lançamento só muda pelo serviço do financeiro (pagar/receber, desfazer baixa, '
+                                      f'cancelar, editar): {", ".join(c.removesuffix("_id") for c in travado)}.')
+        super().save(*args, **kwargs)
+        self._original = self._instantanea()
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('Lançamentos financeiros não podem ser apagados: cancele com o motivo '
+                              '(o histórico guarda tudo).')
 
     def pago(self):
         return self.data_pagamento is not None

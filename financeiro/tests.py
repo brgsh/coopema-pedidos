@@ -62,6 +62,9 @@ class LancamentoTests(Base):
             servicos.baixar(a_pagar, self.admin, data=self.hoje, conta=self.banco)
         servicos.estornar(a_pagar, self.admin, 'Paguei errado')
         self.assertEqual(servicos.saldo_da_conta(self.banco), D('1500'))
+        with self.assertRaisesMessage(ValidationError, 'Desfaça a baixa'):
+            servicos.cancelar(recebido, self.admin, 'Lançado em duplicidade')  # pago: estorna antes
+        servicos.estornar(recebido, self.admin, 'Lançado em duplicidade')
         servicos.cancelar(recebido, self.admin, 'Lançado em duplicidade')
         self.assertEqual(servicos.saldo_da_conta(self.banco), D('1000'))
         with self.assertRaisesMessage(ValidationError, 'Informe o motivo'):

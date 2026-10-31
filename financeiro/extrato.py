@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from . import servicos
 from .models import LinhaExtrato, Movimento
@@ -168,20 +168,28 @@ def sugestoes(linha):
 
 
 def conciliar(linha, movimento, usuario):
-    """A linha do banco é o pagamento deste lançamento em aberto."""
+    """A linha do banco é o pagamento deste lançamento em aberto. Trava o lançamento e a linha e confere de novo no banco."""
     if not linha.pendente():
         raise ValidationError('Esta linha já foi conciliada ou ignorada.')
-    if movimento.pago() or movimento.cancelado:
-        raise ValidationError('Este lançamento já está pago ou foi cancelado.')
-    if abs(linha.valor) != movimento.valor:
-        raise ValidationError(f'O valor do banco ({abs(linha.valor):.2f}) é diferente do lançamento ({movimento.valor:.2f}).')
-    if (linha.valor > 0) != (movimento.tipo == Movimento.RECEITA):
-        raise ValidationError('A linha do banco e o lançamento são de sentidos diferentes (entrada × saída).')
     with transaction.atomic():
+        m = servicos.travar(movimento)
+        atual = LinhaExtrato.objects.select_for_update().get(pk=linha.pk)
+        if atual.movimento_id is not None or atual.ignorada:
+            raise ValidationError('Esta linha já foi conciliada ou ignorada.')
+        if m.pago() or m.cancelado:
+            raise ValidationError('Este lançamento já está pago ou foi cancelado.')
+        if abs(linha.valor) != m.valor:
+            raise ValidationError(f'O valor do banco ({abs(linha.valor):.2f}) é diferente do lançamento ({m.valor:.2f}).')
+        if (linha.valor > 0) != (m.tipo == Movimento.RECEITA):
+            raise ValidationError('A linha do banco e o lançamento são de sentidos diferentes (entrada × saída).')
         servicos.baixar(movimento, usuario, data=linha.data, conta=linha.conta)
         linha.movimento = movimento
         linha._change_reason = 'conciliada'
-        linha.save()
+        try:
+            with transaction.atomic():
+                linha.save()
+        except IntegrityError:
+            raise ValidationError('Este lançamento já foi conciliado com outra linha do extrato.')
 
 
 def criar_lancamento(linha, usuario, categoria, descricao='', contraparte=''):
@@ -201,19 +209,21 @@ def criar_lancamento(linha, usuario, categoria, descricao='', contraparte=''):
 
 
 def desfazer(linha, usuario):
-    """Desfaz a conciliação: o lançamento volta a ficar em aberto (se veio de outro lugar) ou é cancelado (se foi
-    criado a partir da linha)."""
+    """Desfaz a conciliação: o lançamento volta a ficar em aberto (se veio de outro lugar) ou é estornado e cancelado,
+    nessa ordem e com um registro de histórico para cada passo (se foi criado a partir da linha)."""
     if linha.movimento_id is None:
         raise ValidationError('Esta linha não está conciliada.')
     movimento = linha.movimento
+    motivo = 'conciliação com o extrato desfeita'
     with transaction.atomic():
         linha.movimento = None
         linha._change_reason = 'conciliação desfeita'
         linha.save()
         if movimento.origem == 'banco':
-            servicos.cancelar(movimento, usuario, 'conciliação com o extrato desfeita')
+            servicos.estornar(movimento, usuario, motivo, por_origem='banco')
+            servicos.cancelar(movimento, usuario, motivo, por_origem='banco')
         else:
-            servicos.estornar(movimento, usuario, 'conciliação com o extrato desfeita')
+            servicos.estornar(movimento, usuario, motivo)
 
 
 def ignorar(linha, ignorar=True):

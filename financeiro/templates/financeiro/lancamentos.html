@@ -24,7 +24,7 @@
   <div class="linha-lista"><div class="info">
     <div class="titulo">{{ m.descricao }} — <strong>{{ m.valor|reais }}</strong> {% with s=m.situacao %}{% include 'financeiro/_situacao.html' %}{% endwith %}
       {% if m.tipo == 'transferencia' %}<span class="selo selo-neutro">transferência</span>{% endif %}</div>
-    <div class="discreto">{{ m.get_tipo_display }}{% if m.categoria %} · {{ m.categoria }}{% endif %} · vence/competência {{ m.data|date:"d/m/Y" }}{% if m.data_pagamento %} · pago em {{ m.data_pagamento|date:"d/m/Y" }}{% endif %}{% if m.conta %} · {{ m.conta }}{% if m.conta_destino %} → {{ m.conta_destino }}{% endif %}{% endif %}{% if m.contraparte %} · {{ m.contraparte }}{% endif %}{% if m.documento %} · doc. {{ m.documento }}{% endif %}</div>
+    <div class="discreto">{{ m.get_tipo_display }}{% if m.categoria %} · {{ m.categoria }}{% endif %} · vence {{ m.vence_em|date:"d/m/Y" }} · competência {{ m.data|date:"d/m/Y" }}{% if m.emissao %} · emitido {{ m.emissao|date:"d/m/Y" }}{% endif %}{% if m.data_pagamento %} · pago em {{ m.data_pagamento|date:"d/m/Y" }}{% endif %}{% if m.conta %} · {{ m.conta }}{% if m.conta_destino %} → {{ m.conta_destino }}{% endif %}{% endif %}{% if m.contraparte %} · {{ m.contraparte }}{% endif %}{% if m.documento %} · doc. {{ m.documento }}{% endif %}</div>
     {% if m.cancelado %}<div class="discreto">Cancelado: {{ m.motivo_cancelamento }}</div>{% endif %}
   </div>
   {% if 'financeiro.editar' in permissoes and not m.cancelado %}

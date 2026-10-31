@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q, Sum
+from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -59,6 +60,7 @@ def painel(request):
         'repasses': servicos.repasses_nao_trazidos().count(),
         'sem_conta': not Conta.objects.filter(ativa=True).exists(),
         'projecao': analise.projetar(meses=4),
+        'para_resolver': servicos.notas_canceladas_com_lancamento_ativo(),
     })
 
 
@@ -68,11 +70,11 @@ def painel(request):
 def lancamentos(request):
     hoje = timezone.localdate()
     situacao = request.GET.get('situacao', 'abertos')
-    lista = Movimento.objects.select_related('categoria', 'conta')
+    lista = Movimento.objects.select_related('categoria', 'conta').annotate(vence=Coalesce('vencimento', 'data'))
     if situacao == 'abertos':
         lista = lista.filter(cancelado=False, data_pagamento__isnull=True)
     elif situacao == 'vencidos':
-        lista = lista.filter(cancelado=False, data_pagamento__isnull=True, data__lt=hoje)
+        lista = lista.filter(cancelado=False, data_pagamento__isnull=True, vence__lt=hoje)
     elif situacao == 'pagos':
         lista = lista.filter(cancelado=False, data_pagamento__isnull=False)
     elif situacao == 'cancelados':
@@ -88,13 +90,13 @@ def lancamentos(request):
         lista = lista.filter(Q(conta_id=int(conta)) | Q(conta_destino_id=int(conta)))
     inicio, fim = request.GET.get('inicio', ''), request.GET.get('fim', '')
     if inicio:
-        lista = lista.filter(data__gte=_data(inicio, None))
+        lista = lista.filter(vence__gte=_data(inicio, None))
     if fim:
-        lista = lista.filter(data__lte=_data(fim, None))
+        lista = lista.filter(vence__lte=_data(fim, None))
     busca = request.GET.get('q', '').strip()
     if busca:
         lista = lista.filter(Q(descricao__icontains=busca) | Q(contraparte__icontains=busca) | Q(documento__icontains=busca))
-    lista = list(lista.order_by('data', 'pk')[:500])
+    lista = list(lista.order_by('vence', 'pk')[:500])
     ativos = [m for m in lista if not m.cancelado and m.tipo != Movimento.TRANSFERENCIA]
     return render(request, 'financeiro/lancamentos.html', {
         **AREA, 'aba': 'lancamentos', 'lancamentos': lista, 'situacao': situacao, 'tipo': tipo, 'categoria': categoria,

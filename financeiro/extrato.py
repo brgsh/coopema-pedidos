@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models.functions import Coalesce
 
 from . import servicos
 from .models import LinhaExtrato, Movimento
@@ -161,10 +162,10 @@ def importar(conta, nome_arquivo, conteudo):
 def sugestoes(linha):
     """Lançamentos em aberto do mesmo tipo, valor e data próxima que podem ser esta linha."""
     tipo = Movimento.RECEITA if linha.valor > 0 else Movimento.DESPESA
-    return list(Movimento.objects.filter(
+    return list(Movimento.objects.annotate(vence=Coalesce('vencimento', 'data')).filter(
         tipo=tipo, cancelado=False, data_pagamento__isnull=True, valor=abs(linha.valor),
-        data__range=(linha.data - timedelta(days=JANELA_DIAS * 6), linha.data + timedelta(days=JANELA_DIAS * 6)))
-        .select_related('categoria').order_by('data')[:5])
+        vence__range=(linha.data - timedelta(days=JANELA_DIAS * 6), linha.data + timedelta(days=JANELA_DIAS * 6)))
+        .select_related('categoria').order_by('vence')[:5])
 
 
 def conciliar(linha, movimento, usuario):

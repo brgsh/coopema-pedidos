@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from . import servicos
@@ -115,13 +116,13 @@ def projetar(meses=6, var_receitas=ZERO, var_despesas=ZERO, hoje=None, usar_taxa
         proximo = servicos._mais_meses(mes, 1)
         lancado, pago = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
         movimentos = (Movimento.objects.filter(cancelado=False).exclude(tipo=Movimento.TRANSFERENCIA)
-                      .exclude(categoria__patrimonial=True))
-        for m in movimentos.filter(data__gte=mes, data__lt=proximo):
+                      .exclude(categoria__patrimonial=True).annotate(vence=Coalesce('vencimento', 'data')))
+        for m in movimentos.filter(vence__gte=mes, vence__lt=proximo):  # projeção de caixa: pelo vencimento
             lancado[m.categoria_id] += m.valor
             if m.pago() and m.data_pagamento >= mes:
                 pago[m.categoria_id] += m.valor
         if mes == primeiro:
-            for m in movimentos.filter(data__lt=mes, data_pagamento__isnull=True):  # vencidos de meses anteriores
+            for m in movimentos.filter(vence__lt=mes, data_pagamento__isnull=True):  # vencidos de meses anteriores
                 lancado[m.categoria_id] += m.valor
         entradas = saidas = ZERO
         for pk, categoria in categorias.items():

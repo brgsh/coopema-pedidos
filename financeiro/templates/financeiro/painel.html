@@ -12,6 +12,9 @@
 {% if sem_conta %}<div class="aviso aviso-atencao"><strong>Comece pelas contas</strong>Cadastre as contas do banco e o caixa, com o saldo de hoje, em <a href="{% url 'contas_financeiras' %}">Contas e categorias</a>. O plano de contas padrão já está pronto.</div>{% endif %}
 {% if projecao.negativo %}<div class="aviso aviso-perigo"><strong>Atenção ao caixa</strong>Na projeção base, o saldo fica negativo em {{ projecao.menor.mes|date:"F/Y" }} ({{ projecao.menor.saldo|reais }}). <a href="{% url 'projecao' %}">Ver projeção</a></div>{% endif %}
 
+{% if para_resolver %}<div class="aviso aviso-perigo"><strong>Para resolver</strong>NF-e cancelada cujo lançamento segue ativo no financeiro (em geral o recebimento já estava baixado). Nada foi desfeito sozinho: estorne a baixa e cancele o lançamento, com o motivo.
+  <ul>{% for n in para_resolver %}<li>{{ n }} — {{ n.participante }} — {{ n.movimento.valor|reais }}{% if n.movimento.pago %} (recebido em {{ n.movimento.data_pagamento|date:"d/m/Y" }}){% endif %} · <a href="{% url 'lancamentos' %}?situacao=todos&amp;q={{ n.numero }}">abrir o lançamento</a></li>{% endfor %}</ul></div>{% endif %}
+
 <div class="indicadores">
   <div class="indicador"><div class="valor" style="color:{% if total >= 0 %}var(--verde){% else %}var(--perigo){% endif %};">{{ total|reais }}</div><div class="rotulo-ind">saldo em caixa e bancos</div></div>
   <div class="indicador"><div class="valor" {% if aberto.pagar.n_vencidos %}style="color:var(--perigo);"{% endif %}>{{ aberto.pagar.total|reais }}</div><div class="rotulo-ind">a pagar ({{ aberto.pagar.n }}){% if aberto.pagar.n_vencidos %} · {{ aberto.pagar.vencido|reais }} vencido{% endif %}</div></div>
@@ -37,8 +40,8 @@
 
 <h2 class="secao">Vencendo nos próximos 7 dias</h2>
 <div class="lista">
-  {% for m in vencidos %}<div class="linha-lista"><div class="info"><div class="titulo">{{ m.descricao }} <span class="discreto">— {{ m.valor|reais }} · {{ m.data|date:"d/m" }}{% if m.data < hoje %} <strong class="saldo-zero">vencido</strong>{% endif %}</span></div><div class="discreto">A pagar{% if m.contraparte %} · {{ m.contraparte }}{% endif %}</div></div></div>{% endfor %}
-  {% for m in a_receber %}<div class="linha-lista"><div class="info"><div class="titulo">{{ m.descricao }} <span class="discreto">— {{ m.valor|reais }} · {{ m.data|date:"d/m" }}{% if m.data < hoje %} <strong class="saldo-zero">atrasado</strong>{% endif %}</span></div><div class="discreto">A receber{% if m.contraparte %} · {{ m.contraparte }}{% endif %}</div></div></div>{% endfor %}
+  {% for m in vencidos %}<div class="linha-lista"><div class="info"><div class="titulo">{{ m.descricao }} <span class="discreto">— {{ m.valor|reais }} · {{ m.vence_em|date:"d/m" }}{% if m.vence_em < hoje %} <strong class="saldo-zero">vencido</strong>{% endif %}</span></div><div class="discreto">A pagar{% if m.contraparte %} · {{ m.contraparte }}{% endif %}</div></div></div>{% endfor %}
+  {% for m in a_receber %}<div class="linha-lista"><div class="info"><div class="titulo">{{ m.descricao }} <span class="discreto">— {{ m.valor|reais }} · {{ m.vence_em|date:"d/m" }}{% if m.vence_em < hoje %} <strong class="saldo-zero">atrasado</strong>{% endif %}</span></div><div class="discreto">A receber{% if m.contraparte %} · {{ m.contraparte }}{% endif %}</div></div></div>{% endfor %}
   {% if not vencidos and not a_receber %}<div class="card"><p class="vazio">Nada vencendo na semana.</p></div>{% endif %}
 </div>
 {% endblock %}

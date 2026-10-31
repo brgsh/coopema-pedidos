@@ -114,6 +114,12 @@ class Movimento(models.Model):
     autorizacao = models.ForeignKey('assembleias.Encontro', on_delete=models.PROTECT, null=True, blank=True,
                                     related_name='+', verbose_name='assembleia que autorizou',
                                     help_text='Financiamentos, imóveis e auditoria só com autorização da assembleia.')
+    # `data` é a COMPETÊNCIA (resultado, orçamento, sobras, exercício aprovado). O que vence é `vencimento`; sem ele, vale `data`.
+    emissao = models.DateField('emissão do documento', null=True, blank=True)
+    vencimento = models.DateField(null=True, blank=True, help_text='Quando vence. Em branco, vence na data de competência.')
+    # Só existe quando um lançamento foi gravado mesmo havendo candidato a duplicata: texto da direção (a observação do
+    # histórico guarda só 100 caracteres) mais os números dos candidatos. Quem autorizou é o autor do registro no histórico.
+    justificativa_duplicidade = models.TextField('justificativa de duplicidade autorizada', blank=True)
     cancelado = models.BooleanField(default=False)
     motivo_cancelamento = models.CharField(max_length=250, blank=True)
     # Quando o lançamento nasce de outro registro do sistema (ex.: repasse do extrato do cooperado).
@@ -138,8 +144,10 @@ class Movimento(models.Model):
     # O financeiro muda pelos serviços (financeiro/servicos.py), que aplicam as regras e marcam a gravação como
     # autorizada. Quem chamar `.save()` por fora (Admin, shell, código novo) não muda estado, origem nem, depois da
     # baixa, o que mexe no caixa ou na classificação.
-    ESTADO_E_ORIGEM = ('origem', 'origem_id', 'grupo_parcelas', 'data_pagamento', 'cancelado', 'motivo_cancelamento')
-    CAIXA_E_CLASSIFICACAO = ('tipo', 'valor', 'conta_id', 'conta_destino_id', 'categoria_id', 'data', 'autorizacao_id')
+    ESTADO_E_ORIGEM = ('origem', 'origem_id', 'grupo_parcelas', 'data_pagamento', 'cancelado', 'motivo_cancelamento',
+                       'justificativa_duplicidade')
+    CAIXA_E_CLASSIFICACAO = ('tipo', 'valor', 'conta_id', 'conta_destino_id', 'categoria_id', 'data', 'autorizacao_id', 'emissao',
+                             'vencimento')
 
     @classmethod
     def from_db(cls, db, field_names, values):
@@ -177,6 +185,10 @@ class Movimento(models.Model):
     def pago(self):
         return self.data_pagamento is not None
 
+    def vence_em(self):
+        """Data em que vence: o vencimento, ou a data de competência quando não há vencimento."""
+        return self.vencimento or self.data
+
     def situacao(self, hoje=None):
         hoje = hoje or timezone.localdate()
         if self.cancelado:
@@ -185,7 +197,7 @@ class Movimento(models.Model):
             return 'recebido' if self.tipo == self.RECEITA else 'pago'
         if self.tipo == self.TRANSFERENCIA:
             return 'aberto'
-        return 'vencido' if self.data < hoje else 'aberto'
+        return 'vencido' if self.vence_em() < hoje else 'aberto'
 
     def com_sinal(self):
         """Valor com sinal para o caixa: receita positiva, despesa negativa."""

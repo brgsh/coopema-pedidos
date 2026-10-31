@@ -119,7 +119,9 @@ def lancamento_form(request, movimento_id=None):
                'conta': (Conta.objects.filter(ativa=True).first() or None)}
     if movimento:
         inicial = {'versao': servicos.versao(movimento)}
+    pode_autorizar = pode(request.user, 'financeiro.autorizar')
     form = MovimentoForm(request.POST or None, request.FILES or None, instance=movimento, initial=inicial)
+    duplicados = []
     if request.method == 'POST':
         if form.is_valid():
             try:
@@ -129,19 +131,27 @@ def lancamento_form(request, movimento_id=None):
                     servicos.editar(movimento, request.user, dados, versao=form.cleaned_data.get('versao'))
                     messages.success(request, 'Lançamento salvo.')
                 else:
-                    criados = servicos.lancar(form.save(commit=False), request.user, parcelas=form.cleaned_data['parcelas'])
+                    criados = servicos.lancar(
+                        form.save(commit=False), request.user, parcelas=form.cleaned_data['parcelas'],
+                        vencimentos=form.cleaned_data.get('parcelas_livres'),
+                        justificativa_duplicidade=form.cleaned_data.get('justificativa_duplicidade', ''))
                     messages.success(request, f'{len(criados)} lançamento{"s" if len(criados) > 1 else ""} criado'
                                               f'{"s" if len(criados) > 1 else ""}.')
                 if request.POST.get('outro'):
                     return redirect(request.path)
                 return redirect('lancamentos')
+            except servicos.DuplicidadeProvavel as erro:
+                # Mostra os candidatos e o motivo; quem tem a autorização financeira vê o campo da justificativa.
+                duplicados = erro.candidatos
+                form = MovimentoForm(request.POST, request.FILES, mostrar_justificativa=pode_autorizar)
+                form.is_valid()
             except ValidationError as erro:
                 _mensagens(request, erro)
         else:
             _erros(request, form)
     return render(request, 'financeiro/lancamento_form.html', {
-        **AREA, 'aba': 'lancamentos', 'form': form, 'movimento': movimento,
-        'situacao': servicos.situacao(movimento) if movimento else ''})
+        **AREA, 'aba': 'lancamentos', 'form': form, 'movimento': movimento, 'duplicados': duplicados,
+        'pode_autorizar': pode_autorizar, 'situacao': servicos.situacao(movimento) if movimento else ''})
 
 
 @requer('financeiro.editar')

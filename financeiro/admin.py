@@ -18,7 +18,7 @@ class MovimentoAdmin(SimpleHistoryAdmin):
     list_filter = ('tipo', 'cancelado')
     search_fields = ('descricao', 'contraparte', 'documento')
     TRAVADOS = servicos.FINANCEIROS + ('data_pagamento', 'cancelado', 'motivo_cancelamento', 'origem', 'origem_id',
-                                       'grupo_parcelas', 'criado_por', 'criado_em')
+                                       'grupo_parcelas', 'justificativa_duplicidade', 'criado_por', 'criado_em')
 
     def get_readonly_fields(self, request, obj=None):
         return self.TRAVADOS

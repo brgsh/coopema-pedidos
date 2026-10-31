@@ -578,3 +578,57 @@ class AuditoriaVencimentosTests(Contexto):
                         justificativa_duplicidade='Segunda nota do mesmo fornecedor, conferida no comprovante.')
         servicos.lancar(mov(self, valor='90', documento='NF 7', contraparte='Y'), self.admin, parcelas=3)
         self.assertNotIn('A11', self.rodar())
+
+
+# ─── Interface ───────────────────────────────────────────────────────────────
+
+class InterfaceTests(Contexto):
+    def dados(self, **extra):
+        d = {'tipo': 'despesa', 'descricao': 'Compra', 'categoria': self.energia.pk, 'valor': '100,00',
+             'data': '2026-03-01', 'parcelas': '1'}
+        d.update(extra)
+        return d
+
+    def test_formulario_novo_tem_competencia_emissao_e_vencimento(self):
+        self.client.force_login(self.direcao)
+        pagina = self.client.get(reverse('lancamento_novo'))
+        self.assertContains(pagina, 'Competência')
+        form = pagina.context['form']
+        for campo in ('emissao', 'vencimento', 'parcelas_livres'):
+            self.assertIn(campo, form.fields)
+        self.assertNotIn('justificativa_duplicidade', form.fields, 'só aparece quando há candidato')
+
+    def test_post_cria_com_vencimento_e_emissao(self):
+        self.client.force_login(self.tesoureiro)
+        self.client.post(reverse('lancamento_novo'), self.dados(emissao='2026-03-01', vencimento='2026-04-01'))
+        m = Movimento.objects.get()
+        self.assertEqual((m.data, m.emissao, m.vencimento), (date(2026, 3, 1), date(2026, 3, 1), date(2026, 4, 1)))
+
+    def test_vencimento_anterior_a_emissao_mostra_o_erro(self):
+        self.client.force_login(self.tesoureiro)
+        resposta = self.client.post(reverse('lancamento_novo'), self.dados(emissao='2026-03-10', vencimento='2026-03-01'),
+                                    follow=True)
+        self.assertContains(resposta, 'anterior à emissão')
+        self.assertFalse(Movimento.objects.exists())
+
+    def test_post_com_parcelas_livres(self):
+        self.client.force_login(self.tesoureiro)
+        texto = '15/05/2026 60,00\n10/04/2026 40,00'
+        self.client.post(reverse('lancamento_novo'), self.dados(parcelas_livres=texto))
+        parcelas = list(Movimento.objects.order_by('vencimento'))
+        self.assertEqual([(p.vencimento, p.valor) for p in parcelas], [(date(2026, 4, 10), D('40.00')),
+                                                                       (date(2026, 5, 15), D('60.00'))])
+
+    def test_parcelas_livres_invalidas_nao_criam_nada(self):
+        self.client.force_login(self.tesoureiro)
+        for texto in ('10/04/2026', '31/02/2026 100,00', '10/04/2026 abc', '10/04/2026 60,00\n10/05/2026 30,00'):
+            self.client.post(reverse('lancamento_novo'), self.dados(parcelas_livres=texto))
+        self.assertFalse(Movimento.objects.exists())
+
+    def test_edicao_trava_emissao_e_vencimento_de_lancamento_pago(self):
+        m = servicos.lancar(mov(self, emissao=self.hoje, vencimento=self.hoje, data_pagamento=self.hoje, conta=self.banco),
+                            self.admin)[0]
+        self.client.force_login(self.direcao)
+        form = self.client.get(reverse('lancamento_editar', args=[m.pk])).context['form']
+        self.assertTrue(form.fields['emissao'].disabled and form.fields['vencimento'].disabled)
+        self.assertNotIn('parcelas_livres', form.fields)

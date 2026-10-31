@@ -5,6 +5,9 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: especificação do sistema
+- `docs/ESPECIFICACAO.md`: objetivo, arquitetura, módulos, regras, decisões e armadilhas, para reproduzir o sistema.
+
 ### Novo: nota da prefeitura de Gravataí, DANFE no modelo e cadastros a partir das notas
 - Nota do empenho: entregas do período somadas por produto, programa da entrega (5, tirados das notas), recibos e
   observações automáticas na ordem da COOPEMA (texto fixo, depósito/empenho/entrega/programa, IRPJ calculado, recibos,

@@ -452,6 +452,8 @@ do navegador. Arquivos: `trator/templates/trator/sw.js` (service worker), `manif
 
 ## Estrutura
 
+Visão completa do sistema, decisões e pendências: [`docs/ESPECIFICACAO.md`](docs/ESPECIFICACAO.md).
+
 ```
 config/            configurações do Django
 cooperados/        cadastro de cooperados, unidades produtivas, documentos e o Portal do Cooperado

@@ -5,6 +5,23 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Corrigido: integridade do financeiro depois da baixa, da conciliação e do fechamento
+- Lançamento pago ou conciliado não muda mais tipo, valor, categoria, data nem conta: corrige-se desfazendo a baixa
+  (e a conciliação). Descrição, contraparte, documento, observações e anexo continuam editáveis. Cancelar exige que o
+  lançamento não esteja pago; o cancelamento de lançamento pago, que sumia do saldo sem estorno, deixou de ser possível.
+- Parcelas em centavos inteiros (resto na última): nenhuma parcela zero ou negativa e a soma é sempre o total.
+  R$ 100 em 6 vezes passa de 16,67 ×5 + 16,65 para 16,66 ×5 + 16,70.
+- Baixa, estorno, cancelamento, conciliação e edição rodam em transação e conferem o banco antes de decidir; edição com a
+  tela aberta antes de outra pessoa mexer é recusada; o histórico guarda o autor também fora de requisição.
+- Trocar a categoria de um lançamento em aberto passa a exigir a autorização da assembleia, como na criação.
+- Exercício com apuração aprovada: lançamentos desse ano não são criados, editados nem cancelados.
+  "Trazer repasses" deixa de fora os de data em exercício aprovado e avisa.
+- Lançamento do extrato do banco e de NF-e em vigor não se estorna/cancela à mão; desfazer conciliação estorna e cancela em
+  duas etapas. Repasses a cooperados e capital social seguem como antes (sem fluxo de reversão na origem).
+- Django Admin: lançamento só edita texto, sem adicionar nem apagar; linha do extrato só leitura.
+- `manage.py auditar_financeiro`: relatório somente leitura das violações. Sem migração.
+- Detalhes, bloqueadores e procedimentos de correção: `docs/FINANCEIRO_INTEGRIDADE.md`.
+
 ### Novo: especificação do sistema
 - `docs/ESPECIFICACAO.md`: objetivo, arquitetura, módulos, regras, decisões e armadilhas, para reproduzir o sistema.
 

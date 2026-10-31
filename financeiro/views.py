@@ -115,14 +115,16 @@ def lancamento_form(request, movimento_id=None):
         raise Http404
     inicial = {'tipo': request.GET.get('tipo', Movimento.DESPESA), 'data': timezone.localdate(),
                'conta': (Conta.objects.filter(ativa=True).first() or None)}
+    if movimento:
+        inicial = {'versao': servicos.versao(movimento)}
     form = MovimentoForm(request.POST or None, request.FILES or None, instance=movimento, initial=inicial)
     if request.method == 'POST':
         if form.is_valid():
             try:
                 if movimento:
-                    objeto = form.save(commit=False)
-                    servicos._validar(objeto)
-                    servicos._gravar(objeto, 'editado')
+                    dados = {c: v for c, v in form.cleaned_data.items()
+                             if c in servicos.DESCRITIVOS + servicos.FINANCEIROS and not form.fields[c].disabled}
+                    servicos.editar(movimento, request.user, dados, versao=form.cleaned_data.get('versao'))
                     messages.success(request, 'Lançamento salvo.')
                 else:
                     criados = servicos.lancar(form.save(commit=False), request.user, parcelas=form.cleaned_data['parcelas'])
@@ -136,7 +138,8 @@ def lancamento_form(request, movimento_id=None):
         else:
             _erros(request, form)
     return render(request, 'financeiro/lancamento_form.html', {
-        **AREA, 'aba': 'lancamentos', 'form': form, 'movimento': movimento})
+        **AREA, 'aba': 'lancamentos', 'form': form, 'movimento': movimento,
+        'situacao': servicos.situacao(movimento) if movimento else ''})
 
 
 @requer('financeiro.editar')
@@ -274,6 +277,10 @@ def trazer_repasses(request):
     else:
         messages.success(request, f'{n} repasse{"s" if n != 1 else ""} dos cooperados trazido{"s" if n != 1 else ""} '
                                   f'para o financeiro.')
+        fora = servicos.repasses_em_exercicio_encerrado().count()
+        if fora:
+            messages.warning(request, f'{fora} repasse{"s" if fora != 1 else ""} ficou de fora: a data cai em exercício já '
+                                      'aprovado pela assembleia (procedimento de retificação).')
     return redirect('financeiro')
 
 

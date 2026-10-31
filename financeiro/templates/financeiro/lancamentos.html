@@ -36,8 +36,8 @@
     {% else %}<details><summary class="btn btn-secondary btn-sm">Desfazer</summary>
       <form method="post" action="{% url 'lancamento_acao' m.pk 'estornar' %}" style="margin-top:.4rem;">{% csrf_token %}<input name="motivo" placeholder="Motivo" required maxlength="200"> <button type="submit" class="btn btn-secondary btn-sm">Desfazer baixa</button></form></details>{% endif %}
     <a href="{% url 'lancamento_editar' m.pk %}" class="btn btn-secondary btn-sm">Editar</a>
-    <details><summary class="btn btn-secondary btn-sm">Cancelar</summary>
-      <form method="post" action="{% url 'lancamento_acao' m.pk 'cancelar' %}" style="margin-top:.4rem;">{% csrf_token %}<input name="motivo" placeholder="Motivo" required maxlength="200"> <button type="submit" class="btn btn-danger btn-sm">Cancelar lançamento</button></form></details>
+    {% if not m.pago %}<details><summary class="btn btn-secondary btn-sm">Cancelar</summary>
+      <form method="post" action="{% url 'lancamento_acao' m.pk 'cancelar' %}" style="margin-top:.4rem;">{% csrf_token %}<input name="motivo" placeholder="Motivo" required maxlength="200"> <button type="submit" class="btn btn-danger btn-sm">Cancelar lançamento</button></form></details>{% endif %}
   </div>{% endif %}</div>
   {% empty %}<div class="card"><p class="vazio">Nenhum lançamento com esses filtros.</p></div>{% endfor %}
 </div>

@@ -4,6 +4,7 @@ from django.db.models import Case, When
 from pedidos.forms import DATA
 from pedidos.models import _validar_arquivo
 
+from . import servicos
 from .models import Categoria, Conta, Movimento, Projeto
 
 DECIMAL = forms.TextInput(attrs={'inputmode': 'decimal'})
@@ -22,6 +23,8 @@ class MovimentoForm(forms.ModelForm):
         widgets = {'data': DATA, 'data_pagamento': DATA, 'valor': DECIMAL, 'anexo': ARQUIVO,
                    'observacoes': forms.Textarea(attrs={'rows': 2})}
 
+    versao = forms.CharField(widget=forms.HiddenInput, required=False)
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['categoria'].queryset = Categoria.objects.filter(ativa=True).order_by(
@@ -34,7 +37,14 @@ class MovimentoForm(forms.ModelForm):
             tipo__in=Encontro.ASSEMBLEIAS, status__in=(Encontro.REALIZADA, Encontro.ASSINADA)).order_by('-data')
         self.fields['autorizacao'].label_from_instance = lambda e: f'{e.get_tipo_display()} de {e.data:%d/%m/%Y}'
         if self.instance.pk:
+            # Edição: a data do pagamento só muda por pagar/desfazer baixa, e o que o serviço trava aparece desabilitado.
             del self.fields['parcelas']
+            del self.fields['data_pagamento']
+            for campo in servicos.campos_travados(self.instance):
+                if campo in self.fields:
+                    self.fields[campo].disabled = True
+        else:
+            del self.fields['versao']
 
     def clean_parcelas(self):
         return self.cleaned_data.get('parcelas') or 1

@@ -5,6 +5,19 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo: emissão, vencimento, parcelas livres e bloqueio de duplicidade no financeiro
+- O lançamento ganha **emissão** e **vencimento** (opcionais). `data` passa a ser só a competência (resultado, orçamento,
+  sobras, exercício aprovado); atraso, painel, projeção e sugestão do banco usam o vencimento. Lançamento antigo, sem
+  vencimento, se comporta como antes. Vencimento não pode ser anterior à emissão.
+- NF-e: o contas a receber vence na emissão + prazo da regra (o mesmo da duplicata do XML); a competência é o dia local da emissão
+  (antes era o dia em UTC e podia mudar de exercício). Painel "Para resolver" lista NF-e cancelada com lançamento ainda ativo.
+- Parcelas com datas e valores livres (soma exata, ordem por vencimento). O valor de uma parcela não muda mais se o grupo
+  já tem parcela paga, conciliada, cancelada ou de exercício aprovado.
+- Lançamento manual que pareça repetir outro (documento, contraparte, valor, vencimento) é bloqueado, mostrando o candidato;
+  só quem tem a nova permissão `financeiro.autorizar` (gestão) lança mesmo assim, com justificativa gravada.
+- `auditar_financeiro` ganha A10 (vencimento < emissão), A11 (provável duplicidade) e A12 (lançamento × XML da NF-e).
+- Migração `0007` aditiva e reversível. Detalhes e decisões pendentes: `docs/FINANCEIRO_VENCIMENTOS.md`.
+
 ### Corrigido: integridade do financeiro depois da baixa, da conciliação e do fechamento
 - Lançamento pago ou conciliado não muda mais tipo, valor, categoria, data nem conta: corrige-se desfazendo a baixa
   (e a conciliação). Descrição, contraparte, documento, observações e anexo continuam editáveis. Cancelar exige que o

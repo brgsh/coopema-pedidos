@@ -5,7 +5,6 @@ Regressão de emissão, vencimento, parcelas livres e duplicidade (branch feat/f
 é o que vence: listas, atrasos, projeção e sugestões do banco.
 """
 
-import threading
 from datetime import date, timedelta
 from decimal import Decimal as D
 from unittest import mock
@@ -13,7 +12,7 @@ from unittest import mock
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.db import connection
-from django.test import RequestFactory, TransactionTestCase
+from django.test import RequestFactory
 from django.urls import reverse
 
 from pedidos.perfis import PERMISSOES, pode
@@ -502,51 +501,26 @@ class DuplicidadeTests(Contexto):
         self.assertEqual(self.client.get('/admin/financeiro/movimento/add/').status_code, 403)
 
     def test_deteccao_ocorre_dentro_da_transacao(self):
+        """A checagem e a gravação ficam na mesma transação (um savepoint novo): é o que impede a corrida entre dois pedidos."""
         servicos.lancar(self.base(), self.direcao)
-        ordem = []
+        fundo = len(connection.savepoint_ids)
+        profundidades = []
         real = servicos.encontrar_duplicados
 
         def espiao(*a, **k):
-            ordem.append(connection.in_atomic_block)
+            profundidades.append(len(connection.savepoint_ids))
             return real(*a, **k)
 
         with mock.patch.object(servicos, 'encontrar_duplicados', side_effect=espiao):
             with self.assertRaises(servicos.DuplicidadeProvavel):
                 servicos.lancar(self.base(), self.tesoureiro)
-        self.assertTrue(ordem and all(ordem), 'a verificação roda dentro de transaction.atomic()')
+        self.assertTrue(profundidades and all(p > fundo for p in profundidades), (fundo, profundidades))
 
-
-class DuplicidadeConcorrenteTests(TransactionTestCase):
-    """Dois pedidos idênticos ao mesmo tempo: só um lançamento nasce (o outro recebe a recusa de duplicidade)."""
-
-    def test_pedidos_simultaneos(self):
-        from django.contrib.auth.models import User
-        from pedidos.models import MembroEquipe
-        u = User.objects.create_user('conc', password='x', is_staff=True)
-        MembroEquipe.objects.create(user=u, perfil='tesoureiro')
-        hoje = date.today()
-        categoria = Categoria.objects.get(chave='energia')
-        resultados, barreira = [], threading.Barrier(2)
-
-        def pedir():
-            try:
-                m = Movimento(tipo='despesa', descricao='x', categoria=categoria, valor=D('77'), data=hoje,
-                              documento='NF 777', contraparte='Fornecedor', vencimento=hoje + timedelta(days=3))
-                barreira.wait(timeout=10)
-                servicos.lancar(m, u)
-                resultados.append('criado')
-            except servicos.DuplicidadeProvavel:
-                resultados.append('duplicado')
-            except Exception as erro:    # banco ocupado, etc.: o teste mostra o que houve
-                resultados.append(f'erro {type(erro).__name__}: {erro}')
-            finally:
-                connection.close()
-
-        threads = [threading.Thread(target=pedir) for _ in range(2)]
-        [t.start() for t in threads]
-        [t.join(timeout=30) for t in threads]
-        self.assertEqual(sorted(resultados), ['criado', 'duplicado'], resultados)
-        self.assertEqual(Movimento.objects.filter(documento='NF 777').count(), 1)
+    def test_corrida_real_esta_no_script_de_verificacao(self):
+        """A corrida entre threads não roda no banco de teste (SQLite em memória trava tabela); ver o script."""
+        from pathlib import Path
+        script = Path(__file__).resolve().parent.parent / 'scripts' / 'verificar_concorrencia_financeiro.py'
+        self.assertTrue(script.exists())
 
 
 # ─── Auditoria (somente leitura) ─────────────────────────────────────────────

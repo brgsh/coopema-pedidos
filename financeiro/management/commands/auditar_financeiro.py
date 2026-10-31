@@ -9,11 +9,15 @@ leitura da produção, nunca para "arrumar" dados: cada achado é decisão da te
 """
 
 import json
+from decimal import Decimal
+
+from lxml import etree
 
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from financeiro.models import Apuracao, LinhaExtrato, Movimento
+from financeiro.servicos import encontrar_duplicados
 
 TITULOS = {
     'A01': 'Lançamento pago e cancelado ao mesmo tempo',
@@ -25,6 +29,9 @@ TITULOS = {
     'A07': 'Lançamento de origem (extrato, capital, NF-e, banco) divergente do registro de origem',
     'A08': 'Lançamento de exercício aprovado alterado depois da aprovação',
     'A09': 'Valor, tipo, conta, categoria ou data mudados depois de pago',
+    'A10': 'Vencimento anterior à emissão',
+    'A11': 'Provável lançamento duplicado, sem justificativa autorizada',
+    'A12': 'Lançamento de NF-e diferente do XML (vNF, vDup ou vencimento da duplicata)',
 }
 CAMPOS_A09 = ('tipo', 'valor', 'conta_id', 'conta_destino_id', 'categoria_id', 'data')
 CAMPOS_A08 = CAMPOS_A09 + ('cancelado',)
@@ -53,6 +60,13 @@ def _achados():
                                     f'({m.conta.data_saldo:%d/%m/%Y}) ou antes: não entra no saldo')
         if m.valor is None or m.valor <= 0 or m.valor != m.valor.quantize(m.valor.__class__('0.01')):
             achou('A04', m, f'valor {m.valor}')
+        if m.emissao and m.vencimento and m.vencimento < m.emissao:
+            achou('A10', m, f'vence em {m.vencimento:%d/%m/%Y}, emitido em {m.emissao:%d/%m/%Y}')
+        if not m.cancelado and not m.justificativa_duplicidade:
+            for c in encontrar_duplicados(m):
+                if c['movimento'].pk < m.pk:
+                    achou('A11', m, f'parece repetir #{c["movimento"].pk} «{c["movimento"].descricao}» '
+                                    f'({", ".join(c["motivos"])})')
         if m.tipo == Movimento.TRANSFERENCIA:
             if m.conta_id is None or m.conta_destino_id is None or m.conta_id == m.conta_destino_id:
                 achou('A05', m, f'origem {m.conta_id}, destino {m.conta_destino_id}')
@@ -116,12 +130,36 @@ def _origens(movimentos, achou):
                     achou('A07', m, f'{n} está cancelada, mas o lançamento segue ativo')
                 if n.valor_total != m.valor:
                     achou('A07', m, f'valor {m.valor} ≠ valor da nota ({n.valor_total})')
+                _conferir_xml(n, m, achou)
         elif m.origem == 'banco':
             l = LinhaExtrato.objects.filter(pk=m.origem_id).first()
             if l is None:
                 achou('A07', m, f'linha {m.origem_id} do extrato do banco não existe')
             elif ativo and l.movimento_id != m.pk:
                 achou('A07', m, f'linha {l.pk} do banco não está mais ligada a este lançamento ativo')
+
+
+def _conferir_xml(nota, m, achou):
+    """Compara o lançamento com o XML da nota (vNF, vDup e dVenc). Só lê: não altera nem o XML nem o lançamento."""
+    texto = nota.xml_autorizado or nota.xml
+    if not texto:
+        return
+    try:
+        raiz = etree.fromstring(texto.encode())
+    except etree.XMLSyntaxError:
+        achou('A12', m, 'XML da nota ilegível')
+        return
+
+    def achar(*caminho):
+        return raiz.findtext('.//' + '/'.join(f'{{*}}{parte}' for parte in caminho))
+
+    for rotulo, caminho in (('vNF', ('ICMSTot', 'vNF')), ('vDup', ('dup', 'vDup'))):
+        valor = achar(*caminho)
+        if valor is not None and Decimal(valor) != m.valor:
+            achou('A12', m, f'lançamento {m.valor} ≠ {rotulo} do XML ({valor})')
+    vencimento = achar('dup', 'dVenc')
+    if vencimento is not None and m.vence_em().isoformat() != vencimento:
+        achou('A12', m, f'vencimento do lançamento ({m.vence_em():%d/%m/%Y}) ≠ dVenc da duplicata no XML ({vencimento})')
 
 
 def _historico(movimentos, achou):

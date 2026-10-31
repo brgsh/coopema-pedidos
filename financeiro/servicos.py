@@ -6,6 +6,8 @@ recarrega o lançamento do banco com trava antes de decidir (nunca confia na ins
 linha no histórico com o autor e o motivo.
 """
 
+import re
+import unicodedata
 import uuid
 from collections import defaultdict
 from datetime import date, timedelta
@@ -14,11 +16,13 @@ from decimal import Decimal
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
+from django.db.models.functions import Coalesce
 from django.db.models.fields.files import FieldFile
 from django.utils import timezone
 
 from fornecimentos.models import Fornecimento
 from fornecimentos.models import Lancamento as LancamentoDoExtrato
+from pedidos.perfis import pode
 
 from .models import Apuracao, Categoria, Conta, ItemOrcamento, LinhaExtrato, Movimento
 
@@ -27,7 +31,7 @@ CENT = Decimal('0.01')
 
 # Campos que a edição conhece. Depois da baixa ou da conciliação só os descritivos mudam (corrigir categoria, data,
 # valor ou conta é estornar, ou o procedimento de retificação). A data do pagamento só muda por baixar/estornar.
-FINANCEIROS = ('tipo', 'valor', 'categoria', 'data', 'conta', 'conta_destino', 'autorizacao')
+FINANCEIROS = ('tipo', 'valor', 'categoria', 'data', 'emissao', 'vencimento', 'conta', 'conta_destino', 'autorizacao')
 DESCRITIVOS = ('descricao', 'contraparte', 'documento', 'anexo', 'observacoes')
 LIVRES_NA_ORIGEM = ('descricao', 'observacoes', 'anexo')
 ORIGENS = {'nfe': 'uma NF-e', 'banco': 'o extrato do banco', 'extrato': 'o extrato de um cooperado',
@@ -189,6 +193,88 @@ def _exigir_valor(valor):
         raise ValidationError('O valor deve ter no máximo duas casas decimais.')
 
 
+def _validar_datas(movimento):
+    """O vencimento não vem antes da emissão (regra do MS2). Nenhum caso excepcional foi identificado."""
+    if movimento.emissao and movimento.vencimento and movimento.vencimento < movimento.emissao:
+        raise ValidationError(f'O vencimento ({movimento.vencimento:%d/%m/%Y}) é anterior à emissão '
+                              f'({movimento.emissao:%d/%m/%Y}).')
+
+
+# ─── Duplicidade ─────────────────────────────────────────────────────────────
+
+class DuplicidadeProvavel(ValidationError):
+    """O lançamento parece repetir outro já gravado. `candidatos`: [{'movimento', 'motivos'}]."""
+
+    def __init__(self, candidatos):
+        linhas = '; '.join(f'#{c["movimento"].pk} «{c["movimento"].descricao}» ({", ".join(c["motivos"])})'
+                           for c in candidatos)
+        super().__init__(f'Possível lançamento duplicado: {linhas}. Para lançar mesmo assim é preciso a autorização '
+                         'da direção e uma justificativa.')
+        self.candidatos = candidatos
+
+
+def _alfanumerico(texto):
+    texto = unicodedata.normalize('NFKD', texto or '').encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]', '', texto)
+
+
+def _numero_do_documento(texto):
+    return re.sub(r'\D', '', texto or '').lstrip('0')
+
+
+def encontrar_duplicados(movimento):
+    """
+    Lançamentos ativos que provavelmente são este mesmo: mesmo tipo, valor, documento (ou só o número dele), contraparte e
+    vencimento, e a mesma emissão quando as duas existem. Sem documento ou sem contraparte não há o que comparar. Parcelas do
+    mesmo título (vencimentos diferentes), recorrências sem documento e o mesmo grupo de parcelas não contam. Lançamentos
+    criados por outros módulos entram como candidatos. (Sistema de uma só cooperativa: não há "empresa" para comparar.)
+    """
+    documento, contraparte = _alfanumerico(movimento.documento), _alfanumerico(movimento.contraparte)
+    if not documento or not contraparte:
+        return []
+    numero = _numero_do_documento(movimento.documento)
+    candidatos = Movimento.objects.filter(tipo=movimento.tipo, valor=movimento.valor, cancelado=False)
+    if movimento.pk:
+        candidatos = candidatos.exclude(pk=movimento.pk)
+    if movimento.grupo_parcelas:
+        candidatos = candidatos.exclude(grupo_parcelas=movimento.grupo_parcelas)
+    achados = []
+    for c in candidatos:
+        if _alfanumerico(c.contraparte) != contraparte or c.vence_em() != movimento.vence_em():
+            continue
+        if movimento.emissao and c.emissao and movimento.emissao != c.emissao:
+            continue
+        if _alfanumerico(c.documento) == documento:
+            motivos = ['mesmo documento']
+        elif numero and _numero_do_documento(c.documento) == numero:
+            motivos = [f'mesmo número de documento ("{c.documento}")']
+        else:
+            continue
+        motivos += ['mesma contraparte', 'mesmo valor', 'mesmo vencimento']
+        if movimento.emissao and c.emissao:
+            motivos.append('mesma emissão')
+        if c.origem:
+            motivos.append(f'criado por {ORIGENS.get(c.origem, c.origem)}')
+        achados.append({'movimento': c, 'motivos': motivos})
+    return achados
+
+
+def _autorizar_duplicidade(candidatos, usuario, justificativa):
+    """Texto a gravar no lançamento ('' se não houve candidato). Sem candidato, a justificativa recebida é ignorada."""
+    if not candidatos:
+        return ''
+    justificativa = (justificativa or '').strip()
+    if not justificativa:
+        raise DuplicidadeProvavel(candidatos)
+    if not pode(usuario, 'financeiro.autorizar'):
+        raise ValidationError('Só a direção (autorização financeira) pode lançar mesmo havendo candidato a duplicata. '
+                              'Peça a quem tem essa autorização.')
+    if not 15 <= len(justificativa) <= 500:
+        raise ValidationError('A justificativa precisa explicar o caso concreto, com 15 a 500 caracteres.')
+    ids = sorted({c['movimento'].pk for c in candidatos})
+    return f'{justificativa}\nCandidatos à duplicidade: ' + ', '.join(f'#{i}' for i in ids)
+
+
 # ─── Lançar e parcelar ───────────────────────────────────────────────────────
 
 def dividir_em_parcelas(total, n):
@@ -207,10 +293,34 @@ def dividir_em_parcelas(total, n):
     return [v.quantize(CENT) for v in valores]
 
 
-def lancar(movimento, usuario, *, parcelas=1, a_cada_meses=1):
+def _parcelas_livres(total, vencimentos):
+    """[(vencimento, valor)] em ordem de vencimento (empate: ordem de entrada); soma exata, nenhuma abaixo de R$ 0,01."""
+    itens = list(vencimentos)
+    if not itens:
+        raise ValidationError('Informe ao menos uma parcela.')
+    if len(itens) > 120:
+        raise ValidationError('O número de parcelas vai de 1 a 120.')
+    limpos = []
+    for dia, valor in itens:
+        valor = Decimal(str(valor))
+        if valor < CENT:
+            raise ValidationError('Cada parcela precisa ser de pelo menos R$ 0,01.')
+        if valor != valor.quantize(CENT):
+            raise ValidationError('O valor da parcela deve ter no máximo duas casas decimais.')
+        limpos.append((dia, valor))
+    soma = sum((v for _, v in limpos), ZERO)
+    if soma != total:
+        raise ValidationError(f'A soma das parcelas (R$ {str(soma).replace(".", ",")}) não é igual ao valor do lançamento '
+                              f'(R$ {str(total).replace(".", ",")}).')
+    return sorted(limpos, key=lambda i: i[0])
+
+
+def lancar(movimento, usuario, *, parcelas=1, a_cada_meses=1, vencimentos=None, justificativa_duplicidade=''):
     """
-    Grava o lançamento. `parcelas` > 1 cria uma parcela por intervalo (a primeira no vencimento informado; só a primeira
-    pode vir já paga), tudo ou nada. Devolve a lista de lançamentos criados.
+    Grava o lançamento. `parcelas` > 1 cria parcelas iguais a cada `a_cada_meses` (a primeira no vencimento informado);
+    `vencimentos` [(data, valor)] cria parcelas livres (soma = valor do lançamento). Só a primeira pode vir já paga, tudo ou
+    nada. Lançamento manual que pareça repetir outro é recusado (`DuplicidadeProvavel`), a menos que quem tem a autorização
+    financeira informe a justificativa; a checagem roda dentro da transação. Devolve a lista de lançamentos criados.
     """
     try:
         parcelas, a_cada_meses = int(parcelas), int(a_cada_meses)
@@ -220,27 +330,47 @@ def lancar(movimento, usuario, *, parcelas=1, a_cada_meses=1):
         raise ValidationError('O número de parcelas vai de 1 a 120.')
     if a_cada_meses < 1 or a_cada_meses > 12:
         raise ValidationError('O intervalo entre as parcelas vai de 1 a 12 meses.')
+    if vencimentos is not None and parcelas != 1 and parcelas != len(list(vencimentos)):
+        raise ValidationError('Use vencimentos livres ou parcelas iguais, não os dois.')
     movimento.criado_por = usuario
     _exigir_valor(movimento.valor)
     _validar(movimento)
-    if parcelas == 1:
-        _exigir_exercicio_aberto(movimento, 'lançar')
-        with transaction.atomic():
-            return [_gravar(movimento, 'lançado', usuario)]
-    valores = dividir_em_parcelas(movimento.valor, parcelas)
-    grupo, base = uuid.uuid4().hex[:12], movimento
-    criados = []
+    _validar_datas(movimento)
+    base, grupo = movimento, uuid.uuid4().hex[:12]
+    if vencimentos is not None:     # (competência, vencimento, valor): cada parcela cai no mês da própria data
+        plano = [(dia, dia, valor) for dia, valor in _parcelas_livres(base.valor, vencimentos)]
+    elif parcelas > 1:              # a competência das parcelas iguais segue como sempre (decisão E4)
+        plano = [(_mais_meses(base.data, n * a_cada_meses),
+                  _mais_meses(base.vencimento, n * a_cada_meses) if base.vencimento else None, valor)
+                 for n, valor in enumerate(dividir_em_parcelas(base.valor, parcelas))]
+    else:
+        plano = None
     with transaction.atomic():
-        for n, valor in enumerate(valores):
-            sufixo = f' ({n + 1}/{parcelas})'
-            m = Movimento(tipo=base.tipo, descricao=base.descricao[:250 - len(sufixo)] + sufixo, categoria=base.categoria,
-                          valor=valor, data=_mais_meses(base.data, n * a_cada_meses), conta=base.conta,
-                          contraparte=base.contraparte, documento=base.documento, observacoes=base.observacoes,
-                          autorizacao=base.autorizacao, grupo_parcelas=grupo, criado_por=usuario,
-                          data_pagamento=base.data_pagamento if n == 0 else None)
-            _validar(m)
+        if plano is None:
+            itens = [base]
+        else:
+            itens = []
+            for n, (dia, venc, valor) in enumerate(plano):
+                sufixo = f' ({n + 1}/{len(plano)})'
+                m = Movimento(tipo=base.tipo, descricao=base.descricao[:250 - len(sufixo)] + sufixo,
+                              categoria=base.categoria, valor=valor, data=dia, emissao=base.emissao, vencimento=venc,
+                              conta=base.conta, contraparte=base.contraparte, documento=base.documento,
+                              observacoes=base.observacoes, autorizacao=base.autorizacao, grupo_parcelas=grupo,
+                              criado_por=usuario, data_pagamento=base.data_pagamento if n == 0 else None)
+                _validar(m)
+                _validar_datas(m)
+                itens.append(m)
+        for m in itens:
             _exigir_exercicio_aberto(m, 'lançar')
-            criados.append(_gravar(m, 'lançado em parcelas', usuario))
+        candidatos = []
+        if not base.origem:     # lançamento de outro módulo tem a própria chave de origem (única) e a conciliação
+            for m in itens:
+                candidatos += encontrar_duplicados(m)
+        texto = _autorizar_duplicidade(candidatos, usuario, justificativa_duplicidade)
+        criados = []
+        for m in itens:
+            m.justificativa_duplicidade = texto
+            criados.append(_gravar(m, 'lançado' if plano is None else 'lançado em parcelas', usuario))
     return criados
 
 
@@ -333,6 +463,18 @@ def _mudou(m, campo, novo):
     return novo != atual
 
 
+def _exigir_grupo_editavel(m):
+    """O valor de uma parcela só muda enquanto todo o grupo está em aberto: depois, a soma deixa de fechar com o título."""
+    if not m.grupo_parcelas:
+        return
+    for irmao in Movimento.objects.filter(grupo_parcelas=m.grupo_parcelas).exclude(pk=m.pk):
+        if (irmao.cancelado or irmao.pago() or conciliado(irmao) or (
+                _afeta_apuracao(irmao) and Apuracao.objects.filter(ano=irmao.data.year, status=Apuracao.APROVADA).exists())):
+            raise ValidationError('Esta parcela faz parte de um grupo de parcelas que já tem parcela paga, conciliada, '
+                                  'cancelada ou de exercício aprovado: o valor não muda mais (só pelo procedimento de '
+                                  'retificação). A data de vencimento pode ser renegociada.')
+
+
 def editar(movimento, usuario, dados, *, versao=None):
     """
     Muda os campos de `dados` ({campo: valor}, só os que a tela envia). Em aberto, tudo que a edição conhece muda. Pago,
@@ -363,6 +505,8 @@ def editar(movimento, usuario, dados, *, versao=None):
             raise ValidationError(
                 f'{", ".join(financeiros)}: não podem ser alterados depois da baixa ou da conciliação. Desfaça a baixa '
                 '(e a conciliação, se houver) para corrigir; o histórico guarda tudo.')
+        if 'valor' in mudancas:
+            _exigir_grupo_editavel(m)
         antes = Movimento(tipo=m.tipo, categoria_id=m.categoria_id, data=m.data)
         for campo, novo in mudancas.items():
             setattr(m, campo, '' if campo == 'anexo' and novo is False else novo)
@@ -371,6 +515,7 @@ def editar(movimento, usuario, dados, *, versao=None):
             _exigir_exercicio_aberto(antes, 'alterar este lançamento')
             _exigir_exercicio_aberto(m, 'alterar este lançamento')
         _validar(m, verificar_autorizacao=any(c in mudancas for c in ('categoria', 'autorizacao', 'data')))
+        _validar_datas(m)
         _gravar(m, f'editado: {", ".join(mudancas)}', usuario)
     movimento.refresh_from_db()
     return movimento
@@ -396,12 +541,13 @@ def saldos():
 
 
 def em_aberto(tipo, hoje=None, dias=None):
-    """Lançamentos de receita ou despesa ainda não pagos (vencidos e a vencer), dentro de `dias` se informado."""
+    """Lançamentos de receita ou despesa ainda não pagos (vencidos e a vencer), dentro de `dias` se informado. Vale o vencimento."""
     hoje = hoje or timezone.localdate()
-    abertos = Movimento.objects.filter(tipo=tipo, cancelado=False, data_pagamento__isnull=True).select_related('categoria')
+    abertos = (Movimento.objects.filter(tipo=tipo, cancelado=False, data_pagamento__isnull=True)
+               .select_related('categoria').annotate(vence=Coalesce('vencimento', 'data')))
     if dias is not None:
-        abertos = abertos.filter(data__lte=hoje + timedelta(days=dias))
-    return abertos.order_by('data')
+        abertos = abertos.filter(vence__lte=hoje + timedelta(days=dias))
+    return abertos.order_by('vence', 'pk')
 
 
 def totais_em_aberto(hoje=None):
@@ -409,8 +555,8 @@ def totais_em_aberto(hoje=None):
     resumo = {}
     for tipo, nome in ((Movimento.DESPESA, 'pagar'), (Movimento.RECEITA, 'receber')):
         abertos = list(em_aberto(tipo, hoje))
-        vencidos = [m for m in abertos if m.data < hoje]
-        proximos = [m for m in abertos if hoje <= m.data <= hoje + timedelta(days=7)]
+        vencidos = [m for m in abertos if m.vence_em() < hoje]
+        proximos = [m for m in abertos if hoje <= m.vence_em() <= hoje + timedelta(days=7)]
         resumo[nome] = {'total': sum((m.valor for m in abertos), ZERO), 'n': len(abertos),
                         'vencido': sum((m.valor for m in vencidos), ZERO), 'n_vencidos': len(vencidos),
                         'semana': sum((m.valor for m in proximos), ZERO), 'n_semana': len(proximos)}
@@ -555,6 +701,16 @@ def trazer_repasses(conta, usuario):
                 usuario, 'trazido do extrato do cooperado', validar=False)
             n += 1
     return n
+
+
+def notas_canceladas_com_lancamento_ativo():
+    """
+    NF-e cancelada cujo lançamento no financeiro continua ativo (em geral porque o recebimento já tinha sido baixado). Nada é
+    desfeito sozinho: a tesouraria estorna a baixa e cancela o lançamento, e só então o caso sai da lista.
+    """
+    from fiscal.models import Nota
+    return (Nota.objects.filter(status=Nota.CANCELADA, movimento__isnull=False, movimento__cancelado=False)
+            .select_related('participante', 'movimento').order_by('-cancelada_em', '-pk'))
 
 
 def taxa_prevista_por_mes(ano):

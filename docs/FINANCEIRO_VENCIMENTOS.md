@@ -69,6 +69,15 @@ export DJANGO_SECRET_KEY=teste DJANGO_DEBUG=1 DJANGO_DB_PATH=/tmp/banco-de-teste
 DJANGO_DB_PATH=/caminho/da/COPIA.sqlite3 .venv/bin/python manage.py auditar_financeiro   # somente leitura
 ```
 
-## 8. Implantação (não feita)
+## 8. Pendências antes do deploy
+
+1. **Revisão da detecção de duplicidades (obrigatória).** A direção e a tesouraria conferem a chave (§4) com casos reais
+   antes de ligar em produção: falsos positivos (documentos distintos com o mesmo número, mesmo fornecedor, valor e
+   vencimento), falsos negativos (lançamento sem documento ou sem contraparte não é conferido), o texto mostrado ao usuário e
+   quem recebe `financeiro.autorizar`. Ajustes na chave ficam para depois dessa revisão; até lá, não implantar.
+2. P1–P6 (§6) seguem em aberto; nenhuma bloqueia o código, mas P1, P4 e P6 dependem do contador/tesouraria.
+3. Backup externo restaurável testado (`FINANCEIRO_INTEGRIDADE.md` §7) e `auditar_financeiro` na cópia restaurada.
+
+## 9. Implantação (não feita)
 
 A migração `0007` só adiciona colunas nulas/vazias (`emissao`, `vencimento`, `justificativa_duplicidade`) em `Movimento` e no histórico; é reversível (`migrate financeiro 0006`). No SQLite o Django reconstrói as duas tabelas ao adicionar a coluna de texto: com poucos lançamentos é instantâneo, mas **faça backup restaurável antes** e rode `deploy/atualizar.sh` só depois da aprovação.

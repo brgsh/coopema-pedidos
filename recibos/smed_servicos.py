@@ -174,6 +174,9 @@ def decidir_coluna(importacao, dia, multiplicador, arredondamento, motivo, usuar
         raise ValidationError(f'A planilha não tem a coluna {multiplicador} X.')
     if arredondamento not in dict(DecisaoColuna.ARREDONDAMENTOS):
         raise ValidationError('Arredondamento inválido.')
+    if arredondamento == DecisaoColuna.INTEIRO and UNIDADES.get(leitura.get('unidade')) != 'UN':
+        raise ValidationError(f'Arredondar por escola só vale para produto contado em unidades (UN); esta planilha está '
+                              f'em {leitura.get("unidade") or "unidade não informada"}.')
     if len((motivo or '').strip()) < 10:
         raise ValidationError('Explique a decisão (ao menos 10 caracteres).')
     if importacao.status != Importacao.PENDENTE:
@@ -278,7 +281,8 @@ def planejar_lote(lote, escopos=None):
                 continue
             escola = imp.achar_escola(rede, linha['escola'])
             if escola is None:
-                nao_identificadas.setdefault(linha['escola'], {'nome': linha['escola'], 'arquivos': set()})['arquivos'].add(i.nome_original)
+                nao_identificadas.setdefault(linha['escola'], {'nome': linha['escola'], 'arquivos': set(),
+                                                               'modalidade': modalidade})['arquivos'].add(i.nome_original)
                 continue
             if _vinculo(escola, modalidade) is None:
                 pendencias.append(f'{escola} não tem vínculo com {modalidade} ({i.nome_original}).')
@@ -299,7 +303,8 @@ def planejar_lote(lote, escopos=None):
             pendencias.append(f'Duas planilhas do mesmo grupo e produto no lote ({", ".join(nomes)}): envie a correção '
                               'em outro lote ou descarte uma.')
     for n in nao_identificadas.values():
-        n['sugestoes'] = imp.sugerir_escolas(rede, n['nome'])
+        n['detalhes'], n['risco'] = imp.detalhar_sugestoes(rede, n['nome'], n.get('modalidade'))
+        n['sugestoes'] = [d['escola'] for d in n['detalhes']]
         pendencias.append(f'Escola não identificada: "{n["nome"]}" ({", ".join(sorted(n["arquivos"]))}).')
 
     # Diferenças com a programação atual, só dentro do escopo das planilhas.
@@ -394,3 +399,110 @@ def aplicar_lote(lote, usuario, *, escopos=None, motivo=''):
         lote._change_reason = (motivo or 'aplicado')[:100]
         lote.save()
     return plano
+
+
+# ─── Apoio à decisão do operador (nada é aplicado sem confirmação) ───────────
+
+def simular_arredondamento(importacao, dia, multiplicador):
+    """Lado a lado, por escola: valor bruto da célula e inteiro mais próximo (meio para cima, só PROPOSTA); totais bruto,
+    arredondado e anunciado pela SMED. Não distribui diferença entre escolas."""
+    leitura = importacao.resumo.get('leitura') or {}
+    item = next((c for c in leitura.get('cronograma', []) if c['data'] == dia.isoformat()), None)
+    if item is None or multiplicador not in leitura.get('colunas', {}):
+        raise ValidationError('Data ou coluna inexistente na planilha.')
+    linhas, bruto, arredondado = [], Decimal('0'), Decimal('0')
+    for e in leitura['escolas']:
+        v = e['valores'].get(multiplicador)
+        if not v:
+            continue
+        b = Decimal(v['valor'])
+        a = b.quantize(Decimal('1'), ROUND_HALF_UP)
+        linhas.append({'escola': e['nome'], 'celula': v['celula'], 'bruto': b, 'arredondado': a, 'diferenca': a - b})
+        bruto, arredondado = bruto + b, arredondado + a
+    anunciado = Decimal(item['total']) if item['total'] else None
+    return {'linhas': linhas, 'total_bruto': bruto, 'total_arredondado': arredondado, 'total_anunciado': anunciado,
+            'diferenca_arredondado': (arredondado - anunciado) if anunciado is not None else None,
+            'unidade': leitura.get('unidade'), 'pode_arredondar': UNIDADES.get(leitura.get('unidade')) == 'UN'}
+
+
+SUGESTOES_DE_GRUPO = {'ABEMGRA': 'filantropica-i', 'FILANTROPICAS II': 'filantropica-ii'}
+
+
+def sugerir_modalidade(rede, grupo):
+    """Sugestão (não gravada) para um grupo de planilha sem modalidade: plural → singular (EMEFS → EMEF) ou a
+    correspondência informada pela COOPEMA para ABEMGRA/Filantrópicas, que ainda depende de conferência do contrato."""
+    chave = normalizar(grupo).upper()
+    codigo = SUGESTOES_DE_GRUPO.get(chave)
+    candidatas = list(Modalidade.objects.filter(rede=rede, ativa=True))
+    if codigo:
+        return next((m for m in candidatas if m.codigo == codigo), None), 'informada pela COOPEMA; confira o contrato'
+    singular = chave[:-1] if chave.endswith('S') else chave
+    for m in candidatas:
+        if normalizar(m.nome).upper() in (chave, singular):
+            return m, 'mesmo nome, no singular'
+    return None, ''
+
+
+def grupos_sem_modalidade(rede):
+    """Grupos lidos em planilhas ainda não aplicadas que não correspondem a nenhuma modalidade."""
+    vistos = {}
+    for i in Importacao.objects.filter(rede=rede, tipo=Importacao.SMED, status=Importacao.PENDENTE).exclude(grupo=''):
+        if len(imp.achar_modalidade(rede, i.grupo)) != 1:
+            vistos.setdefault(i.grupo, []).append(i.nome_original)
+    return [{'grupo': g, 'arquivos': a, 'sugestao': sugerir_modalidade(rede, g)} for g, a in sorted(vistos.items())]
+
+
+def _motivo(motivo):
+    if len((motivo or '').strip()) < 10:
+        raise ValidationError('Explique a decisão (ao menos 10 caracteres).')
+    return motivo.strip()[:200]
+
+
+def confirmar_rotulo(modalidade, rotulo, usuario, motivo):
+    """Liga o grupo da planilha à modalidade (fica no histórico da modalidade, com quem e por quê)."""
+    motivo = _motivo(motivo)
+    outras = [m for m in imp.achar_modalidade(modalidade.rede, rotulo) if m != modalidade]
+    if outras:
+        raise ValidationError(f'"{rotulo}" já corresponde a {outras[0]}.')
+    if normalizar(rotulo) not in {normalizar(r) for r in modalidade.rotulos_planilha or []}:
+        modalidade.rotulos_planilha = list(modalidade.rotulos_planilha or []) + [rotulo]
+        modalidade._change_reason, modalidade._history_user = f'rótulo "{rotulo}": {motivo}'[:100], usuario
+        modalidade.save()
+    return modalidade
+
+
+def definir_programa_nfe(modalidade, programa, usuario, motivo):
+    motivo = _motivo(motivo)
+    modalidade.programa_entrega = programa
+    modalidade._change_reason, modalidade._history_user = f'programa NF-e {programa}: {motivo}'[:100], usuario
+    modalidade.save()
+    return modalidade
+
+
+def aceitar_unidade(preco, unidade, usuario, motivo):
+    """Equivalência EXPLÍCITA daquele preço (produto × modalidade × vigência) com uma unidade da planilha."""
+    motivo = _motivo(motivo)
+    unidade = UNIDADES.get(normalizar(unidade).upper(), normalizar(unidade).upper())
+    if unidade == preco.unidade.upper():
+        return preco
+    if {unidade, preco.unidade.upper()} & {'KG'}:
+        raise ValidationError('Quilo não é convertido em unidade (nem o contrário).')
+    if unidade not in [u.upper() for u in preco.unidades_aceitas or []]:
+        preco.unidades_aceitas = list(preco.unidades_aceitas or []) + [unidade]
+        preco._change_reason, preco._history_user = f'aceita {unidade}: {motivo}'[:100], usuario
+        preco.save()
+    return preco
+
+
+def cadastrar_preco(rede, produto, modalidade, unidade, preco, inicio, usuario, motivo):
+    """Preço informado pelo operador (com a fonte no motivo). Nada é copiado de outra modalidade ou contrato."""
+    from .models import PrecoRede
+    motivo = _motivo(motivo)
+    preco = Decimal(str(preco).replace(',', '.'))
+    if preco <= 0 or preco != preco.quantize(Decimal('0.01')):
+        raise ValidationError('Preço inválido (maior que zero, até duas casas).')
+    novo = PrecoRede(rede=rede, produto=produto, modalidade=modalidade, unidade=unidade.upper()[:10], preco=preco,
+                     inicio=inicio)
+    novo._change_reason, novo._history_user = motivo[:100], usuario
+    novo.save()
+    return novo

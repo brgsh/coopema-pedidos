@@ -158,7 +158,7 @@ class ModeloTests(Base):
             servicos.emitir(self.rede, SEMANA, self.adm)
         pdf = servicos.pdf_previa(self.rede, SEMANA, modelo=self.modelo)
         textos, paginas = conteudo_pdf(pdf)
-        self.assertIn('(PR\\311VIA \\227 N\\303O VALE COMO RECIBO)', ''.join(textos), 'marca d\'água de prévia')
+        self.assertIn('(PR\\311VIA \\227 N\\303O V\\301LIDO)', ''.join(textos), 'marca d\'água de prévia')
         self.assertIn('(PR\\311VIA)', ''.join(textos), 'no lugar do número')
         self.assertFalse(Recibo.objects.exists())
 

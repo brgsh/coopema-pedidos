@@ -74,7 +74,7 @@ class Folha:
     def __init__(self, canvas, fonte, escala=100):
         self.c, self.fonte, self.escala = canvas, fonte, escala
 
-    def texto(self, x, topo, tamanho, texto, alinhar='esq'):
+    def texto(self, x, topo, tamanho, texto, alinhar='esq', cor=black):
         """`topo` como o pdfplumber mede no original. A Helvetica é ~5% mais larga que a Trebuchet MS do original:
         o texto é comprimido na horizontal (`escala`) para ocupar o mesmo espaço."""
         base = ALTURA - (topo + 0.80 * tamanho)
@@ -86,7 +86,7 @@ class Folha:
         objeto = self.c.beginText(x, base)
         objeto.setFont(self.fonte, tamanho)
         objeto.setHorizScale(self.escala)
-        objeto.setFillColor(black)
+        objeto.setFillColor(cor)
         objeto.textOut(texto)
         self.c.drawText(objeto)
 
@@ -184,7 +184,8 @@ def _via_municipal(f, dados, rotulo, t, linhas, config):
             f.texto(445.3, topo + 0.8, 6.2, 'R$')
             f.texto(506.2, topo + 0.8, 6.2, reais(item['preco']), 'dir')
         elif item.get('quantidade') is not None:   # só aparece em prévia: recibo sem preço não é emitido
-            f.texto(475.5, topo + 0.8, 6.2, 'SEM PREÇO', 'centro')
+            f.retangulo(COLUNAS[7] + 0.6, topo - 3.0, COLUNAS[8] - 0.6, topo + 10.9, Color(1, 0.86, 0.86))
+            f.texto(475.5, topo + 0.8, 6.2, 'SEM PREÇO', 'centro', cor=Color(0.72, 0.05, 0.05))
         if item.get('total') is not None:
             f.texto(514.0, topo + 0.8, 6.2, 'R$')
             f.texto(572.4, topo + 0.8, 6.2, reais(item['total']), 'dir')
@@ -205,7 +206,7 @@ def _marca_previa(c):
     c.setFont('Helvetica-Bold', 54)
     c.translate(LARGURA / 2, ALTURA / 2)
     c.rotate(55)
-    c.drawCentredString(0, 0, 'PRÉVIA — NÃO VALE COMO RECIBO')
+    c.drawCentredString(0, 0, 'PRÉVIA — NÃO VÁLIDO')
     c.restoreState()
 
 

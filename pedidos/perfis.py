@@ -104,6 +104,8 @@ PERMISSOES = {
     'recibos.importar': {ADMINISTRADOR, ADMINISTRATIVO},
     # Aprovar a programação vinda das planilhas da SMED e as alterações da semana (muda o que será entregue).
     'recibos.aprovar': GESTAO | {ADMINISTRATIVO},
+    # Decisões de negócio dos recibos: grupo → modalidade, programa da NF-e, preço contratado, equivalência de unidade.
+    'recibos.configurar': GESTAO,
     'recibos.preparar': {ADMINISTRADOR, ADMINISTRATIVO},
     'recibos.emitir': {ADMINISTRADOR, ADMINISTRATIVO},
     'recibos.anular': GESTAO,

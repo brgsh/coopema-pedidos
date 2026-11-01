@@ -15,5 +15,7 @@ urlpatterns = [
     path('recibos/smed/', views_smed.lotes, name='recibos_lotes'),
     path('recibos/smed/<int:lote_id>/', views_smed.lote, name='recibos_lote'),
     path('recibos/alteracoes/', views_smed.alteracoes_lista, name='recibos_alteracoes'),
+    path('recibos/configuracao/', views_smed.configuracao, name='recibos_configuracao'),
+    path('recibos/trilha/', views_smed.trilha, name='recibos_trilha'),
     path('recibos/alteracoes/<int:alteracao_id>/', views_smed.alteracao, name='recibos_alteracao'),
 ]

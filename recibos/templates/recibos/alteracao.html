@@ -11,6 +11,7 @@
   <input name="fator" inputmode="decimal" size="5" placeholder="fator (0,5)"> <input name="quantidade" inputmode="decimal" size="6" placeholder="quantidade">
   <input name="texto" required minlength="5" maxlength="300" placeholder="Trecho do documento" style="width:26rem;">
   <button class="btn btn-secondary">Propor</button></form>
+<p class="discreto">Entrega que já tem recibo emitido não muda: anule o recibo (com motivo) na tela de emissão, aplique a determinação e emita de novo — o recibo anulado continua guardado.</p>
 <div class="card card-tabela tabela"><table><thead><tr><th>Determinação</th><th>Trecho</th><th>Antes</th><th>Depois</th><th>Situação</th><th></th></tr></thead><tbody>
 {% for i in itens %}<tr><td>{{ i }}{% if i.modalidade %} ({{ i.modalidade }}){% endif %}</td><td class="discreto">{{ i.texto }}</td><td>{{ i.antes.quantidade|default:i.antes.status|default:"—" }}</td><td>{{ i.depois.quantidade|default:i.depois.status|default:"—" }}</td><td>{{ i.get_status_display }}{% if i.decidido_por %} — {{ i.decidido_por }}{% endif %}</td>
 <td>{% if i.status == 'proposta' and pode_aprovar %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="item" value="{{ i.pk }}"><button class="btn btn-primary btn-sm" name="acao" value="aplicar">Aplicar</button> <button class="btn btn-secondary btn-sm" name="acao" value="descartar">Descartar</button></form>{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="vazio">Nenhuma determinação lançada.</td></tr>{% endfor %}

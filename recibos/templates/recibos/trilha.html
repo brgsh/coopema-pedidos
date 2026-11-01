@@ -1,0 +1,11 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Trilha da semana{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Trilha da semana</h1><p>De onde veio cada número: planilha da SMED → opção humana → alterações → programado → recibo.</p></div></div>
+{% include 'recibos/_abas.html' %}
+<form method="get" class="filtros"><input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="date" name="data" value="{{ data|date:'Y-m-d' }}"> <button class="btn btn-secondary btn-sm">Ver</button>
+  <a class="btn btn-secondary btn-sm" href="?rede={{ rede.codigo }}&data={{ data|date:'Y-m-d' }}&formato=csv">Baixar CSV</a></form>
+<div class="card card-tabela tabela"><table><thead><tr><th>Escola</th><th>Modalidade</th><th>Rota</th><th>Produto</th><th class="num">SMED bruto</th><th>Opção</th><th class="num">Após a opção</th><th>Alterações</th><th class="num">Final</th><th>Recibo</th></tr></thead><tbody>
+{% for l in linhas %}<tr><td>{{ l.escola }}</td><td>{{ l.modalidade }}</td><td>{{ l.rota|default:"—" }}</td><td>{{ l.produto }} <span class="discreto">{{ l.unidade_smed }}</span></td><td class="num">{{ l.smed_bruto|default:"—" }}</td><td class="discreto">{{ l.opcao }}</td><td class="num">{{ l.apos_opcao }}</td><td class="discreto">{{ l.alteracoes|default:"—" }}</td><td class="num">{{ l.final }}</td><td>{% if l.recibo %}nº {{ l.recibo }} ({{ l.no_recibo|default:"—" }}){% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="10" class="vazio">Nada programado nesta data.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

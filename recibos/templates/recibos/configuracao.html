@@ -1,0 +1,34 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Decisões pendentes{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Decisões pendentes</h1><p>O que só a COOPEMA pode decidir. Cada decisão fica no histórico com autor e motivo; nada aqui é preenchido sozinho.</p></div></div>
+{% include 'recibos/_abas.html' %}
+{% if not pode_configurar %}<div class="aviso aviso-atencao">Só a gestão registra estas decisões. Aqui você pode consultar o que falta.</div>{% endif %}
+
+<h2>Grupos das planilhas sem modalidade</h2>
+{% for g in grupos %}<div class="card"><strong>{{ g.grupo }}</strong> <span class="discreto">({{ g.arquivos|join:", " }})</span>
+  {% if g.sugestao.0 %}<div>Sugestão: <strong>{{ g.sugestao.0 }}</strong> — {{ g.sugestao.1 }}. Confira o contrato antes de confirmar.</div>{% endif %}
+  {% if pode_configurar %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="rotulo"><input type="hidden" name="grupo" value="{{ g.grupo }}"><input type="hidden" name="data" value="{{ data|date:'Y-m-d' }}">
+    <select name="modalidade" required><option value="">— modalidade —</option>{% for m in modalidades %}<option value="{{ m.pk }}">{{ m }}</option>{% endfor %}</select>
+    <input name="motivo" required minlength="10" placeholder="Por quê (ex.: contrato 12/2026, cláusula 3)" style="width:22rem;"> <button class="btn btn-primary btn-sm">Confirmar</button></form>{% endif %}</div>
+{% empty %}<p class="discreto">Nenhum grupo pendente nas planilhas em conferência.</p>{% endfor %}
+
+<h2>Modalidade → programa da NF-e</h2>
+<div class="card card-tabela tabela"><table><thead><tr><th>Modalidade</th><th>Coluna no recibo</th><th>Rótulos nas planilhas</th><th>Programa da NF-e</th><th></th></tr></thead><tbody>
+{% for m in modalidades %}<tr><td>{{ m }}</td><td>{{ m.get_coluna_recibo_display|default:"—" }}</td><td>{{ m.rotulos_planilha|join:", "|default:"—" }}</td><td>{% if m.programa_entrega %}{{ m.programa_entrega }}{% else %}<span class="saldo-zero">não definido</span>{% endif %}</td>
+<td>{% if pode_configurar %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="programa"><input type="hidden" name="modalidade" value="{{ m.pk }}"><input type="hidden" name="data" value="{{ data|date:'Y-m-d' }}">
+<select name="programa"><option value="">— existente —</option>{% for p in programas %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select> ou <input name="novo_programa" size="12" placeholder="novo programa"> <input name="motivo" required minlength="10" placeholder="Por quê" size="18"> <button class="btn btn-secondary btn-sm">Definir</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2>Semana de {{ data|date:"d/m/Y"|default:"—" }}: preços e unidades</h2>
+<form method="get" class="filtros"><input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="date" name="data" value="{{ data|date:'Y-m-d' }}"> <button class="btn btn-secondary btn-sm">Ver</button></form>
+{% for f in sem_preco %}<div class="card"><strong>Sem preço:</strong> {{ f.produto }} em {{ f.modalidade }} ({{ f.escolas|length }} escola(s): {{ f.escolas|join:", "|truncatechars:160 }}). O preço de outra modalidade não é usado no lugar.
+  {% if pode_configurar %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="preco"><input type="hidden" name="produto" value="{{ f.produto.pk }}"><input type="hidden" name="data" value="{{ data|date:'Y-m-d' }}">
+  <select name="modalidade"><option value="{{ f.modalidade.pk }}">só {{ f.modalidade }}</option><option value="">todas as modalidades</option></select>
+  <input name="unidade" required size="5" placeholder="UN/KG"> <input name="preco" required inputmode="decimal" size="7" placeholder="R$"> <label>desde <input type="date" name="inicio" required></label>
+  <input name="motivo" required minlength="10" placeholder="Fonte do preço (contrato, chamada, NF)" size="26"> <button class="btn btn-primary btn-sm">Cadastrar preço</button></form>{% endif %}</div>
+{% empty %}<p class="discreto">Nenhum preço faltando nesta semana.</p>{% endfor %}
+{% for f in sem_unidade %}<div class="card"><strong>Unidade:</strong> a planilha traz {{ f.preco.produto }} em <strong>{{ f.unidade }}</strong>; o preço ({{ f.preco }}) está em <strong>{{ f.preco.unidade }}</strong> ({{ f.escolas|length }} escola(s)).
+  {% if pode_configurar %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="unidade"><input type="hidden" name="preco" value="{{ f.preco.pk }}"><input type="hidden" name="unidade" value="{{ f.unidade }}"><input type="hidden" name="data" value="{{ data|date:'Y-m-d' }}">
+  <input name="motivo" required minlength="10" placeholder="Por que {{ f.unidade }} vale como {{ f.preco.unidade }} neste preço" size="40"> <button class="btn btn-secondary btn-sm">Aceitar {{ f.unidade }} neste preço</button></form>{% endif %}</div>{% endfor %}
+{% endblock %}

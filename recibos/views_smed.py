@@ -13,7 +13,7 @@ from pedidos.perfis import pode, requer
 from . import alteracoes as alt
 from . import importacao as imp
 from . import smed_servicos as ss
-from .models import AlteracaoItem, AlteracaoSemana, DecisaoColuna, Escola, Importacao, LoteSmed, Modalidade, Rede
+from .models import AlteracaoItem, AlteracaoSemana, DecisaoColuna, Entrega, Escola, Importacao, LoteSmed, Modalidade, Rede
 
 AREA = {'area': 'recibos'}
 
@@ -90,6 +90,14 @@ def lote(request, lote_id):
             _erro(request, erro)
         return redirect('recibos_lote', lote_id=lote.pk)
     plano = ss.planejar_lote(lote, escopos)
+    for a in plano['arquivos']:
+        for d in a['datas']:
+            d['simulacao'] = None
+            if d['situacao'] == 'pendente' and d.get('candidatos'):
+                try:
+                    d['simulacao'] = ss.simular_arredondamento(a['importacao'], date.fromisoformat(d['data']), d['candidatos'][0])
+                except ValidationError:
+                    pass
     revisoes = {a['importacao'].pk: ss.comparar_versoes(a['importacao']) for a in plano['arquivos'] if a['importacao'].substitui_id}
     return render(request, 'recibos/lote.html', {
         **AREA, 'aba': 'smed', 'lote': lote, 'plano': plano, 'revisoes': revisoes,
@@ -147,3 +155,66 @@ def alteracao(request, alteracao_id):
         **AREA, 'aba': 'alteracoes', 'a': a, 'itens': a.itens.select_related('escola', 'modalidade', 'produto'),
         'tipos': AlteracaoItem.TIPOS, 'escolas': a.rede.escolas.order_by('nome'), 'modalidades': a.rede.modalidades.all(),
         'produtos': Produto.objects.order_by('nome'), 'pode_aprovar': pode(request.user, 'recibos.aprovar')})
+
+
+# ─── Configuração assistida e trilha ─────────────────────────────────────────
+
+def _data_get(request, padrao=None):
+    try:
+        return date.fromisoformat(request.GET.get('data') or request.POST.get('data') or '')
+    except ValueError:
+        return padrao
+
+
+@requer('recibos.ver')
+def configuracao(request):
+    """Decisões de negócio pendentes: grupo → modalidade, modalidade → programa da NF-e, preços e unidades em falta."""
+    from fiscal.models import ProgramaEntrega
+    from . import relatorio
+    from .models import PrecoRede
+    rede = _rede(request)
+    dia = _data_get(request, Entrega.objects.filter(rede=rede).order_by('-data').values_list('data', flat=True).first())
+    if request.method == 'POST':
+        if not pode(request.user, 'recibos.configurar'):
+            raise Http404
+        g, motivo = request.POST.get, request.POST.get('motivo')
+        try:
+            acao = g('acao')
+            if acao == 'rotulo':
+                ss.confirmar_rotulo(get_object_or_404(Modalidade, pk=g('modalidade'), rede=rede), g('grupo'), request.user, motivo)
+            elif acao == 'programa':
+                nome = (g('novo_programa') or '').strip()
+                programa = (ProgramaEntrega.objects.get_or_create(nome=nome[:60])[0] if nome
+                            else get_object_or_404(ProgramaEntrega, pk=g('programa')))
+                ss.definir_programa_nfe(get_object_or_404(Modalidade, pk=g('modalidade'), rede=rede), programa, request.user, motivo)
+            elif acao == 'unidade':
+                ss.aceitar_unidade(get_object_or_404(PrecoRede, pk=g('preco'), rede=rede), g('unidade'), request.user, motivo)
+            elif acao == 'preco':
+                ss.cadastrar_preco(rede, get_object_or_404(Produto, pk=g('produto')),
+                                   Modalidade.objects.filter(pk=g('modalidade') or 0, rede=rede).first(), g('unidade') or '',
+                                   g('preco') or '0', date.fromisoformat(g('inicio')), request.user, motivo)
+            else:
+                raise Http404
+            messages.success(request, 'Decisão registrada (com autor e motivo no histórico).')
+        except (ValidationError, ValueError, ArithmeticError) as erro:
+            _erro(request, erro)
+        return redirect(f'{request.path}?rede={rede.codigo}&data={g("data") or ""}')
+    sem_preco, sem_unidade = relatorio.faltas(rede, dia) if dia else ([], [])
+    return render(request, 'recibos/configuracao.html', {
+        **AREA, 'aba': 'configuracao', 'rede': rede, 'data': dia, 'grupos': ss.grupos_sem_modalidade(rede),
+        'modalidades': rede.modalidades.select_related('programa_entrega'), 'programas': ProgramaEntrega.objects.all(),
+        'sem_preco': sem_preco, 'sem_unidade': sem_unidade, 'pode_configurar': pode(request.user, 'recibos.configurar')})
+
+
+@requer('recibos.ver')
+def trilha(request):
+    from django.http import HttpResponse
+    from . import relatorio
+    rede = _rede(request)
+    dia = _data_get(request, Entrega.objects.filter(rede=rede).order_by('-data').values_list('data', flat=True).first())
+    linhas = relatorio.trilha(rede, dia) if dia else []
+    if request.GET.get('formato') == 'csv':
+        resposta = HttpResponse(relatorio.trilha_csv(linhas), content_type='text/csv; charset=utf-8')
+        resposta['Content-Disposition'] = f'attachment; filename="trilha_{dia:%Y%m%d}.csv"'
+        return resposta
+    return render(request, 'recibos/trilha.html', {**AREA, 'aba': 'trilha', 'rede': rede, 'data': dia, 'linhas': linhas})

@@ -156,18 +156,49 @@ def _para_sugestao(nome):
     return ' '.join(n.replace('.', ' ').split())
 
 
-def sugerir_escolas(rede, nome, quantas=3):
-    """SUGESTÕES para a pessoa conferir (nunca aplicadas sozinhas): escolas com nome parecido, a mais provável primeiro."""
+GENERICAS = {'emef', 'emei', 'cei', 'eja', 'escola', 'municipal', 'ensino', 'fundamental', 'infantil', 'de', 'da', 'do',
+             'dos', 'das', 'e', 'professor', 'professora', 'profa', 'presidente', 'pres', 'padre', 'santo', 'santa', 'sao',
+             'nossa', 'senhora', 's', 'n', 'ii', 'i'}
+
+
+def _tokens(nome):
+    return [t for t in _para_sugestao(nome).replace('-', ' ').replace('–', ' ').split() if t]
+
+
+def _nota(alvo, candidato):
+    """0 a 1: semelhança do texto (metade) + palavras DISTINTIVAS do nome da planilha achadas no cadastro (metade).
+    Abreviação casa pelo começo da palavra ("A." de "Aires"); palavras genéricas (EMEF, Santo, Professora...) não contam."""
     import difflib
-    alvo = _para_sugestao(nome)
-    notas = []
-    for e in Escola.objects.filter(rede=rede):
-        completo = _para_sugestao(e.nome)
-        nota = difflib.SequenceMatcher(None, alvo, completo).ratio()
-        palavras = alvo.split()       # nome abreviado: "a" de "Antônio A. de Almeida" casa com o começo de "aires"
-        iniciais = sum(1 for w in palavras if any(b.startswith(w) for b in completo.split()))
-        notas.append((nota + 0.15 * iniciais / max(len(palavras), 1), e))
-    return [e for nota, e in sorted(notas, key=lambda t: -t[0])[:quantas] if nota > 0.45]
+    texto = difflib.SequenceMatcher(None, ' '.join(alvo), ' '.join(candidato)).ratio()
+    distintivas = [w for w in alvo if w not in GENERICAS]
+    if not distintivas:
+        return texto
+    achadas = sum(1 for w in distintivas if any(b == w or (b.startswith(w) and (len(w) == 1 or len(w) >= 3)) for b in candidato))
+    return 0.5 * texto + 0.5 * achadas / len(distintivas)
+
+
+def detalhar_sugestoes(rede, nome, modalidade=None, quantas=3):
+    """
+    SUGESTÕES para a pessoa conferir (nunca aplicadas sozinhas), com o que ajuda a decidir: nota, modalidades, endereço e
+    id. Escolas com vínculo na modalidade da planilha vêm primeiro. `risco` = as duas melhores estão próximas (homônimo).
+    """
+    alvo = _tokens(nome)
+    linhas = []
+    for e in Escola.objects.filter(rede=rede).prefetch_related('vinculos__modalidade'):
+        modalidades = [v.modalidade for v in e.vinculos.all()]
+        nota = _nota(alvo, _tokens(e.nome))
+        da_modalidade = modalidade is not None and modalidade in modalidades
+        linhas.append({'escola': e, 'id': e.pk, 'nota': round(nota, 3), 'da_modalidade': da_modalidade,
+                       'modalidades': [m.nome for m in modalidades], 'endereco': e.endereco})
+    linhas.sort(key=lambda l: (not l['da_modalidade'], -l['nota']))
+    melhores = [l for l in linhas if l['nota'] > 0.45][:quantas]
+    risco = len(melhores) > 1 and melhores[0]['da_modalidade'] == melhores[1]['da_modalidade'] \
+        and melhores[0]['nota'] - melhores[1]['nota'] < 0.1
+    return melhores, risco
+
+
+def sugerir_escolas(rede, nome, quantas=3, modalidade=None):
+    return [l['escola'] for l in detalhar_sugestoes(rede, nome, modalidade, quantas)[0]]
 
 
 def confirmar_nome(rede, nome, escola, usuario):

@@ -5,6 +5,13 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): importação direta das planilhas da SMED e alterações da semana
+- Recibos: lê as planilhas que a SMED envia (uma por grupo × produto, colunas "n X" e cronograma), em lote ou .zip,
+  com hash, versões, comparação original × corrigida e escopo; a coluna de cada data só é automática quando soma
+  exatamente o total — o resto fica pendente para uma pessoa decidir (coluna e arredondamento registrados).
+- Alterações da semana (documento da SMED): determinações lançadas à mão como propostas e aplicadas com aprovação.
+- Ensaio com outubro/2026: programação de 26/10 idêntica ao consolidado da COOPEMA; detalhes em `docs/RECIBOS_SMED.md`.
+
 ### Novo (não publicado, modelo em rascunho): emissão de recibos de entrega às escolas
 - App `recibos`: redes, escolas (nomes alternativos só com confirmação), modalidades com a coluna do recibo, rotas
   (padrão e efetiva por entrega), preços contratados com vigência, entregas com quantidade original e ajustada.

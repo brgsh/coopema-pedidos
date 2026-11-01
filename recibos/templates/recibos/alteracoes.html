@@ -1,0 +1,12 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Alterações da semana{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Alterações da semana</h1><p>Documento da SMED (cancelamentos, reduções, quantidades fixas). O documento é guardado como veio; cada determinação é lançada à mão e só vale depois de aplicada.</p></div></div>
+{% include 'recibos/_abas.html' %}
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}">
+  <label>Semana <input type="date" name="semana" required></label> <input name="fonte" required placeholder="Fonte (ex.: e-mail da SMED de 21/10/2026)" style="width:22rem;">
+  <input type="file" name="documento" required> <button class="btn btn-primary">Registrar documento</button></form>
+<div class="card card-tabela tabela"><table><thead><tr><th>Semana</th><th>Documento</th><th>Fonte</th><th>Determinações</th></tr></thead><tbody>
+{% for a in alteracoes %}<tr><td>{{ a.data|date:"d/m/Y" }}</td><td><a href="{% url 'recibos_alteracao' a.pk %}">{{ a.nome_original }}</a></td><td>{{ a.fonte }}</td><td>{{ a.itens.count }}</td></tr>{% empty %}<tr><td colspan="4" class="vazio">Nenhuma alteração registrada.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

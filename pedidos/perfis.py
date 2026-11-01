@@ -102,6 +102,8 @@ PERMISSOES = {
     # Recibos de entrega às escolas: o administrativo prepara e emite; a gestão anula e publica modelos.
     'recibos.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TESOUREIRO},
     'recibos.importar': {ADMINISTRADOR, ADMINISTRATIVO},
+    # Aprovar a programação vinda das planilhas da SMED e as alterações da semana (muda o que será entregue).
+    'recibos.aprovar': GESTAO | {ADMINISTRATIVO},
     'recibos.preparar': {ADMINISTRADOR, ADMINISTRATIVO},
     'recibos.emitir': {ADMINISTRADOR, ADMINISTRATIVO},
     'recibos.anular': GESTAO,

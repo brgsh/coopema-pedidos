@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_smed
 
 urlpatterns = [
     path('recibos/', views.painel, name='recibos'),
@@ -12,4 +12,8 @@ urlpatterns = [
     path('recibos/importar/', views.importar, name='recibos_importar'),
     path('recibos/importacao/<int:importacao_id>/', views.importacao, name='recibos_importacao'),
     path('recibos/modelos/', views.modelos, name='recibos_modelos'),
+    path('recibos/smed/', views_smed.lotes, name='recibos_lotes'),
+    path('recibos/smed/<int:lote_id>/', views_smed.lote, name='recibos_lote'),
+    path('recibos/alteracoes/', views_smed.alteracoes_lista, name='recibos_alteracoes'),
+    path('recibos/alteracoes/<int:alteracao_id>/', views_smed.alteracao, name='recibos_alteracao'),
 ]

@@ -1,0 +1,149 @@
+"""Telas da importação das planilhas originais da SMED e das alterações da semana."""
+
+from datetime import date
+
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+
+from pedidos.models import Produto
+from pedidos.perfis import pode, requer
+
+from . import alteracoes as alt
+from . import importacao as imp
+from . import smed_servicos as ss
+from .models import AlteracaoItem, AlteracaoSemana, DecisaoColuna, Escola, Importacao, LoteSmed, Modalidade, Rede
+
+AREA = {'area': 'recibos'}
+
+
+def _erro(request, erro):
+    for texto in getattr(erro, 'messages', [str(erro)]):
+        messages.error(request, texto)
+
+
+def _rede(request):
+    return get_object_or_404(Rede, codigo=request.POST.get('rede') or request.GET.get('rede') or Rede.MUNICIPAL_GRAVATAI)
+
+
+@requer('recibos.importar')
+def lotes(request):
+    rede = _rede(request)
+    if request.method == 'POST':
+        arquivos = request.FILES.getlist('arquivos')
+        try:
+            ano, mes = (int(x) for x in request.POST.get('competencia', '').split('-')[:2])
+            if not arquivos:
+                raise ValidationError('Escolha as planilhas (.xlsx) ou um .zip.')
+            lote, avisos = ss.receber_lote(rede, date(ano, mes, 1), [(a.name, a.read()) for a in arquivos[:200]],
+                                           request.user, request.POST.get('descricao', ''))
+        except (ValidationError, ValueError) as erro:
+            _erro(request, erro)
+        else:
+            for a in avisos:
+                messages.warning(request, a)
+            return redirect('recibos_lote', lote_id=lote.pk)
+    return render(request, 'recibos/lotes.html', {**AREA, 'aba': 'smed', 'rede': rede, 'redes': Rede.objects.filter(ativa=True),
+                                                  'lotes': LoteSmed.objects.filter(rede=rede)[:40]})
+
+
+@requer('recibos.importar')
+def lote(request, lote_id):
+    lote = get_object_or_404(LoteSmed, pk=lote_id)
+    escopos = {int(k[7:]): v for k, v in request.POST.items() if k.startswith('escopo_') and v in ('datas', 'tudo')}
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        try:
+            if acao == 'decidir':
+                i = get_object_or_404(Importacao, pk=request.POST.get('importacao'), lote=lote)
+                ss.decidir_coluna(i, date.fromisoformat(request.POST['data']), request.POST.get('multiplicador'),
+                                  request.POST.get('arredondamento'), request.POST.get('motivo'), request.user)
+                messages.success(request, 'Decisão registrada.')
+            elif acao == 'nomes':
+                plano = ss.planejar_lote(lote)
+                n = 0
+                for k, nome in enumerate(plano['nao_identificadas']):
+                    escolha = request.POST.get(f'nome_{k}')
+                    if escolha:
+                        imp.confirmar_nome(lote.rede, nome['nome'], get_object_or_404(Escola, pk=escolha, rede=lote.rede),
+                                           request.user)
+                        n += 1
+                for k, nome in enumerate(plano['produtos_faltando']):
+                    escolha = request.POST.get(f'produto_{k}')
+                    if escolha:
+                        ss.confirmar_produto(lote.rede, nome, get_object_or_404(Produto, pk=escolha), request.user)
+                        n += 1
+                messages.success(request, f'{n} correspondência(s) confirmada(s).')
+            elif acao == 'descartar':
+                i = get_object_or_404(Importacao, pk=request.POST.get('importacao'), lote=lote)
+                ss.descartar_arquivo(i, request.user, request.POST.get('motivo'))
+                messages.info(request, f'{i.nome_original} descartada (o arquivo continua guardado).')
+            elif acao == 'aplicar':
+                if not pode(request.user, 'recibos.aprovar'):
+                    raise Http404
+                plano = ss.aplicar_lote(lote, request.user, escopos=escopos, motivo=request.POST.get('motivo', ''))
+                messages.success(request, f'Programação atualizada: {plano["contagem"]}.')
+            else:
+                raise Http404
+        except ValidationError as erro:
+            _erro(request, erro)
+        return redirect('recibos_lote', lote_id=lote.pk)
+    plano = ss.planejar_lote(lote, escopos)
+    revisoes = {a['importacao'].pk: ss.comparar_versoes(a['importacao']) for a in plano['arquivos'] if a['importacao'].substitui_id}
+    return render(request, 'recibos/lote.html', {
+        **AREA, 'aba': 'smed', 'lote': lote, 'plano': plano, 'revisoes': revisoes,
+        'arredondamentos': DecisaoColuna.ARREDONDAMENTOS, 'escolas': lote.rede.escolas.order_by('nome'),
+        'produtos': Produto.objects.order_by('nome'), 'pode_aprovar': pode(request.user, 'recibos.aprovar'),
+        'diferencas': [d for d in plano['diferencas'] if d['situacao'] != 'inalterado'][:400]})
+
+
+@requer('recibos.importar')
+def alteracoes_lista(request):
+    rede = _rede(request)
+    if request.method == 'POST':
+        documento = request.FILES.get('documento')
+        try:
+            if not documento:
+                raise ValidationError('Envie o documento da SMED.')
+            alteracao, nova = alt.registrar(rede, date.fromisoformat(request.POST.get('semana', '')), documento.name,
+                                            documento.read(), request.POST.get('fonte', ''), request.user)
+        except (ValidationError, ValueError) as erro:
+            _erro(request, erro)
+        else:
+            if not nova:
+                messages.info(request, 'Este documento já tinha sido recebido.')
+            return redirect('recibos_alteracao', alteracao_id=alteracao.pk)
+    return render(request, 'recibos/alteracoes.html', {**AREA, 'aba': 'alteracoes', 'rede': rede,
+                                                       'alteracoes': AlteracaoSemana.objects.filter(rede=rede)[:40]})
+
+
+@requer('recibos.importar')
+def alteracao(request, alteracao_id):
+    a = get_object_or_404(AlteracaoSemana, pk=alteracao_id)
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        try:
+            if acao == 'propor':
+                g = request.POST.get
+                alt.propor(a, request.user, tipo=g('tipo'), escola=get_object_or_404(Escola, pk=g('escola'), rede=a.rede),
+                           modalidade=Modalidade.objects.filter(pk=g('modalidade') or 0, rede=a.rede).first(),
+                           produto=Produto.objects.filter(pk=g('produto') or 0).first(),
+                           fator=(g('fator') or '').replace(',', '.') or None,
+                           quantidade=(g('quantidade') or '').replace(',', '.') or None, texto=g('texto'))
+                messages.success(request, 'Determinação proposta (ainda não aplicada).')
+            elif acao in ('aplicar', 'descartar'):
+                if not pode(request.user, 'recibos.aprovar'):
+                    raise Http404
+                item = get_object_or_404(AlteracaoItem, pk=request.POST.get('item'), alteracao=a)
+                (alt.aplicar if acao == 'aplicar' else alt.descartar)(item, request.user)
+                messages.success(request, 'Determinação aplicada.' if acao == 'aplicar' else 'Proposta descartada.')
+            else:
+                raise Http404
+        except (ValidationError, ArithmeticError, ValueError) as erro:
+            _erro(request, erro)
+        return redirect('recibos_alteracao', alteracao_id=a.pk)
+    return render(request, 'recibos/alteracao.html', {
+        **AREA, 'aba': 'alteracoes', 'a': a, 'itens': a.itens.select_related('escola', 'modalidade', 'produto'),
+        'tipos': AlteracaoItem.TIPOS, 'escolas': a.rede.escolas.order_by('nome'), 'modalidades': a.rede.modalidades.all(),
+        'produtos': Produto.objects.order_by('nome'), 'pode_aprovar': pode(request.user, 'recibos.aprovar')})

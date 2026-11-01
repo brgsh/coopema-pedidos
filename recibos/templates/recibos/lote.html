@@ -1,0 +1,48 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Lote da SMED{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'recibos_lotes' %}">← Lotes</a><h1>{{ lote }}</h1><p>{{ lote.get_status_display }} · competência {{ lote.competencia|date:"m/Y" }} · {{ plano.arquivos|length }} planilha(s)</p></div></div>
+{% include 'recibos/_abas.html' %}
+{% for a in lote.resumo.avisos %}<div class="aviso aviso-atencao">{{ a }}</div>{% endfor %}
+{% if plano.pendencias %}<div class="aviso aviso-perigo"><strong>Pendente de conferência ({{ plano.pendencias|length }})</strong><ul>{% for p in plano.pendencias|slice:":60" %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+{% if plano.conflitos %}<div class="aviso aviso-perigo"><strong>Conflitos</strong><ul>{% for p in plano.conflitos %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+{% for a in plano.avisos %}<div class="aviso aviso-atencao">{{ a }}</div>{% endfor %}
+
+<h2>Planilhas</h2>
+{% for a in plano.arquivos %}<div class="card"><strong>{{ a.importacao.nome_original }}</strong> <span class="discreto">v{{ a.importacao.revisao }}{% if a.importacao.substitui %} (substitui {{ a.importacao.substitui.nome_original }} v{{ a.importacao.substitui.revisao }}){% endif %} · {{ a.importacao.get_status_display }} · SHA-256 {{ a.importacao.sha256|truncatechars:14 }}</span>
+  {% if a.erro %}<div class="saldo-zero">{{ a.erro }}</div>{% else %}
+  <div class="discreto">Grupo {{ a.leitura.grupo }} · produto {{ a.leitura.produto }} · unidade {{ a.leitura.unidade|default:"—" }} · {{ a.leitura.escolas|length }} escolas · colunas {% for k, c in a.leitura.colunas.items %}{{ c.rotulo }} (Σ {{ c.soma|floatformat:3 }}){% if not forloop.last %}, {% endif %}{% endfor %}</div>
+  {% for av in a.leitura.avisos %}<div class="discreto">⚠ {{ av }}</div>{% endfor %}
+  <table class="tabela"><thead><tr><th>Data</th><th>Cronograma</th><th>Coluna</th><th>Situação</th></tr></thead><tbody>
+  {% for d in a.datas %}<tr><td>{{ d.data }}</td><td>{{ d.texto }}</td><td>{% if d.decisao %}{{ d.decisao.multiplicador }} X ({{ d.decisao.get_arredondamento_display|lower }}; {{ d.decisao.decidido_por }}){% else %}{{ d.coluna_escolhida|default:"—" }}{% if d.coluna_escolhida %} X{% endif %}{% endif %}</td>
+    <td>{% if d.situacao == 'pendente' %}<span class="selo selo-atencao">PENDENTE DE CONFERÊNCIA</span> {{ d.motivo }}
+      {% if lote.status == 'pendente' and a.importacao.status == 'pendente' %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="decidir"><input type="hidden" name="importacao" value="{{ a.importacao.pk }}"><input type="hidden" name="data" value="{{ d.data }}">
+        <select name="multiplicador">{% for k, c in a.leitura.colunas.items %}<option value="{{ k }}">{{ c.rotulo }} (Σ {{ c.soma|floatformat:3 }})</option>{% endfor %}</select>
+        <select name="arredondamento">{% for v, r in arredondamentos %}<option value="{{ v }}">{{ r }}</option>{% endfor %}</select>
+        <input name="motivo" required minlength="10" placeholder="Por quê"> <button class="btn btn-secondary btn-sm">Decidir</button></form>{% endif %}
+    {% else %}{{ d.situacao }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% if a.importacao.pk in revisoes %}{% endif %}
+  {% endif %}
+  {% if lote.status == 'pendente' and a.importacao.status == 'pendente' %}<details><summary class="btn btn-secondary btn-sm">Descartar esta planilha</summary><form method="post">{% csrf_token %}<input type="hidden" name="acao" value="descartar"><input type="hidden" name="importacao" value="{{ a.importacao.pk }}"><input name="motivo" required minlength="10" placeholder="Motivo"> <button class="btn btn-danger btn-sm">Descartar</button></form></details>{% endif %}
+</div>{% endfor %}
+
+{% for pk, linhas in revisoes.items %}<div class="card"><strong>Comparação com a versão anterior</strong><table class="tabela"><thead><tr><th>Data</th><th>Situação</th><th>Antes</th><th>Depois</th></tr></thead><tbody>
+{% for v in linhas %}<tr><td>{{ v.data }}</td><td>{{ v.situacao }}{% if v.escolas_diferentes %} ({{ v.escolas_diferentes }} escolas){% endif %}</td><td>{{ v.antes.total|default:"—" }}</td><td>{{ v.depois.total|default:"—" }}</td></tr>{% endfor %}</tbody></table>
+<p class="discreto">Escopo ao aplicar: só as datas presentes na planilha nova (padrão) ou o cronograma inteiro (as datas que sumiram são excluídas da programação).</p></div>{% endfor %}
+
+{% if lote.status == 'pendente' and plano.nao_identificadas or lote.status == 'pendente' and plano.produtos_faltando %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="acao" value="nomes">
+  <strong>Confirmar nomes</strong><p class="discreto">Sugestões são só sugestões (nome parecido). Nada é ligado sozinho; fica registrado quem confirmou.</p>
+  {% for n in plano.nao_identificadas %}<div>"{{ n.nome }}" é: <select name="nome_{{ forloop.counter0 }}"><option value="">— deixar pendente —</option>{% for e in n.sugestoes %}<option value="{{ e.pk }}">{{ e }} (sugestão)</option>{% endfor %}<option disabled>──────────</option>{% for e in escolas %}<option value="{{ e.pk }}">{{ e }}</option>{% endfor %}</select></div>{% endfor %}
+  {% for p in plano.produtos_faltando %}<div>Produto "{{ p }}" é: <select name="produto_{{ forloop.counter0 }}"><option value="">— deixar pendente —</option>{% for pr in produtos %}<option value="{{ pr.pk }}">{{ pr }}</option>{% endfor %}</select></div>{% endfor %}
+  <div class="botoes"><button class="btn btn-primary">Confirmar os escolhidos</button></div></form>{% endif %}
+
+<h2>Prévia da programação</h2>
+<p>{{ plano.linhas|length }} linha(s) data × escola × produto · novas {{ plano.contagem.novo }} · alteradas {{ plano.contagem.alterado }} · iguais {{ plano.contagem.inalterado }} · excluídas {{ plano.contagem.excluido }}</p>
+<div class="card card-tabela tabela"><table><thead><tr><th>Data</th><th>Escola</th><th>Modalidade</th><th>Produto</th><th class="num">Antes</th><th class="num">Depois</th><th>Situação</th><th>Origem</th></tr></thead><tbody>
+{% for d in diferencas %}<tr><td>{{ d.data|date:"d/m" }}</td><td>{{ d.escola }}</td><td>{{ d.modalidade }}</td><td>{{ d.produto }}</td><td class="num">{{ d.antes|default:"—" }}</td><td class="num">{{ d.depois }} {{ d.unidade }}</td><td>{{ d.situacao }}</td><td class="discreto">{{ d.arquivo }} {{ d.celula }} {% if d.multiplicador %}({{ d.multiplicador }} X){% endif %}</td></tr>{% empty %}<tr><td colspan="8" class="vazio">Nada muda.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if lote.status == 'pendente' and pode_aprovar %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="acao" value="aplicar">
+  {% for pk, linhas in revisoes.items %}<label>Escopo da versão nova: <select name="escopo_{{ pk }}"><option value="datas">Só as datas da planilha nova</option><option value="tudo">O cronograma inteiro</option></select></label>{% endfor %}
+  <input name="motivo" maxlength="250" placeholder="Motivo (obrigatório se houver planilha corrigida)" style="width:28rem;">
+  <div class="botoes"><button class="btn btn-primary" {% if plano.pendencias or plano.conflitos %}disabled{% endif %} onclick="return confirm('Aprovar e gravar esta programação?')">Aprovar e aplicar à programação</button></div></form>{% endif %}
+{% endblock %}

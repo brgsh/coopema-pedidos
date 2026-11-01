@@ -5,6 +5,15 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado, modelo em rascunho): emissão de recibos de entrega às escolas
+- App `recibos`: redes, escolas (nomes alternativos só com confirmação), modalidades com a coluna do recibo, rotas
+  (padrão e efetiva por entrega), preços contratados com vigência, entregas com quantidade original e ajustada.
+- Importação da planilha consolidada da COOPEMA (abas PEDIDOS e CADASTROS) com SHA-256, plano, diferenças e motivo.
+- Emissão numerada pela posição no roteiro (como a planilha), cópia congelada com hash, reimpressão idêntica, anulação.
+- Modelo SMED Gravataí: três vias na mesma folha A4, medido do PDF original; nasce em rascunho (só prévia).
+  Modelo estadual aguardando o layout oficial: a rede estadual não emite e nunca usa o municipal.
+- Ensaio com a planilha de 26/10: 102 recibos iguais aos calculados pelo Excel. Decisões pendentes em `docs/RECIBOS.md`.
+
 ### Novo: emissão, vencimento, parcelas livres e bloqueio de duplicidade no financeiro
 - O lançamento ganha **emissão** e **vencimento** (opcionais). `data` passa a ser só a competência (resultado, orçamento,
   sobras, exercício aprovado); atraso, painel, projeção e sugestão do banco usam o vencimento. Lançamento antigo, sem

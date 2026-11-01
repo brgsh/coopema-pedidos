@@ -1,0 +1,396 @@
+"""
+Importação em lote das planilhas ORIGINAIS da SMED (uma por grupo × produto) para a programação (Entrega/ItemEntrega).
+
+Fluxo: receber (arquivo guardado como veio + SHA-256) → ler (recibos.smed) → decidir datas pendentes (pessoa) →
+planejar (prévia: linhas, pendências, diferenças por data e escola) → aplicar (aprovação explícita, auditada).
+Nada é gravado na programação antes de aplicar. Recibo já emitido nunca muda.
+"""
+
+import hashlib
+import io
+import zipfile
+from collections import defaultdict
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import PurePosixPath
+
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.utils import timezone
+
+from . import importacao as imp
+from . import smed
+from .models import (DecisaoColuna, Entrega, Escola, Importacao, ItemEntrega, LoteSmed, Modalidade, NomeProduto, Recibo,
+                     VinculoModalidade, normalizar)
+
+MAX_ARQUIVOS, MAX_ARQUIVO, MAX_TOTAL, MAX_RAZAO = 80, 8 * 1024 * 1024, 60 * 1024 * 1024, 60
+UNIDADES = {'KG': 'KG', 'QUILO': 'KG', 'QUILOS': 'KG', 'UNIDADE': 'UN', 'UNIDADES': 'UN', 'UN': 'UN',
+            'MOLHO': 'MOLHO', 'MOLHOS': 'MOLHO', 'MACO': 'MACO', 'MACOS': 'MACO'}
+
+
+# ─── Recebimento ─────────────────────────────────────────────────────────────
+
+def _expandir(arquivos):
+    """[(nome, bytes)] com ZIPs abertos com segurança: só .xlsx no nível que vier, sem caminhos, sem zip dentro de zip,
+    com limites de quantidade, tamanho e taxa de compressão. Devolve (planilhas, avisos)."""
+    saida, avisos, total = [], [], 0
+    for nome, conteudo in arquivos:
+        base = PurePosixPath(nome.replace('\\', '/')).name
+        if base.lower().endswith('.zip'):
+            try:
+                pacote = zipfile.ZipFile(io.BytesIO(conteudo))
+            except zipfile.BadZipFile:
+                raise ValidationError(f'{base}: ZIP inválido.')
+            for info in pacote.infolist():
+                if info.is_dir():
+                    continue
+                interno = PurePosixPath(info.filename.replace('\\', '/'))
+                if not interno.name.lower().endswith('.xlsx') or interno.name.startswith(('~$', '.')):
+                    avisos.append(f'{base}: "{info.filename}" ignorado (só planilhas .xlsx).')
+                    continue
+                if info.file_size > MAX_ARQUIVO or (info.compress_size and info.file_size / info.compress_size > MAX_RAZAO):
+                    raise ValidationError(f'{base}: "{info.filename}" grande demais ou compressão suspeita.')
+                total += info.file_size
+                if total > MAX_TOTAL:
+                    raise ValidationError(f'{base}: conteúdo total passa de {MAX_TOTAL // 1024 // 1024} MB.')
+                saida.append((f'{interno.parent.name + "/" if interno.parent.name else ""}{interno.name}',
+                              pacote.read(info)))
+        elif base.lower().endswith('.xlsx'):
+            if len(conteudo) > MAX_ARQUIVO:
+                raise ValidationError(f'{base}: arquivo grande demais.')
+            total += len(conteudo)
+            saida.append((base, conteudo))
+        else:
+            avisos.append(f'"{base}" ignorado (envie .xlsx ou .zip).')
+    if len(saida) > MAX_ARQUIVOS:
+        raise ValidationError(f'São {len(saida)} planilhas: o limite por lote é {MAX_ARQUIVOS}.')
+    if not saida:
+        raise ValidationError('Nenhuma planilha .xlsx recebida.')
+    return saida, avisos
+
+
+def _competencia(dia):
+    return date(dia.year, dia.month, 1)
+
+
+def receber_lote(rede, competencia, arquivos, usuario, descricao=''):
+    """
+    Guarda cada planilha (original intocado) e a leitura dela. Arquivo idêntico a um já recebido não é duplicado
+    (reaproveita a importação anterior). Planilha do mesmo grupo × produto × competência de outra já recebida vira
+    revisão dela. Devolve (lote, avisos).
+    """
+    planilhas, avisos = _expandir(arquivos)
+    competencia = _competencia(competencia)
+    with transaction.atomic():
+        lote = LoteSmed.objects.create(rede=rede, competencia=competencia, descricao=descricao[:250], criado_por=usuario)
+        vistos = {}
+        for nome, conteudo in planilhas:
+            sha = hashlib.sha256(conteudo).hexdigest()
+            if sha in vistos:
+                avisos.append(f'"{nome}" é idêntico a "{vistos[sha]}" neste lote: ignorado.')
+                continue
+            vistos[sha] = nome
+            existente = Importacao.objects.filter(rede=rede, sha256=sha).first()
+            if existente:
+                avisos.append(f'"{nome}" já tinha sido recebido ({existente.nome_original}, lote '
+                              f'{existente.lote_id or "—"}): nada foi importado de novo.')
+                continue
+            i = Importacao(rede=rede, tipo=Importacao.SMED, lote=lote, nome_original=nome[:255], sha256=sha,
+                           criada_por=usuario)
+            i.arquivo.save(f'{sha[:16]}.xlsx', ContentFile(conteudo), save=False)
+            try:
+                leitura = smed.ler(conteudo, nome)
+                i.grupo, i.produto = leitura['grupo'][:80], leitura['produto'][:120]
+                i.resumo = {'leitura': leitura}
+            except smed.PlanilhaInvalida as erro:
+                i.resumo = {'erro': str(erro)}
+            i.save()
+            if i.grupo:
+                anterior = (Importacao.objects.filter(rede=rede, tipo=Importacao.SMED, lote__competencia=competencia)
+                            .exclude(pk=i.pk).exclude(lote=lote)
+                            .filter(grupo__iexact=i.grupo, produto__iexact=i.produto).order_by('-revisao', '-pk').first())
+                if anterior:
+                    i.substitui, i.revisao = anterior, anterior.revisao + 1
+                    i.save(update_fields=['substitui', 'revisao'])
+                    avisos.append(f'"{nome}" é a versão {i.revisao} de {anterior.grupo} {anterior.produto} '
+                                  f'(substitui "{anterior.nome_original}"). Confira a diferença antes de aplicar.')
+        lote.resumo = {'avisos': avisos}
+        lote.save()
+    return lote, avisos
+
+
+def descartar_arquivo(importacao, usuario, motivo):
+    """Tira uma planilha do lote antes de aplicar (ex.: data errada que a SMED vai corrigir). O arquivo fica guardado."""
+    if importacao.status != Importacao.PENDENTE:
+        raise ValidationError('Só uma planilha ainda não aplicada pode ser descartada.')
+    if len((motivo or '').strip()) < 10:
+        raise ValidationError('Explique por que a planilha é descartada.')
+    importacao.status, importacao.motivo = Importacao.DESCARTADA, motivo.strip()[:250]
+    importacao._change_reason, importacao._history_user = f'descartada: {motivo}'[:100], usuario
+    importacao.save()
+    return importacao
+
+
+def comparar_versoes(importacao):
+    """
+    Original × corrigida da mesma planilha, data a data: 'nova', 'removida' (só na anterior), 'alterada' (outra coluna
+    ou outros valores) ou 'igual'. Mostra o ESCOPO da correção antes de qualquer substituição.
+    """
+    if not importacao.substitui_id:
+        return []
+    antes = importacao.substitui.resumo.get('leitura') or {}
+    depois = importacao.resumo.get('leitura') or {}
+
+    def por_data(leitura):
+        saida = {}
+        for c in leitura.get('cronograma', []):
+            coluna = c['coluna_escolhida']
+            valores = {e['nome']: e['valores'].get(coluna, {}).get('valor') for e in leitura['escolas']} if coluna else {}
+            saida[c['data']] = {'total': c['total'], 'coluna': coluna, 'valores': valores}
+        return saida
+    a, d = por_data(antes), por_data(depois)
+    linhas = []
+    for dia in sorted(set(a) | set(d)):
+        if dia not in a:
+            situacao = 'nova'
+        elif dia not in d:
+            situacao = 'removida'
+        else:
+            situacao = 'igual' if a[dia] == d[dia] else 'alterada'
+        mudancas = [n for n in set(a.get(dia, {}).get('valores', {})) | set(d.get(dia, {}).get('valores', {}))
+                    if a.get(dia, {}).get('valores', {}).get(n) != d.get(dia, {}).get('valores', {}).get(n)]
+        linhas.append({'data': dia, 'situacao': situacao, 'antes': a.get(dia), 'depois': d.get(dia),
+                       'escolas_diferentes': len(mudancas) if situacao == 'alterada' else None})
+    return linhas
+
+
+def decidir_coluna(importacao, dia, multiplicador, arredondamento, motivo, usuario):
+    leitura = importacao.resumo.get('leitura') or {}
+    item = next((c for c in leitura.get('cronograma', []) if c['data'] == dia.isoformat()), None)
+    if item is None:
+        raise ValidationError('Esta data não está no cronograma da planilha.')
+    if multiplicador not in leitura['colunas']:
+        raise ValidationError(f'A planilha não tem a coluna {multiplicador} X.')
+    if arredondamento not in dict(DecisaoColuna.ARREDONDAMENTOS):
+        raise ValidationError('Arredondamento inválido.')
+    if len((motivo or '').strip()) < 10:
+        raise ValidationError('Explique a decisão (ao menos 10 caracteres).')
+    if importacao.status != Importacao.PENDENTE:
+        raise ValidationError('A planilha já foi aplicada: a decisão não muda mais.')
+    decisao, _ = DecisaoColuna.objects.update_or_create(
+        importacao=importacao, data=dia,
+        defaults={'multiplicador': multiplicador, 'arredondamento': arredondamento, 'motivo': motivo.strip()[:250],
+                  'decidido_por': usuario})
+    return decisao
+
+
+def confirmar_produto(rede, nome, produto, usuario):
+    if achar_produto(rede, nome) not in (None, produto):
+        raise ValidationError(f'"{nome}" já corresponde a outro produto.')
+    return NomeProduto.objects.get_or_create(rede=rede, nome_normalizado=normalizar(nome),
+                                             defaults={'nome': nome, 'produto': produto, 'confirmado_por': usuario})[0]
+
+
+def achar_produto(rede, nome):
+    alternativo = NomeProduto.objects.filter(rede=rede, nome_normalizado=normalizar(nome)).select_related('produto').first()
+    return alternativo.produto if alternativo else imp.achar_produto(nome)
+
+
+# ─── Plano (prévia) ──────────────────────────────────────────────────────────
+
+def _quantidade(linha, arredondamento):
+    q = Decimal(linha['quantidade'])
+    if arredondamento == DecisaoColuna.INTEIRO:
+        return q.quantize(Decimal('1'), ROUND_HALF_UP)
+    return q.quantize(Decimal('0.001'), ROUND_HALF_UP)
+
+
+def _vinculo(escola, modalidade):
+    return VinculoModalidade.objects.filter(escola=escola, modalidade=modalidade).first()
+
+
+def planejar_lote(lote, escopos=None):
+    """
+    Prévia completa do lote, sem gravar. `escopos` = {importacao_id: 'datas'|'tudo'} para revisões: 'datas' (padrão)
+    só substitui as datas presentes na planilha nova; 'tudo' trata como excluídas as datas da versão anterior que
+    sumiram. Devolve {'arquivos', 'linhas', 'pendencias', 'conflitos', 'diferencas', 'nao_identificadas', 'produtos'}.
+    """
+    escopos = escopos or {}
+    rede = lote.rede
+    arquivos, pendencias, avisos = [], [], []
+    linhas, nao_identificadas, produtos_faltando = {}, {}, set()
+    escopo_chaves = set()     # (data, modalidade, produto) cobertos por alguma planilha
+    excluir_datas = set()     # (data, modalidade, produto) de revisões com escopo 'tudo'
+    grupos_produtos = defaultdict(list)
+    for i in lote.arquivos.exclude(status=Importacao.DESCARTADA).order_by('nome_original'):
+        info = {'importacao': i, 'erro': i.resumo.get('erro'), 'leitura': i.resumo.get('leitura'), 'datas': []}
+        arquivos.append(info)
+        if info['erro']:
+            pendencias.append(f'{i.nome_original}: {info["erro"]}')
+            continue
+        leitura = info['leitura']
+        grupos_produtos[(normalizar(leitura['grupo']), normalizar(leitura['produto']))].append(i.nome_original)
+        modalidades = imp.achar_modalidade(rede, leitura['grupo'])
+        modalidade = modalidades[0] if len(modalidades) == 1 else None
+        if modalidade is None:
+            pendencias.append(f'{i.nome_original}: grupo "{leitura["grupo"]}" sem modalidade ' +
+                              ('única.' if modalidades else '(cadastre o rótulo na modalidade).'))
+        produto = achar_produto(rede, leitura['produto'])
+        if produto is None:
+            produtos_faltando.add(leitura['produto'])
+            pendencias.append(f'{i.nome_original}: produto "{leitura["produto"]}" não está no cadastro (confirme o nome).')
+        unidade = UNIDADES.get(leitura['unidade'])
+        if unidade is None:
+            do_cronograma = {UNIDADES.get(c['unidade_texto']) for c in leitura['cronograma']} - {None}
+            if not leitura['unidade'] and len(do_cronograma) == 1:
+                unidade = do_cronograma.pop()
+                avisos.append(f'{i.nome_original}: unidade tirada do cronograma ({unidade}); o cabeçalho não informa.')
+            else:
+                pendencias.append(f'{i.nome_original}: unidade "{leitura["unidade"] or "—"}" não reconhecida.')
+        decisoes = {d.data.isoformat(): d for d in i.decisoes.all()}
+        anterior = i.substitui.resumo.get('leitura') if i.substitui_id else None
+        for item in leitura['cronograma']:
+            dia = date.fromisoformat(item['data'])
+            decisao = decisoes.get(item['data'])
+            situacao = 'decidida' if decisao else item['situacao']
+            info['datas'].append(dict(item, situacao=situacao, decisao=decisao))
+            if _competencia(dia) != lote.competencia:
+                pendencias.append(f'{i.nome_original}: data {dia:%d/%m/%Y} fora da competência '
+                                  f'{lote.competencia:%m/%Y} (descarte a planilha ou envie a correção).')
+                continue
+            if situacao == 'pendente':
+                pendencias.append(f'{i.nome_original} {dia:%d/%m}: {item["motivo"]} Escolha a coluna.')
+                continue
+            if modalidade and produto:
+                escopo_chaves.add((dia, modalidade.pk, produto.pk))
+        if anterior and escopos.get(i.pk) == 'tudo' and modalidade and produto:
+            novas = {c['data'] for c in leitura['cronograma']}
+            for c in anterior['cronograma']:
+                if c['data'] not in novas:
+                    excluir_datas.add((date.fromisoformat(c['data']), modalidade.pk, produto.pk))
+        if not (modalidade and produto and unidade):
+            continue
+        escolhas = {k: d.multiplicador for k, d in decisoes.items()}
+        for linha in smed.linhas(leitura, escolhas):
+            dia = date.fromisoformat(linha['data'])
+            if _competencia(dia) != lote.competencia:
+                continue
+            escola = imp.achar_escola(rede, linha['escola'])
+            if escola is None:
+                nao_identificadas.setdefault(linha['escola'], {'nome': linha['escola'], 'arquivos': set()})['arquivos'].add(i.nome_original)
+                continue
+            if _vinculo(escola, modalidade) is None:
+                pendencias.append(f'{escola} não tem vínculo com {modalidade} ({i.nome_original}).')
+                continue
+            decisao = decisoes.get(linha['data'])
+            chave = (dia, escola.pk, modalidade.pk, produto.pk)
+            if chave in linhas:
+                pendencias.append(f'{escola} / {produto} / {dia:%d/%m}: aparece em "{linhas[chave]["arquivo"]}" e em '
+                                  f'"{i.nome_original}". Uma planilha por grupo × produto.')
+                continue
+            linhas[chave] = {
+                'data': dia, 'escola': escola, 'modalidade': modalidade, 'produto': produto,
+                'quantidade': _quantidade(linha, decisao.arredondamento if decisao else DecisaoColuna.ARMAZENADO),
+                'quantidade_fonte': linha['quantidade'], 'unidade': unidade, 'multiplicador': linha['multiplicador'],
+                'celula': linha['celula'], 'arquivo': i.nome_original, 'importacao': i}
+    for chave, nomes in grupos_produtos.items():
+        if len(nomes) > 1:
+            pendencias.append(f'Duas planilhas do mesmo grupo e produto no lote ({", ".join(nomes)}): envie a correção '
+                              'em outro lote ou descarte uma.')
+    for n in nao_identificadas.values():
+        n['sugestoes'] = imp.sugerir_escolas(rede, n['nome'])
+        pendencias.append(f'Escola não identificada: "{n["nome"]}" ({", ".join(sorted(n["arquivos"]))}).')
+
+    # Diferenças com a programação atual, só dentro do escopo das planilhas.
+    diferencas, conflitos = [], []
+    existentes = {}
+    for item in (ItemEntrega.objects.filter(entrega__rede=rede, entrega__data__gte=lote.competencia,
+                                            entrega__data__lt=_proximo_mes(lote.competencia))
+                 .select_related('entrega__escola', 'entrega__modalidade', 'produto')):
+        e = item.entrega
+        existentes[(e.data, e.escola_id, e.modalidade_id, item.produto_id)] = item
+    for chave in sorted(set(linhas) | set(existentes), key=lambda c: (c[0], c[1], c[2], c[3])):
+        dia, _, modalidade_id, produto_id = chave
+        novo, atual = linhas.get(chave), existentes.get(chave)
+        no_escopo = (dia, modalidade_id, produto_id) in escopo_chaves or (dia, modalidade_id, produto_id) in excluir_datas
+        if novo is None and not no_escopo:
+            continue
+        if novo is None:
+            if atual.quantidade == 0:
+                continue
+            situacao, depois = 'excluido', Decimal('0')
+        elif atual is None:
+            situacao, depois = 'novo', novo['quantidade']
+        elif atual.quantidade_original == novo['quantidade'] and atual.quantidade == novo['quantidade']:
+            situacao, depois = 'inalterado', novo['quantidade']
+        else:
+            situacao, depois = 'alterado', novo['quantidade']
+        referencia = novo or {'data': dia, 'escola': atual.entrega.escola, 'modalidade': atual.entrega.modalidade,
+                              'produto': atual.produto}
+        diferencas.append({**referencia, 'situacao': situacao, 'antes': atual.quantidade if atual else None,
+                           'depois': depois})
+        if atual and situacao in ('alterado', 'excluido'):
+            if atual.entrega.recibos.filter(status=Recibo.EMITIDO).exists():
+                conflitos.append(f'{atual.entrega}: tem recibo emitido; a planilha mudaria {atual.produto}.')
+            elif atual.quantidade != atual.quantidade_original:
+                conflitos.append(f'{atual.entrega} / {atual.produto}: tem ajuste manual ({atual.motivo}); a planilha '
+                                 'o substituiria. Desfaça o ajuste ou confirme por outra alteração depois.')
+    return {'arquivos': arquivos, 'linhas': list(linhas.values()), 'pendencias': pendencias, 'avisos': avisos,
+            'conflitos': conflitos, 'diferencas': diferencas, 'nao_identificadas': list(nao_identificadas.values()),
+            'produtos_faltando': sorted(produtos_faltando),
+            'contagem': {s: sum(1 for d in diferencas if d['situacao'] == s)
+                         for s in ('novo', 'alterado', 'inalterado', 'excluido')}}
+
+
+def _proximo_mes(dia):
+    return date(dia.year + (dia.month == 12), dia.month % 12 + 1, 1)
+
+
+def aplicar_lote(lote, usuario, *, escopos=None, motivo=''):
+    """Aprova o lote: grava a programação (original + ajustada) com a origem de cada número. Tudo ou nada."""
+    with transaction.atomic():
+        lote = LoteSmed.objects.select_for_update().get(pk=lote.pk)
+        if lote.status != LoteSmed.PENDENTE:
+            raise ValidationError(f'Este lote já está {lote.get_status_display().lower()}.')
+        plano = planejar_lote(lote, escopos)
+        if plano['pendencias']:
+            raise ValidationError(['Resolva antes de aplicar:'] + plano['pendencias'][:30])
+        if plano['conflitos']:
+            raise ValidationError(['A programação já tem algo que esta planilha mudaria:'] + plano['conflitos'][:30])
+        revisoes = any(a['importacao'].substitui_id for a in plano['arquivos'])
+        if revisoes and len((motivo or '').strip()) < 10:
+            raise ValidationError('O lote tem planilha corrigida: informe o motivo (ex.: correção da SMED de 30/09).')
+        razao = f'SMED {lote}'[:100]
+        for d in plano['diferencas']:
+            if d['situacao'] == 'inalterado':
+                continue
+            vinculo = _vinculo(d['escola'], d['modalidade'])
+            entrega, _ = Entrega.objects.get_or_create(
+                rede=lote.rede, data=d['data'], escola=d['escola'], modalidade=d['modalidade'],
+                defaults={'rota': vinculo.rota if vinculo and vinculo.rota_id else d['escola'].rota_padrao})
+            if entrega.status == Entrega.CANCELADA and d['situacao'] != 'excluido':
+                entrega.status, entrega.motivo = Entrega.PROGRAMADA, f'reaberta pela planilha {d.get("arquivo", "")}'[:250]
+                entrega._change_reason, entrega._history_user = razao, usuario
+                entrega.save()
+            item = ItemEntrega.objects.filter(entrega=entrega, produto=d['produto']).first() or ItemEntrega(
+                entrega=entrega, produto=d['produto'])
+            item.quantidade_original = item.quantidade = d['depois']
+            if d['situacao'] == 'excluido':
+                item.motivo = f'retirado na nova versão da planilha ({motivo.strip()})'[:250]
+            else:
+                item.importacao, item.multiplicador = d['importacao'], d['multiplicador']
+                item.unidade_fonte, item.quantidade_fonte = d['unidade'], d['quantidade_fonte']
+                item.fonte = f'{d["arquivo"]} / {d["celula"]} / {d["multiplicador"]} X'[:200]
+                item.ordem, item.motivo = item.ordem or 0, (motivo.strip() if revisoes else '')[:250]
+            item._change_reason, item._history_user = razao, usuario
+            item.save()
+        for a in plano['arquivos']:
+            i = a['importacao']
+            i.status, i.motivo = Importacao.APLICADA, (motivo or '')[:250]
+            i.save(update_fields=['status', 'motivo'])
+        lote.status, lote.aplicado_por, lote.aplicado_em = LoteSmed.APLICADO, usuario, timezone.now()
+        lote.resumo = {**lote.resumo, 'contagem': plano['contagem'], 'linhas': len(plano['linhas'])}
+        lote._change_reason = (motivo or 'aplicado')[:100]
+        lote.save()
+    return plano

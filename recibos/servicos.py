@@ -96,6 +96,7 @@ def montar(entrega, modelo, catalogo, documentos):
     pendencias, avisos = [], []
     config = (modelo.configuracao if modelo else {}) or {}
     quantidades = {i.produto_id: i.quantidade for i in entrega.itens.all() if i.quantidade > 0}
+    unidades_fonte = {i.produto_id: i.unidade_fonte for i in entrega.itens.all() if i.quantidade > 0 and i.unidade_fonte}
     itens, total = [], Decimal('0')
     for produto in catalogo:
         preco = preco_vigente(rede, produto, data)
@@ -104,8 +105,12 @@ def montar(entrega, modelo, catalogo, documentos):
                  'preco': str(preco.preco) if preco else None,
                  'quantidade': str(qtd) if qtd is not None else None, 'total': None}
         if qtd is not None:
+            fonte = unidades_fonte.get(produto.pk)
             if preco is None:
                 pendencias.append(f'{produto}: sem preço contratado vigente em {data:%d/%m/%Y}.')
+            elif fonte and fonte != preco.unidade.upper() and fonte not in [u.upper() for u in (preco.unidades_aceitas or [])]:
+                pendencias.append(f'{produto}: a planilha da SMED está em {fonte} e o preço em {preco.unidade}. '
+                                  f'Declare a equivalência no preço (unidades aceitas) ou corrija a unidade.')
             else:
                 linha['total'] = str(_total(qtd, preco.preco))
                 total += _total(qtd, preco.preco)
@@ -174,18 +179,28 @@ def recibos_esperados(rede, data):
 def consolidacoes(esperados):
     """Totais por modalidade e por rota efetiva, somados dos itens (não de células). As somas fecham com o total geral."""
     por_modalidade, por_rota, geral = defaultdict(Decimal), defaultdict(Decimal), Decimal('0')
+    por_programa_nfe, alertas = defaultdict(Decimal), []
     fisico = defaultdict(Decimal)   # quantidade por produto e unidade (kg e unidade nunca somados juntos)
     for e in esperados:
         valor = Decimal(e['dados']['total'])
         por_modalidade[e['dados']['modalidade']] += valor
         por_rota[e['dados']['rota']] += valor
         geral += valor
+        programa = e['entrega'].modalidade.programa_entrega
+        if programa is None:
+            if e['dados']['modalidade'] not in alertas:
+                alertas.append(e['dados']['modalidade'])
+        por_programa_nfe[str(programa) if programa else 'sem programa da NF-e'] += valor
         for item in e['dados']['itens']:
             if item['quantidade'] is not None:
                 fisico[(item['produto'], item['unidade'])] += Decimal(item['quantidade'])
     if not (sum(por_modalidade.values(), Decimal('0')) == geral == sum(por_rota.values(), Decimal('0'))):
         raise ValidationError('As somas por modalidade e por rota não fecham com o total geral.')
-    return {'por_modalidade': dict(por_modalidade), 'por_rota': dict(por_rota), 'geral': geral, 'fisico': dict(fisico)}
+    if sum(por_programa_nfe.values(), Decimal('0')) != geral:
+        raise ValidationError('A soma por programa da NF-e não fecha com o total geral.')
+    alertas = [f'Modalidade "{m}" sem programa da NF-e: o agrupamento fiscal dela não está definido.' for m in alertas]
+    return {'por_modalidade': dict(por_modalidade), 'por_rota': dict(por_rota), 'geral': geral, 'fisico': dict(fisico),
+            'por_programa_nfe': dict(por_programa_nfe), 'alertas': alertas}
 
 
 # ─── Emitir, anular, imprimir ────────────────────────────────────────────────

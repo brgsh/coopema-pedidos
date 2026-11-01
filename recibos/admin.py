@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from simple_history.admin import SimpleHistoryAdmin
 
 from . import servicos
-from .models import (DocumentosSemana, Entrega, Escola, Importacao, ItemEntrega, Modalidade, ModeloRecibo,
+from .models import (AlteracaoItem, AlteracaoSemana, DecisaoColuna, LoteSmed, NomeProduto, DocumentosSemana, Entrega, Escola, Importacao, ItemEntrega, Modalidade, ModeloRecibo,
                      NomeAlternativo, NumeracaoSemana, PrecoRede, Recibo, Rede, Rota, SequenciaRecibo, VinculoModalidade)
 
 
@@ -119,3 +119,11 @@ class NumeracaoAdmin(SomenteLeitura):
 @admin.register(Importacao)
 class ImportacaoAdmin(SomenteLeitura):
     list_display = ['nome_original', 'rede', 'tipo', 'semana', 'status', 'criada_em']
+
+
+for _modelo, _campos in ((LoteSmed, ['__str__', 'rede', 'status', 'criado_em']),
+                         (DecisaoColuna, ['importacao', 'data', 'multiplicador', 'arredondamento', 'decidido_por']),
+                         (NomeProduto, ['nome', 'produto', 'confirmado_por']),
+                         (AlteracaoSemana, ['data', 'nome_original', 'fonte', 'criada_por']),
+                         (AlteracaoItem, ['alteracao', 'tipo', 'escola', 'produto', 'status', 'decidido_por'])):
+    admin.site.register(_modelo, type(f'{_modelo.__name__}Admin', (SomenteLeitura,), {'list_display': _campos}))

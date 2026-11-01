@@ -48,7 +48,7 @@ Feita num banco temporário (nenhum dado de produção). Script: teste `PontaAPo
 | | |
 |---|---|
 | IMPLEMENTADO | leitor das planilhas da SMED; lote (upload/zip, hash, revisão, descarte, decisão de coluna, confirmação de escola e produto, prévia com diferenças e escopo, aprovação); alterações da semana; unidade × preço; consolidação por programa da NF-e com alertas; migração `recibos/0003` (aditiva) |
-| TESTADO | 35 testes novos (29 sintéticos, sempre; 6 com os anexos reais, quando `RECIBOS_SMED_FONTES` aponta a pasta) — suíte completa: 617, todos passando |
+| TESTADO | ver §5 (rodada de 01/11) |
 | APROVADO PELO OPERADOR | **não**: nada foi conferido pela COOPEMA |
 | INTEGRADO | não: branch `feat/recibos-emissao`, sem merge na `main` |
 | EM PRODUÇÃO | **não** |
@@ -63,3 +63,56 @@ Feita num banco temporário (nenhum dado de produção). Script: teste `PontaAPo
 - **Preço do TEMPERO VERDE** e programas da NF-e por modalidade (hoje nenhuma modalidade tem programa: alerta).
 - Empenhos e NFs da semana continuam sendo lançados (não estão nas planilhas da SMED).
 - Validação da impressão municipal (modelo ainda em rascunho) e as decisões D1–D8 de `docs/RECIBOS.md`.
+
+
+## 5. Rodada de validação operacional (01/11/2026)
+
+### O que mudou
+- **Conferência do lote:** a escolha de coluna não tem valor pré-selecionado; para cada data pendente a tela mostra, por
+  escola, a célula, o valor bruto e o inteiro mais próximo (proposta), com totais bruto, arredondado e anunciado.
+  A diferença aparece; nunca é redistribuída entre escolas.
+- **Arredondamento** por escola só é aceito para produto em UN (KG e MOLHO recusados no serviço). Critério da proposta:
+  meio para cima (`ROUND_HALF_UP`), registrado na decisão; não é regra permanente.
+- **Sugestões de escola:** palavras distintivas (não "EMEF", "Santo", "Professora"…) e prioridade para escolas que já
+  recebem na modalidade da planilha; mostra id, modalidades, endereço, nota e **risco de homônimo**. No corpus real a
+  1ª sugestão acertou 75 de 75 (inclusive "CEI Santo Aníbal" → "CEI Rocacionista - Padre Aníbal"); continua exigindo
+  confirmação.
+- **Decisões pendentes** (tela, permissão nova `recibos.configurar` = gestão): grupo da planilha → modalidade (com
+  sugestão e o aviso "confira o contrato"), modalidade → programa da NF-e, preço contratado (opcionalmente por modalidade;
+  o preço de uma modalidade nunca é usado em outra) e equivalência de unidade por preço (KG nunca convertido).
+  Tudo com autor e motivo no histórico.
+- **Trilha da semana** (tela e CSV): SMED bruto → opção humana → alterações → programado final → recibo.
+- **Prévia:** item com quantidade e sem preço mostra "SEM PREÇO" nas três vias.
+- Migração `0004` (preço por modalidade) e correção do nome da `0002`.
+
+### Resultados com o corpus real (`/home/pedro/analises/recibos_fontes_smed_2026-10`, somente leitura)
+- 28 planilhas, 6 grupos, 57 datas: 54 automáticas, 3 pendentes (alface EMEFS).
+- Programação de 26/10 = consolidado (180 linhas, 0 diferenças). 102 recibos esperados em **5 rotas efetivas**
+  (26/18/20/18/20); 96 emitidos com a numeração do Excel; 6 da EJA bloqueados por falta de preço de TEMPERO VERDE.
+- EMEF Antônio Aires de Almeida: **6591 = linha EMEF, rota 3**; **6607 = linha EJA, rota 4** — exatamente como o
+  CADASTROS; as linhas antigas do roteiro usam só rota 3 (confirmar a rota 4 do EJA).
+- PDF: grade igual ao gabarito do corpus (45 + 11 linhas, desvio ≤ 0,6 pt), texto ≤ 0,34 pt na vertical, sem cortes;
+  lote de 96 recibos com 96 páginas, três vias e número único (repetido nas três vias) em cada; prévia com marca d'água.
+- Corrida real (`scripts/verificar_concorrencia_recibos.py`, 3 execuções): aprovar o mesmo lote duas vezes → um efeito;
+  emitir a mesma semana duas vezes → números únicos.
+- Artefatos em `/home/pedro/analises/recibos_validacao_2026-11-01/` (trilha CSV, consolidações e pendências, PDFs).
+
+### Preço do TEMPERO VERDE (investigação, só leitura)
+Não há preço para a SMED no sistema. Existem: contrato estadual R$ 3,16 (colégios), NF-e para Porto Alegre R$ 29/kg, e
+na planilha da COOPEMA a aba PREÇO tem "TEMPERO" UN R$ 3,72 (nome diferente). As NF-e da semana de 26/10 (32565541+)
+ainda não estão no banco. Nenhum desses valores foi usado: o preço precisa ser informado com a fonte.
+
+### Decisões que dependem da COOPEMA
+1. **Alface EMEFS:** confirmar arredondamento por escola (inteiro mais próximo, meio para cima) ou outra regra.
+2. **Rótulos:** EMEFS→EMEF, EMEIS→EMEI, ABEMGRA→Filantrópica I, FILANTRÓPICAS II→Filantrópica II (conferir contrato).
+3. **Programa da NF-e** de cada modalidade (hoje nenhuma tem; consolidação fiscal mostra "sem programa").
+4. **Unidade:** ESPINAFRE e TEMPERO em MOLHO × preço em UN (as NF-e já emitidas para Gravataí faturam espinafre em UN).
+5. **Preço do TEMPERO VERDE** para a SMED (valor, unidade, vigência, fonte).
+6. **Rota 4** do EJA da EMEF Antônio Aires de Almeida.
+7. **Empenhos e NFs** da semana (não estão nas planilhas da SMED).
+8. **Validação impressa** do modelo municipal e decisões D1–D8 de `docs/RECIBOS.md`.
+
+### Erros de software encontrados e corrigidos nesta rodada
+- Migração de dados gravada como `0002.py` (nome corrigido; nunca aplicada fora de bancos temporários).
+- Sugestão errada para "CEI Santo Aníbal" (algoritmo de sugestão refeito).
+- Prévia sem indicação de item sem preço.

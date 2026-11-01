@@ -498,6 +498,27 @@ class TelasTests(Base):
         self.client.post(reverse('recibos_importacao', args=[i.pk]), {'acao': 'nomes', 'nome_0': self.gama.pk})
         self.assertEqual(imp.achar_escola(self.rede, 'E.M.E.F. Gama'), self.gama)
 
+    def test_tela_da_entrega_ajusta_troca_rota_e_cancela(self):
+        e = self.entrega(self.alfa, self.m['emef'], {self.alface: '5'})
+        self.client.force_login(self.tesoureiro)
+        self.assertEqual(self.client.get(reverse('recibos_entrega', args=[e.pk])).status_code, 200)
+        self.assertEqual(self.client.post(reverse('recibos_entrega', args=[e.pk]), {'acao': 'cancelar', 'motivo': 'x' * 12}
+                                          ).status_code, 404, 'o tesoureiro vê, mas não prepara')
+        self.client.force_login(self.adm)
+        item = e.itens.get()
+        self.client.post(reverse('recibos_entrega', args=[e.pk]),
+                         {'acao': 'ajustar', 'item': item.pk, 'quantidade': '3,5', 'motivo': 'redução da SMED 24/10'})
+        self.client.post(reverse('recibos_entrega', args=[e.pk]),
+                         {'acao': 'rota', 'rota': self.r2.pk, 'motivo': 'rota 1 sem caminhão'})
+        item.refresh_from_db()
+        e.refresh_from_db()
+        self.assertEqual((item.quantidade, item.quantidade_original, e.rota), (D('3.5'), D('5'), self.r2))
+        pagina = self.client.get(reverse('recibos_entrega', args=[e.pk]))
+        self.assertContains(pagina, 'redução da SMED 24/10')
+        self.client.post(reverse('recibos_entrega', args=[e.pk]), {'acao': 'cancelar', 'motivo': 'cancelada pela SMED'})
+        e.refresh_from_db()
+        self.assertEqual(e.status, Entrega.CANCELADA)
+
     def test_modelos_e_publicacao_so_pelo_administrador(self):
         self.client.force_login(self.direcao)
         self.assertContains(self.client.get(reverse('recibos_modelos')), 'Aguardando o modelo oficial')

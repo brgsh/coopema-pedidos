@@ -116,3 +116,37 @@ ainda não estão no banco. Nenhum desses valores foi usado: o preço precisa se
 - Migração de dados gravada como `0002.py` (nome corrigido; nunca aplicada fora de bancos temporários).
 - Sugestão errada para "CEI Santo Aníbal" (algoritmo de sugestão refeito).
 - Prévia sem indicação de item sem preço.
+
+
+## 6. Fechamento operacional (01/11/2026, segunda rodada)
+
+### Mudanças
+- Marca d'água da prévia: **"PRÉVIA — NÃO VÁLIDO"**; "SEM PREÇO" em vermelho sobre fundo rosado nas três vias.
+  Recibo pendente não sai por emitir nem por imprimir (só emitidos); a prévia marcada continua disponível.
+- **Empenhos e NFs** (tela nova, `recibos.preparar` registra): por semana e modalidade, com fonte e autor. Cada NF é
+  conferida contra as notas do sistema (existe, autorizada, empenho, programa da NF-e); NF não localizada fica
+  **pendente**; programa não é igualado por nome. Migração `0005` (campos `fonte` e `registrado_por`).
+- Simulação da alface com a coluna **consolidado histórico** (da planilha da semana recebida, aplicada ou não).
+- **Rotas a conferir:** vínculos cuja rota difere da rota da escola. Regra: rota do vínculo escola + modalidade;
+  a entrega pode trocar só naquela data. A lista não afirma erro.
+
+### Resultados (corpus real, banco temporário)
+- 26/10: **102 recibos esperados** (102 entregas escola × modalidade; 98 escolas físicas, 6 delas com EJA), **96 emitidos**
+  com números iguais ao Excel, **6 EJA bloqueados** só por "TEMPERO VERDE: sem preço contratado".
+- Conferência de NFs de 26/10: as 6 NFs da planilha (32565541–32565546) **não estão no sistema** (o maior número
+  importado é 32565540) → pendentes, não tratadas como conferidas.
+- Prévias A4: EMEF (1 folha) e EJA (6 folhas, "SEM PREÇO" nas três vias de cada).
+- Testes do corpus executados como usuário `pedro` (não root): o processo não consegue escrever no corpus
+  (verificado: escrita negada); manifesto 32/32 antes e depois.
+- Evidências de preço e unidade: `/home/pedro/analises/recibos_validacao_2026-11-01/EVIDENCIAS_PRECO_E_UNIDADE.md`.
+
+### Comparação visual com o PDF original (EMEF 05/10)
+Igual: folha A4 retrato, três vias por folha, 45 linhas horizontais e 11 verticais (desvio ≤ 0,6 pt), posição vertical
+de todo texto (≤ 0,34 pt), Data/Ass/OBS/Carimbos (≤ 0,3 pt), menor corpo de letra 6,2 pt, nenhum texto cortado,
+uma página por recibo. Diferenças concretas:
+1. Fonte Helvetica comprimida a 94% no lugar da Trebuchet MS: larguras de palavra entre −13% e +9% ("18,0" mais
+   estreito; "BETERRABA" mais largo); o título centralizado começa em x = 116 em vez de 108.
+2. Traço da assinatura um pouco mais escuro/espesso.
+3. Logo: arquivo do sistema, não a imagem embutida no PDF original.
+4. A 3ª via (EMPRESA) mostra o rótulo "Nº RECIBO" (no original só o número).
+5. Legibilidade após impressão física não foi verificada (só em tela, 300 dpi): depende da COOPEMA imprimir a prévia.

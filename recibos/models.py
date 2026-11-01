@@ -435,6 +435,9 @@ class DocumentosSemana(models.Model):
     modalidade = models.ForeignKey(Modalidade, on_delete=models.PROTECT, related_name='documentos')
     empenhos = models.CharField(max_length=200, blank=True)
     notas = models.CharField('NF(s)', max_length=200, blank=True)
+    fonte = models.CharField(max_length=250, blank=True, help_text='De onde vieram os números (planilha, e-mail, NF-e emitida).')
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                       related_name='+')
     history = HistoricalRecords()
 
     class Meta:

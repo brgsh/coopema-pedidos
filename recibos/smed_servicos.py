@@ -17,6 +17,7 @@ from pathlib import PurePosixPath
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.db.models import F as models_F
 from django.utils import timezone
 
 from . import importacao as imp
@@ -411,18 +412,25 @@ def simular_arredondamento(importacao, dia, multiplicador):
     if item is None or multiplicador not in leitura.get('colunas', {}):
         raise ValidationError('Data ou coluna inexistente na planilha.')
     linhas, bruto, arredondado = [], Decimal('0'), Decimal('0')
+    referencia = referencia_consolidada(importacao.rede, dia, leitura['grupo'], leitura['produto'])
     for e in leitura['escolas']:
         v = e['valores'].get(multiplicador)
         if not v:
             continue
         b = Decimal(v['valor'])
         a = b.quantize(Decimal('1'), ROUND_HALF_UP)
-        linhas.append({'escola': e['nome'], 'celula': v['celula'], 'bruto': b, 'arredondado': a, 'diferenca': a - b})
+        escola = imp.achar_escola(importacao.rede, e['nome'])
+        historico = referencia['quantidades'].get(escola.pk) if referencia and escola else None
+        linhas.append({'escola': e['nome'], 'celula': v['celula'], 'bruto': b, 'arredondado': a, 'diferenca': a - b,
+                       'consolidado': historico, 'igual_consolidado': historico == a if historico is not None else None})
         bruto, arredondado = bruto + b, arredondado + a
     anunciado = Decimal(item['total']) if item['total'] else None
     return {'linhas': linhas, 'total_bruto': bruto, 'total_arredondado': arredondado, 'total_anunciado': anunciado,
             'diferenca_arredondado': (arredondado - anunciado) if anunciado is not None else None,
-            'unidade': leitura.get('unidade'), 'pode_arredondar': UNIDADES.get(leitura.get('unidade')) == 'UN'}
+            'unidade': leitura.get('unidade'), 'pode_arredondar': UNIDADES.get(leitura.get('unidade')) == 'UN',
+            'consolidado': referencia['importacao'].nome_original if referencia else None,
+            'total_consolidado': sum((l['consolidado'] for l in linhas if l['consolidado'] is not None), Decimal('0'))
+            if referencia else None}
 
 
 SUGESTOES_DE_GRUPO = {'ABEMGRA': 'filantropica-i', 'FILANTROPICAS II': 'filantropica-ii'}
@@ -506,3 +514,94 @@ def cadastrar_preco(rede, produto, modalidade, unidade, preco, inicio, usuario, 
     novo._change_reason, novo._history_user = motivo[:100], usuario
     novo.save()
     return novo
+
+
+# ─── Empenhos e NFs da semana (registrados com fonte e conferidos; nunca inventados) ───
+
+def registrar_documentos(rede, dia, modalidade, empenhos, notas, fonte, usuario):
+    import re
+    from .models import DocumentosSemana
+    if modalidade.rede_id != rede.pk:
+        raise ValidationError('A modalidade é de outra rede.')
+    if len((fonte or '').strip()) < 5:
+        raise ValidationError('Informe a fonte (ex.: NF-e emitida em 26/10, e-mail do empenho).')
+    for e in [x for x in re.split(r'[;,\s]+', empenhos or '') if x]:
+        if not re.fullmatch(r'\d{1,7}/\d{4}', e):
+            raise ValidationError(f'Empenho "{e}" fora do formato número/ano (ex.: 27028/2026).')
+    for n in [x for x in re.split(r'[;,\s]+', notas or '') if x]:
+        if not n.isdigit():
+            raise ValidationError(f'NF "{n}" deve ter só números.')
+    doc, _ = DocumentosSemana.objects.get_or_create(rede=rede, data=dia, modalidade=modalidade)
+    doc.empenhos, doc.notas = '; '.join(x for x in re.split(r'[;,\s]+', empenhos or '') if x), \
+        '; '.join(x for x in re.split(r'[;,\s]+', notas or '') if x)
+    doc.fonte, doc.registrado_por = fonte.strip()[:250], usuario
+    doc._change_reason, doc._history_user = f'empenhos/NFs: {fonte}'[:100], usuario
+    doc.save()
+    return doc
+
+
+def conferir_documentos(doc):
+    """
+    Confere cada NF informada com as notas do sistema: existe, autorizada, destinatário, empenho e programa da NF-e.
+    NF que não está no sistema fica PENDENTE (não é tratada como conferida). Não iguala programa por nome.
+    """
+    import re
+    from fiscal.models import Nota
+    resultado = []
+    empenhos = {e for e in re.split(r'[;,\s]+', doc.empenhos or '') if e}
+    for numero in [n for n in re.split(r'[;,\s]+', doc.notas or '') if n]:
+        nota = (Nota.objects.filter(numero=int(numero)).select_related('participante', 'programa_entrega', 'empenho')
+                .order_by('-ambiente').first())
+        if nota is None:
+            resultado.append({'numero': numero, 'nota': None, 'conferida': False,
+                              'problemas': ['não localizada no sistema (pendente: importe/emita a NF ou corrija o número)']})
+            continue
+        problemas = []
+        if nota.status != Nota.AUTORIZADA:
+            problemas.append(f'situação {nota.get_status_display().lower()}')
+        comprador = doc.rede.comprador
+        if comprador and getattr(nota.participante, 'comprador_id', None) not in (None, comprador.pk):
+            problemas.append(f'destinatário {nota.participante} não é {comprador}')
+        empenho_nota = (nota.empenho.numero if nota.empenho_id else nota.empenho_numero or '').strip()
+        if empenhos and empenho_nota and empenho_nota not in empenhos:
+            problemas.append(f'empenho da nota ({empenho_nota}) não está entre os informados')
+        programa = doc.modalidade.programa_entrega
+        if programa and nota.programa_entrega_id and nota.programa_entrega_id != programa.pk:
+            problemas.append(f'programa da nota ({nota.programa_entrega}) ≠ programa da modalidade ({programa})')
+        elif not programa:
+            problemas.append('modalidade sem programa da NF-e: o agrupamento fiscal não pôde ser conferido')
+        resultado.append({'numero': numero, 'nota': nota, 'conferida': not problemas, 'problemas': problemas})
+    return resultado
+
+
+def referencia_consolidada(rede, dia, grupo, produto_nome):
+    """Quantidades do consolidado da COOPEMA (planilha da semana já recebida, aplicada ou não) para comparar. Só lê."""
+    vistos = {}
+    modalidades = imp.achar_modalidade(rede, grupo)
+    if len(modalidades) != 1:
+        return None
+    for i in Importacao.objects.filter(rede=rede, tipo=Importacao.SEMANA).exclude(status=Importacao.DESCARTADA).order_by('-pk'):
+        try:
+            lido = imp.ler_semana(i.arquivo.open('rb').read())
+        except ValidationError:
+            continue
+        if lido['semana'] != dia:
+            continue
+        linha = next((l for l, nome in lido['produtos'] if normalizar(nome) == normalizar(produto_nome)), None)
+        if linha is None:
+            return {}
+        for (l, col), q in lido['quantidades'].items():
+            if l != linha or imp.achar_modalidade(rede, lido['grupos'].get(col, '')) != modalidades:
+                continue
+            escola = imp.achar_escola(rede, lido['escolas'][col])
+            if escola:
+                vistos[escola.pk] = q
+        return {'importacao': i, 'quantidades': vistos}
+    return None
+
+
+def rotas_a_conferir(rede):
+    """Vínculos cuja rota (escola + modalidade) difere da rota-padrão da escola: podem estar certos (ex.: EJA à noite);
+    ficam listados para a COOPEMA confirmar. Regra do sistema: rota do vínculo; a entrega pode trocar só naquela data."""
+    return list(VinculoModalidade.objects.filter(escola__rede=rede, rota__isnull=False, escola__rota_padrao__isnull=False)
+                .exclude(rota=models_F('escola__rota_padrao')).select_related('escola', 'modalidade', 'rota', 'escola__rota_padrao'))

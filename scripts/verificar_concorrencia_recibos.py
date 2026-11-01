@@ -51,6 +51,16 @@ for n, nome in enumerate(['EMEF Alfa', 'EMEF Gama'], 1):
 brocolis = Produto.objects.create(nome='BRÓCOLIS', unidade='kg')
 PrecoRede.objects.create(rede=rede, produto=brocolis, unidade='KG', preco=D('10'), inicio=date(2026, 1, 1))
 DocumentosSemana.objects.create(rede=rede, data=date(2026, 10, 26), modalidade=emef, empenhos='1/2026', notas='1')
+# NF e programa fictícios deste banco temporário: o gate fiscal só emite com a NF conferida.
+from django.utils import timezone  # noqa: E402
+from fiscal.models import Nota, Participante, ProgramaEntrega, RegraFiscal  # noqa: E402
+emef.programa_entrega = ProgramaEntrega.objects.create(nome='VERIFICAÇÃO EMEF')
+emef.save()
+Nota.objects.create(tipo=1, regra=RegraFiscal.objects.filter(tipo=1).first(), ambiente=1, numero=1, serie=1,
+                    participante=Participante.objects.create(nome='MUNICIPIO', documento='87890992000158', logradouro='R',
+                                                             bairro='C', codigo_municipio='4309209', municipio='Gravataí',
+                                                             cep='94000000'),
+                    status=Nota.AUTORIZADA, empenho_numero='1/2026', emissao=timezone.now(), valor_total=D('100'))
 SequenciaRecibo.objects.create(rede=rede, proximo=100)
 servicos.publicar_modelo(ModeloRecibo.objects.get(codigo='MUNICIPAL_GRAVATAI'), u)
 lote, _ = ss.receber_lote(rede, date(2026, 10, 1), [('EMEFS BRÓCOLIS.xlsx', planilha_smed(grupo='EMEFS'))], u)

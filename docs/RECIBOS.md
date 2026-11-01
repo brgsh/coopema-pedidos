@@ -28,7 +28,7 @@ O `pedidos/recibo.py` antigo é o "recibo de pedido" do colégio e não foi alte
 |---|---|---|
 | Cabeçalho (COOPEMA … 18.028.147/0001-55) | `ModeloRecibo.configuracao.cabecalho` | fixo por versão do modelo |
 | Número empenho e ano | `DocumentosSemana.empenhos` (rede, semana, modalidade) ← coluna "Nº EMPENHOS" da aba PEDIDOS | vazio → pendência, não emite |
-| NF | `DocumentosSemana.notas` ← coluna "NOTAS FISCAIS" | vazio → pendência (nunca inventa número) |
+| NF | `DocumentosSemana.notas` ← coluna "NOTAS FISCAIS" | vazio → pendência (nunca inventa número). **Gate fiscal (01/11/2026):** cada NF informada precisa estar conferida no sistema (`conferir_documentos`: existe, autorizada, destinatário, empenho e programa da NF-e da modalidade); senão é pendência e não emite. NF ausente do sistema (ex.: 32565541–46) bloqueia. |
 | Semana / Data | `Entrega.data` ← "SEMANA" (DE4) | — |
 | Rótulo da via | `configuracao.vias` (ESCOLA, SMED, EMPRESA) | — |
 | Nº RECIBO | `Recibo.numero` (ver §5) | único por rede; nunca reaproveitado |

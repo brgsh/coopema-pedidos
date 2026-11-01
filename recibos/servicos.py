@@ -127,6 +127,12 @@ def montar(entrega, modelo, catalogo, documentos):
         pendencias.append(f'{entrega.modalidade}: falta o nº do empenho da semana.')
     if not doc or not doc.notas.strip():
         pendencias.append(f'{entrega.modalidade}: falta o nº da NF da semana.')
+    else:
+        # Gate fiscal (deploy de 01/11/2026): só emite com toda NF informada conferida no sistema (existe, autorizada,
+        # destinatário, empenho e programa da NF-e da modalidade). NF ausente do sistema não vira dado conferido.
+        for c in _conferencia(doc):
+            if not c['conferida']:
+                pendencias.append(f'{entrega.modalidade}: NF {c["numero"]} não conferida ({"; ".join(c["problemas"])}).')
     if entrega.rota_id is None:
         pendencias.append('Sem rota efetiva.')
     if not entrega.modalidade.coluna_recibo:
@@ -148,6 +154,14 @@ def montar(entrega, modelo, catalogo, documentos):
         'itens': itens, 'total': str(total.quantize(CENTAVO)), 'observacoes': '',
     }
     return dados, pendencias, avisos
+
+
+def _conferencia(doc):
+    """Conferência das NFs do documento da semana, guardada no próprio objeto (montar roda uma vez por escola)."""
+    if getattr(doc, '_conferencia', None) is None:
+        from .smed_servicos import conferir_documentos
+        doc._conferencia = conferir_documentos(doc)
+    return doc._conferencia
 
 
 def _ordenar(entregas):

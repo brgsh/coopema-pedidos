@@ -550,6 +550,10 @@ def conferir_documentos(doc):
     resultado = []
     empenhos = {e for e in re.split(r'[;,\s]+', doc.empenhos or '') if e}
     for numero in [n for n in re.split(r'[;,\s]+', doc.notas or '') if n]:
+        if not numero.isdigit():
+            resultado.append({'numero': numero, 'nota': None, 'conferida': False,
+                              'problemas': ['número de NF inválido (só algarismos)']})
+            continue
         nota = (Nota.objects.filter(numero=int(numero)).select_related('participante', 'programa_entrega', 'empenho')
                 .order_by('-ambiente').first())
         if nota is None:

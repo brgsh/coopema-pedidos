@@ -125,6 +125,32 @@ class Base(TestCase):
                                             empenhos='27028/2026', notas='32565541')
         SequenciaRecibo.objects.create(rede=self.rede, proximo=6505)
         self.modelo = ModeloRecibo.objects.get(codigo='MUNICIPAL_GRAVATAI', versao=1)
+        self.nf_de_teste()
+
+    def nf_de_teste(self, numero=32565541, modalidades=('emef', 'emei', 'eja')):
+        """
+        Fixture SÓ do banco de teste: a NF da semana autorizada e o programa da NF-e das modalidades, para que o gate
+        fiscal da emissão (NF conferida) deixe emitir. Não corresponde a nota real: a 32565541 está ausente do sistema.
+        """
+        from fiscal.models import Nota, Participante, ProgramaEntrega, RegraFiscal
+        from django.utils import timezone
+        participante, _ = Participante.objects.get_or_create(
+            documento='87890992000158', defaults=dict(nome='MUNICIPIO DE GRAVATAI', logradouro='R', bairro='C',
+                                                      codigo_municipio='4309209', municipio='Gravataí', cep='94000000'))
+        for codigo in modalidades:
+            programa, _ = ProgramaEntrega.objects.get_or_create(nome=f'TESTE {codigo.upper()}')
+            Modalidade.objects.filter(pk=self.m[codigo].pk).update(programa_entrega=programa)
+            self.m[codigo].refresh_from_db()
+        return Nota.objects.create(tipo=1, regra=RegraFiscal.objects.filter(tipo=1).first(), participante=participante,
+                                   ambiente=1, numero=numero, serie=1, status=Nota.AUTORIZADA, empenho_numero='27028/2026',
+                                   emissao=timezone.now(), valor_total=D('100'))
+
+    def sem_nf_de_teste(self):
+        from fiscal.models import Nota
+        Nota.objects.filter(numero=32565541).delete()
+        Modalidade.objects.filter(rede=self.rede).update(programa_entrega=None)
+        for m in self.m.values():
+            m.refresh_from_db()
 
     def _equipe(self, nome, perfil):
         user = User.objects.create_user(nome, password='x', is_staff=True)

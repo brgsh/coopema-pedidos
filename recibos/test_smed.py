@@ -8,6 +8,7 @@ referencias/). Os arquivos reais não ficam no repositório.
 
 import io
 import os
+import re
 import zipfile
 from datetime import date, datetime
 from decimal import Decimal as D
@@ -301,6 +302,7 @@ class LoteTests(Base):
         self.assertEqual(emitidos[0].dados['itens'][0]['unidade'], 'UN')
 
     def test_consolidacao_por_programa_da_nfe(self):
+        self.sem_nf_de_teste()
         lote, _ = self.receber([('EMEFS BRÓCOLIS.xlsx', self.emefs())])
         ss.aplicar_lote(lote, self.adm)
         PrecoRede.objects.create(rede=self.rede, produto=self.brocolis, unidade='KG', preco=D('10'), inicio=date(2026, 1, 1))
@@ -572,6 +574,23 @@ class PontaAPontaRealTests(Base):
                                                           defaults={'empenhos': d['empenhos'], 'notas': d['notas']})
         SequenciaRecibo.objects.filter(rede=rede).update(proximo=6505)   # a Base já cria a numeração (modo roteiro)
         self.publicar()
+        # gate fiscal: as NFs 32565541–46 da aba PEDIDOS não estão no sistema → nada é emitido definitivamente
+        self.sem_nf_de_teste()
+        emitidos, pulados = servicos.emitir(rede, date(2026, 10, 26), self.adm)
+        self.assertEqual((len(emitidos), len(pulados)), (0, 102))
+        self.assertTrue(all('não conferida' in m and 'não localizada' in m for _, m in pulados))
+        self.assertFalse(Recibo.objects.filter(rede=rede).exists())
+        # ENSAIO: notas e programas fictícios, só no banco temporário, para medir o resto da emissão
+        from fiscal.models import Nota
+        numeros = sorted({int(n) for d in lido['documentos'] for n in re.split(r'[;,\s]+', str(d['notas'])) if n})
+        self.assertEqual(numeros, list(range(32565541, 32565547)))
+        nota = self.nf_de_teste(numeros[0], modalidades=tuple(self.m))
+        nota.empenho_numero = ''        # sem empenho inventado: a fixture não afirma a qual empenho a NF pertence
+        nota.save()
+        for n in numeros[1:]:
+            nota.pk, nota.numero = None, n
+            nota.save()
+        self.assertEqual(Nota.objects.filter(numero__in=numeros).count(), 6)
         emitidos, pulados = servicos.emitir(rede, date(2026, 10, 26), self.adm)
         self.assertEqual((len(emitidos), len(pulados)), (96, 6))
         self.assertTrue(all('TEMPERO VERDE: sem preço' in m for _, m in pulados), 'os 6 da EJA esperam o preço')

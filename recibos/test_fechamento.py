@@ -22,6 +22,10 @@ from .tests import MIDIA, SEMANA, Base, planilha_semana
 
 @override_settings(MEDIA_ROOT=MIDIA)
 class DocumentosTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.sem_nf_de_teste()     # aqui a conferência parte do zero
+
     def nota(self, numero, empenho='27028/2026'):
         participante = Participante.objects.create(nome='MUNICIPIO DE GRAVATAI', documento='87890992000158',
                                                    logradouro='R', bairro='C', codigo_municipio='4309209',

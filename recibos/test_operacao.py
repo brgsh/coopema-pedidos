@@ -220,4 +220,4 @@ class PreviaTests(Base):
         textos, paginas = conteudo_pdf(servicos.pdf_previa(self.rede, SEMANA, modelo=self.modelo))
         texto = ''.join(textos)
         self.assertEqual((paginas, texto.count('(SEM PRE\\307O)')), (1, 3), 'uma folha, a falta nas três vias')
-        self.assertIn('(PR\\311VIA \\227 N\\303O VALE COMO RECIBO)', texto)
+        self.assertIn('(PR\\311VIA \\227 N\\303O V\\301LIDO)', texto)

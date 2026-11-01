@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('pedidos', '0017_perfil_contador'),
-        ('recibos', '0002'),
+        ('recibos', '0002_redes_modalidades_e_modelos'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

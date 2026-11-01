@@ -224,10 +224,12 @@ def _numero_do_documento(texto):
 
 def encontrar_duplicados(movimento):
     """
-    Lançamentos ativos que provavelmente são este mesmo: mesmo tipo, valor, documento (ou só o número dele), contraparte e
-    vencimento, e a mesma emissão quando as duas existem. Sem documento ou sem contraparte não há o que comparar. Parcelas do
-    mesmo título (vencimentos diferentes), recorrências sem documento e o mesmo grupo de parcelas não contam. Lançamentos
-    criados por outros módulos entram como candidatos. (Sistema de uma só cooperativa: não há "empresa" para comparar.)
+    Lançamentos ativos que provavelmente são este mesmo: mesmo tipo, valor, documento (ou só o número dele) e contraparte.
+    O vencimento e a emissão NÃO afastam a suspeita (revisão pré-deploy de 01/11/2026): o mesmo documento lançado de novo
+    com o vencimento ou a emissão digitados errado continua sendo duplicata. Eles só entram nos motivos, para quem decide
+    ver se coincidem ou não. Sem documento ou sem contraparte não há o que comparar. O mesmo grupo de parcelas não conta
+    (as parcelas de um título se distinguem pelo vencimento); recorrências sem documento também não. Lançamentos criados
+    por outros módulos entram como candidatos. (Sistema de uma só cooperativa: não há "empresa" para comparar.)
     """
     documento, contraparte = _alfanumerico(movimento.documento), _alfanumerico(movimento.contraparte)
     if not documento or not contraparte:
@@ -239,10 +241,8 @@ def encontrar_duplicados(movimento):
     if movimento.grupo_parcelas:
         candidatos = candidatos.exclude(grupo_parcelas=movimento.grupo_parcelas)
     achados = []
-    for c in candidatos:
-        if _alfanumerico(c.contraparte) != contraparte or c.vence_em() != movimento.vence_em():
-            continue
-        if movimento.emissao and c.emissao and movimento.emissao != c.emissao:
+    for c in candidatos.order_by('pk'):
+        if _alfanumerico(c.contraparte) != contraparte:
             continue
         if _alfanumerico(c.documento) == documento:
             motivos = ['mesmo documento']
@@ -250,13 +250,33 @@ def encontrar_duplicados(movimento):
             motivos = [f'mesmo número de documento ("{c.documento}")']
         else:
             continue
-        motivos += ['mesma contraparte', 'mesmo valor', 'mesmo vencimento']
+        motivos += ['mesma contraparte', 'mesmo valor']
+        a, b = movimento.vence_em(), c.vence_em()
+        motivos.append('mesmo vencimento' if a == b else
+                       f'vencimento diferente ({_dia(a)} aqui, {_dia(b)} no #{c.pk})')
         if movimento.emissao and c.emissao:
-            motivos.append('mesma emissão')
+            motivos.append('mesma emissão' if movimento.emissao == c.emissao else
+                           f'emissão diferente ({_dia(movimento.emissao)} aqui, {_dia(c.emissao)} no #{c.pk})')
+        if c.grupo_parcelas:
+            motivos.append('o outro é parcela de um parcelamento')
         if c.origem:
             motivos.append(f'criado por {ORIGENS.get(c.origem, c.origem)}')
         achados.append({'movimento': c, 'motivos': motivos})
     return achados
+
+
+def _dia(d):
+    return f'{d:%d/%m/%Y}' if d else 'sem data'
+
+
+def _sem_repetir(candidatos):
+    """Um candidato por lançamento já gravado (vários itens de um parcelamento podem apontar o mesmo)."""
+    vistos, unicos = set(), []
+    for c in candidatos:
+        if c['movimento'].pk not in vistos:
+            vistos.add(c['movimento'].pk)
+            unicos.append(c)
+    return unicos
 
 
 def _autorizar_duplicidade(candidatos, usuario, justificativa):
@@ -366,7 +386,7 @@ def lancar(movimento, usuario, *, parcelas=1, a_cada_meses=1, vencimentos=None, 
         if not base.origem:     # lançamento de outro módulo tem a própria chave de origem (única) e a conciliação
             for m in itens:
                 candidatos += encontrar_duplicados(m)
-        texto = _autorizar_duplicidade(candidatos, usuario, justificativa_duplicidade)
+        texto = _autorizar_duplicidade(_sem_repetir(candidatos), usuario, justificativa_duplicidade)
         criados = []
         for m in itens:
             m.justificativa_duplicidade = texto
@@ -475,11 +495,15 @@ def _exigir_grupo_editavel(m):
                                   'retificação). A data de vencimento pode ser renegociada.')
 
 
-def editar(movimento, usuario, dados, *, versao=None):
+CAMPOS_DA_DUPLICIDADE = ('tipo', 'valor', 'documento', 'contraparte', 'vencimento', 'emissao', 'data')
+
+
+def editar(movimento, usuario, dados, *, versao=None, justificativa_duplicidade=''):
     """
     Muda os campos de `dados` ({campo: valor}, só os que a tela envia). Em aberto, tudo que a edição conhece muda. Pago,
     conciliado, cancelado ou nascido de outro módulo: só o que é descritivo. Campo igual ao do banco não conta como mudança
-    (nada é gravado). `versao` é a marca que a tela recebeu (`servicos.versao`).
+    (nada é gravado). `versao` é a marca que a tela recebeu (`servicos.versao`). Edição que faça o lançamento parecer
+    repetir outro (documento, contraparte, valor...) passa pela mesma checagem do lançamento novo.
     """
     for campo in dados:
         if campo == 'data_pagamento':
@@ -516,6 +540,10 @@ def editar(movimento, usuario, dados, *, versao=None):
             _exigir_exercicio_aberto(m, 'alterar este lançamento')
         _validar(m, verificar_autorizacao=any(c in mudancas for c in ('categoria', 'autorizacao', 'data')))
         _validar_datas(m)
+        if not m.origem and any(c in mudancas for c in CAMPOS_DA_DUPLICIDADE):
+            texto = _autorizar_duplicidade(encontrar_duplicados(m), usuario, justificativa_duplicidade)
+            if texto:
+                m.justificativa_duplicidade = texto
         _gravar(m, f'editado: {", ".join(mudancas)}', usuario)
     movimento.refresh_from_db()
     return movimento

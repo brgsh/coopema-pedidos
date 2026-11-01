@@ -361,9 +361,75 @@ class DuplicidadeTests(Contexto):
         servicos.lancar(self.base(documento='NF 124'), self.tesoureiro)                            # outro documento
         servicos.lancar(self.base(contraparte='Outro fornecedor'), self.tesoureiro)                # outro fornecedor
         servicos.lancar(self.base(tipo='receita', categoria=self.taxa), self.tesoureiro)           # outro tipo
-        servicos.lancar(self.base(vencimento=self.hoje + timedelta(days=40)), self.tesoureiro)     # parcela seguinte
         servicos.lancar(self.base(documento=''), self.tesoureiro)                                  # sem documento: não verifica
         servicos.lancar(self.base(documento='', contraparte=''), self.tesoureiro)
+
+    def test_vencimento_ou_emissao_diferente_nao_afasta_a_suspeita(self):
+        """Revisão pré-deploy: o mesmo documento relançado com outra data (erro de digitação, 2ª via) é duplicata."""
+        primeiro = servicos.lancar(self.base(), self.direcao)[0]
+        for extra, esperado in (({'vencimento': self.hoje + timedelta(days=40)}, 'vencimento diferente'),
+                                ({'emissao': self.hoje - timedelta(days=1)}, 'emissão diferente'),
+                                ({'vencimento': None, 'data': self.hoje - timedelta(days=5)}, 'vencimento diferente')):
+            antes = Movimento.objects.count()
+            with self.assertRaises(servicos.DuplicidadeProvavel, msg=extra) as ctx:
+                servicos.lancar(self.base(**extra), self.tesoureiro)
+            self.assertEqual(Movimento.objects.count(), antes)
+            [c] = ctx.exception.candidatos
+            self.assertEqual(c['movimento'], primeiro)
+            self.assertIn(esperado, ' '.join(c['motivos']))
+            self.assertIn(f'#{primeiro.pk}', ' '.join(c['motivos']))
+
+    def test_parcela_avulsa_do_mesmo_documento_exige_justificativa(self):
+        """Parcelas lançadas uma a uma (fora de um grupo) podem ser legítimas, mas quem decide é a direção."""
+        servicos.lancar(self.base(), self.tesoureiro)
+        with self.assertRaises(servicos.DuplicidadeProvavel):
+            servicos.lancar(self.base(vencimento=self.hoje + timedelta(days=40)), self.tesoureiro)
+        [segunda] = servicos.lancar(self.base(vencimento=self.hoje + timedelta(days=40)), self.direcao,
+                                    justificativa_duplicidade='Segunda parcela do boleto NF 123, conferida no carnê.')
+        self.assertIn('carnê', Movimento.objects.get(pk=segunda.pk).justificativa_duplicidade)
+
+    def test_parcelamento_contra_lancamento_avulso_do_mesmo_documento_e_barrado(self):
+        servicos.lancar(self.base(valor='30'), self.tesoureiro)
+        with self.assertRaises(servicos.DuplicidadeProvavel) as ctx:
+            servicos.lancar(self.base(valor='90'), self.tesoureiro, parcelas=3)
+        self.assertEqual(len(ctx.exception.candidatos), 1, 'o mesmo candidato aparece uma vez só')
+
+    def test_edicao_que_cria_duplicata_passa_pela_mesma_checagem(self):
+        primeiro = servicos.lancar(self.base(), self.direcao)[0]
+        outro = servicos.lancar(self.base(documento='NF 999', vencimento=self.hoje + timedelta(days=3)),
+                                self.tesoureiro)[0]
+        with self.assertRaises(servicos.DuplicidadeProvavel) as ctx:
+            servicos.editar(outro, self.tesoureiro, {'documento': 'NF 123'})
+        self.assertEqual(ctx.exception.candidatos[0]['movimento'], primeiro)
+        self.assertEqual(Movimento.objects.get(pk=outro.pk).documento, 'NF 999', 'nada foi gravado')
+        with self.assertRaisesMessage(ValidationError, 'autorização'):
+            servicos.editar(outro, self.tesoureiro, {'documento': 'NF 123'},
+                            justificativa_duplicidade='Texto longo do tesoureiro, sem a permissão necessária.')
+        servicos.editar(outro, self.direcao, {'documento': 'NF 123'},
+                        justificativa_duplicidade='Notas distintas, mesmo número em séries diferentes, conferidas.')
+        outro.refresh_from_db()
+        self.assertEqual(outro.documento, 'NF 123')
+        self.assertIn('séries diferentes', outro.justificativa_duplicidade)
+        servicos.editar(outro, self.tesoureiro, {'descricao': 'Só a descrição'})   # campo neutro: não checa de novo
+
+    def test_edicao_pela_tela_mostra_os_candidatos(self):
+        servicos.lancar(self.base(), self.direcao)
+        outro = servicos.lancar(self.base(documento='NF 999'), self.tesoureiro)[0]
+        dados = {'tipo': 'despesa', 'descricao': 'Lançamento', 'categoria': self.energia.pk, 'valor': '250',
+                 'data': self.hoje.isoformat(), 'documento': 'NF 123', 'contraparte': 'RGE Sul',
+                 'emissao': self.hoje.isoformat(), 'vencimento': (self.hoje + timedelta(days=10)).isoformat(),
+                 'versao': servicos.versao(outro)}
+        self.client.force_login(self.tesoureiro)
+        resposta = self.client.post(reverse('lancamento_editar', args=[outro.pk]), dados)
+        self.assertContains(resposta, 'Possível lançamento duplicado')
+        self.assertNotContains(resposta, 'Lançar mesmo assim')
+        self.assertEqual(Movimento.objects.get(pk=outro.pk).documento, 'NF 999')
+        self.client.force_login(self.direcao)
+        resposta = self.client.post(reverse('lancamento_editar', args=[outro.pk]), dados)
+        self.assertContains(resposta, 'justificativa_duplicidade')
+        self.client.post(reverse('lancamento_editar', args=[outro.pk]),
+                         {**dados, 'justificativa_duplicidade': 'Duas notas distintas conferidas no comprovante.'})
+        self.assertEqual(Movimento.objects.get(pk=outro.pk).documento, 'NF 123')
 
     def test_lancamentos_recorrentes_sem_documento_passam(self):
         for _ in range(3):

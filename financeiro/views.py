@@ -128,7 +128,8 @@ def lancamento_form(request, movimento_id=None):
                 if movimento:
                     dados = {c: v for c, v in form.cleaned_data.items()
                              if c in servicos.DESCRITIVOS + servicos.FINANCEIROS and not form.fields[c].disabled}
-                    servicos.editar(movimento, request.user, dados, versao=form.cleaned_data.get('versao'))
+                    servicos.editar(movimento, request.user, dados, versao=form.cleaned_data.get('versao'),
+                                    justificativa_duplicidade=form.cleaned_data.get('justificativa_duplicidade', ''))
                     messages.success(request, 'Lançamento salvo.')
                 else:
                     criados = servicos.lancar(
@@ -143,7 +144,8 @@ def lancamento_form(request, movimento_id=None):
             except servicos.DuplicidadeProvavel as erro:
                 # Mostra os candidatos e o motivo; quem tem a autorização financeira vê o campo da justificativa.
                 duplicados = erro.candidatos
-                form = MovimentoForm(request.POST, request.FILES, mostrar_justificativa=pode_autorizar)
+                form = MovimentoForm(request.POST, request.FILES, instance=movimento, initial=inicial,
+                                     mostrar_justificativa=pode_autorizar)
                 form.is_valid()
             except ValidationError as erro:
                 _mensagens(request, erro)

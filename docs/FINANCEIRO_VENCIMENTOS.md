@@ -30,10 +30,12 @@ Complementa `docs/FINANCEIRO_INTEGRIDADE.md` (branch `feat/financeiro-vencimento
 
 ## 4. Duplicidade (criação manual)
 
-**Chave:** mesmo tipo, valor, documento (ou só o número dele: "NF-e 123" = "123"), contraparte e vencimento; e a mesma emissão quando as duas existem. Ignora maiúsculas, acentos e pontuação. Não verifica quando falta documento ou contraparte, nem lançamentos cancelados, nem o mesmo grupo de parcelas.
+**Chave (revista em 01/11/2026, antes do deploy):** mesmo tipo, valor, documento (ou só o número dele: "NF-e 123" = "123") e contraparte. **Vencimento e emissão não afastam a suspeita**: o mesmo documento relançado com uma data digitada errado é duplicata. As datas entram nos motivos mostrados ("mesmo vencimento" ou "vencimento diferente (… aqui, … no #12)", idem emissão) para quem decide. Ignora maiúsculas, acentos e pontuação. Não verifica quando falta documento ou contraparte, nem lançamentos cancelados, nem o mesmo grupo de parcelas. A **edição** que mude tipo, valor, documento, contraparte, competência, emissão ou vencimento passa pela mesma checagem (antes só a criação passava).
 
 Casos limite:
-- Parcelas do mesmo título lançadas à mão com o mesmo valor: vencimentos diferentes, **não** acusam.
+- Parcelas do mesmo título criadas pelo parcelamento (mesmo grupo): **não** acusam entre si.
+- Parcelas do mesmo documento lançadas uma a uma, fora de um grupo: **acusam**; a direção lança com justificativa (antes da revisão, passavam por terem vencimentos diferentes).
+- Parcelamento novo contra um lançamento avulso do mesmo documento: acusa; cada candidato aparece uma vez só.
 - Recorrências (aluguel mensal) sem documento: **não** acusam.
 - Reenviar o mesmo formulário: **acusa**, também no parcelamento (um candidato por parcela repetida).
 - Documentos "NF 123" e "REC 123" do mesmo fornecedor, valor e vencimento: acusa (comparação pelo número). Quem autoriza afasta o falso positivo.
@@ -71,10 +73,11 @@ DJANGO_DB_PATH=/caminho/da/COPIA.sqlite3 .venv/bin/python manage.py auditar_fina
 
 ## 8. Pendências antes do deploy
 
-1. **Revisão da detecção de duplicidades (obrigatória).** A direção e a tesouraria conferem a chave (§4) com casos reais
-   antes de ligar em produção: falsos positivos (documentos distintos com o mesmo número, mesmo fornecedor, valor e
-   vencimento), falsos negativos (lançamento sem documento ou sem contraparte não é conferido), o texto mostrado ao usuário e
-   quem recebe `financeiro.autorizar`. Ajustes na chave ficam para depois dessa revisão; até lá, não implantar.
+1. **Revisão da detecção de duplicidades — feita no código em 01/11/2026.** A chave deixou de depender do vencimento e da
+   emissão, e a edição passou pela mesma checagem (§4), com testes de regressão. O erro possível agora é o falso positivo
+   (pede justificativa da direção), não a duplicata silenciosa. Fica com a direção e a tesouraria, sem bloquear: conferir
+   com casos reais os falsos positivos, os falsos negativos (sem documento ou sem contraparte não é conferido), o texto
+   mostrado e quem recebe `financeiro.autorizar`.
 2. P1–P6 (§6) seguem em aberto; nenhuma bloqueia o código, mas P1, P4 e P6 dependem do contador/tesouraria.
 3. Backup externo restaurável testado (`FINANCEIRO_INTEGRIDADE.md` §7) e `auditar_financeiro` na cópia restaurada.
 

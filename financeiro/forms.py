@@ -53,15 +53,14 @@ class MovimentoForm(forms.ModelForm):
             # Edição: a data do pagamento só muda por pagar/desfazer baixa, e o que o serviço trava aparece desabilitado.
             del self.fields['parcelas']
             del self.fields['parcelas_livres']
-            del self.fields['justificativa_duplicidade']
             del self.fields['data_pagamento']
             for campo in servicos.campos_travados(self.instance):
                 if campo in self.fields:
                     self.fields[campo].disabled = True
         else:
             del self.fields['versao']
-            if not (mostrar_justificativa or 'justificativa_duplicidade' in self.data):
-                del self.fields['justificativa_duplicidade']
+        if not (mostrar_justificativa or 'justificativa_duplicidade' in self.data):
+            del self.fields['justificativa_duplicidade']
 
     def clean_parcelas(self):
         return self.cleaned_data.get('parcelas') or 1

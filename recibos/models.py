@@ -174,6 +174,10 @@ class PrecoRede(models.Model):
     rede = models.ForeignKey(Rede, on_delete=models.PROTECT, related_name='precos')
     produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, related_name='precos_de_rede')
     unidade = models.CharField('unidade no recibo', max_length=10, help_text='Como sai no recibo: KG, UN...')
+    unidades_aceitas = models.JSONField(
+        'unidades aceitas das planilhas', default=list, blank=True,
+        help_text='Unidades da SMED que valem este preço além da do recibo (ex.: ["MOLHO"] para um preço em UN). '
+                  'Equivalência explícita: sem ela, unidade diferente fica pendente.')
     preco = models.DecimalField('preço unitário', max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
     inicio = models.DateField('vale a partir de')
     fim = models.DateField('até', null=True, blank=True)
@@ -192,8 +196,9 @@ class PrecoRede(models.Model):
 class Importacao(models.Model):
     """Arquivo recebido (guardado como veio, com hash). Reenviar o mesmo arquivo não importa de novo."""
 
-    SEMANA, CADASTROS = 'semana', 'cadastros'
-    TIPOS = [(SEMANA, 'Pedidos da semana'), (CADASTROS, 'Cadastro de escolas')]
+    SEMANA, CADASTROS, SMED = 'semana', 'cadastros', 'smed'
+    TIPOS = [(SEMANA, 'Pedidos da semana (planilha consolidada)'), (CADASTROS, 'Cadastro de escolas'),
+             (SMED, 'Planilha original da SMED (grupo × produto)')]
     PENDENTE, APLICADA, DESCARTADA = 'pendente', 'aplicada', 'descartada'
     STATUS = [(PENDENTE, 'Aguardando conferência'), (APLICADA, 'Aplicada'), (DESCARTADA, 'Descartada')]
 
@@ -208,6 +213,13 @@ class Importacao(models.Model):
     motivo = models.CharField(max_length=250, blank=True, help_text='Por que esta versão substitui a anterior.')
     criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     criada_em = models.DateTimeField(auto_now_add=True)
+    # Planilhas originais da SMED: lote de recebimento, grupo e produto lidos, e a versão que esta substitui.
+    lote = models.ForeignKey('LoteSmed', on_delete=models.PROTECT, null=True, blank=True, related_name='arquivos')
+    grupo = models.CharField(max_length=80, blank=True)
+    produto = models.CharField(max_length=120, blank=True)
+    substitui = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='revisoes',
+                                  help_text='Versão anterior da mesma planilha (grupo × produto × competência).')
+    revisao = models.PositiveSmallIntegerField('versão', default=1)
     history = HistoricalRecords()
 
     class Meta:
@@ -256,6 +268,11 @@ class ItemEntrega(models.Model):
                                      validators=[MinValueValidator(0)])
     fonte = models.CharField(max_length=200, blank=True, help_text='Arquivo e célula de onde veio.')
     motivo = models.CharField('motivo do ajuste', max_length=250, blank=True)
+    importacao = models.ForeignKey(Importacao, on_delete=models.PROTECT, null=True, blank=True, related_name='itens',
+                                   help_text='Planilha (e versão) de onde veio a quantidade original.')
+    multiplicador = models.CharField(max_length=10, blank=True, help_text='Coluna da planilha da SMED (ex.: 2 = "2 X").')
+    unidade_fonte = models.CharField('unidade na planilha', max_length=20, blank=True)
+    quantidade_fonte = models.CharField('valor armazenado na planilha', max_length=40, blank=True)
     history = HistoricalRecords()
 
     class Meta:
@@ -266,6 +283,143 @@ class ItemEntrega(models.Model):
 
     def __str__(self):
         return f'{self.produto} {self.quantidade}'
+
+
+class LoteSmed(models.Model):
+    """Planilhas da SMED recebidas juntas para uma competência (ex.: e-mail "Planilhas de entrega Outubro")."""
+
+    PENDENTE, APLICADO, DESCARTADO = 'pendente', 'aplicado', 'descartado'
+    STATUS = [(PENDENTE, 'Em conferência'), (APLICADO, 'Aplicado à programação'), (DESCARTADO, 'Descartado')]
+
+    rede = models.ForeignKey(Rede, on_delete=models.PROTECT, related_name='lotes_smed')
+    competencia = models.DateField('competência', help_text='Primeiro dia do mês.')
+    descricao = models.CharField('fonte', max_length=250, blank=True, help_text='Ex.: e-mail de 24/09/2026.')
+    status = models.CharField(max_length=20, choices=STATUS, default=PENDENTE)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    aplicado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name='+')
+    aplicado_em = models.DateTimeField(null=True, blank=True)
+    resumo = models.JSONField(default=dict, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Lote de planilhas da SMED'
+        verbose_name_plural = 'Lotes de planilhas da SMED'
+        ordering = ['-criado_em']
+
+    def __str__(self):
+        return f'{self.competencia:%m/%Y} — {self.descricao or "lote " + str(self.pk)}'
+
+
+class DecisaoColuna(models.Model):
+    """Coluna (multiplicador) e arredondamento escolhidos por uma pessoa para uma data PENDENTE de uma planilha."""
+
+    ARMAZENADO, INTEIRO = 'armazenado', 'inteiro_mais_proximo'
+    ARREDONDAMENTOS = [(ARMAZENADO, 'Valor armazenado na planilha, sem arredondar'),
+                       (INTEIRO, 'Inteiro mais próximo por escola (meio para cima)')]
+
+    importacao = models.ForeignKey(Importacao, on_delete=models.PROTECT, related_name='decisoes')
+    data = models.DateField()
+    multiplicador = models.CharField(max_length=10)
+    arredondamento = models.CharField(max_length=30, choices=ARREDONDAMENTOS, default=ARMAZENADO)
+    motivo = models.CharField(max_length=250)
+    decidido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    decidido_em = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Decisão de coluna'
+        verbose_name_plural = 'Decisões de coluna'
+        constraints = [models.UniqueConstraint(fields=['importacao', 'data'], name='uma_decisao_por_data')]
+
+    def __str__(self):
+        return f'{self.importacao} {self.data:%d/%m}: {self.multiplicador} X'
+
+
+class NomeProduto(models.Model):
+    """Nome do produto numa planilha (ex.: "TEMPERO") ligado ao cadastro, confirmado por uma pessoa."""
+
+    rede = models.ForeignKey(Rede, on_delete=models.PROTECT, related_name='nomes_de_produto')
+    nome = models.CharField(max_length=120)
+    nome_normalizado = models.CharField(max_length=120, editable=False)
+    produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, related_name='+')
+    confirmado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    confirmado_em = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Nome de produto nas planilhas'
+        verbose_name_plural = 'Nomes de produto nas planilhas'
+        constraints = [models.UniqueConstraint(fields=['rede', 'nome_normalizado'], name='nome_de_produto_unico')]
+
+    def save(self, *args, **kwargs):
+        self.nome_normalizado = normalizar(self.nome)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'{self.nome} → {self.produto}'
+
+
+class AlteracaoSemana(models.Model):
+    """Documento da SMED que muda uma semana (ex.: o .doc de 21/10 para 26/10). Guardado como veio, com hash."""
+
+    rede = models.ForeignKey(Rede, on_delete=models.PROTECT, related_name='alteracoes')
+    data = models.DateField('semana')
+    documento = models.FileField(upload_to='recibos/alteracoes/%Y/')
+    nome_original = models.CharField(max_length=255)
+    sha256 = models.CharField(max_length=64)
+    fonte = models.CharField(max_length=250, help_text='Ex.: e-mail da SMED de 21/10/2026.')
+    criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    criada_em = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Alteração da semana'
+        verbose_name_plural = 'Alterações das semanas'
+        ordering = ['-data', '-criada_em']
+        constraints = [models.UniqueConstraint(fields=['rede', 'sha256'], name='alteracao_unica_por_documento')]
+
+    def __str__(self):
+        return f'{self.data:%d/%m/%Y} — {self.nome_original}'
+
+
+class AlteracaoItem(models.Model):
+    """Uma determinação do documento, lançada à mão. Proposta até alguém aplicar (ou descartar)."""
+
+    CANCELAR_PRODUTO, REDUZIR, FIXAR, CANCELAR_ESCOLA, OBSERVAR = (
+        'cancelar_produto', 'reduzir', 'fixar', 'cancelar_escola', 'observar')
+    TIPOS = [(CANCELAR_PRODUTO, 'Cancelar um produto na escola'), (REDUZIR, 'Reduzir proporcionalmente'),
+             (FIXAR, 'Entregar uma quantidade fixa'), (CANCELAR_ESCOLA, 'Cancelar a entrega da escola'),
+             (OBSERVAR, 'Só registrar (divergência/observação)')]
+    PROPOSTA, APLICADA, DESCARTADA = 'proposta', 'aplicada', 'descartada'
+    STATUS = [(PROPOSTA, 'Proposta'), (APLICADA, 'Aplicada'), (DESCARTADA, 'Descartada')]
+
+    alteracao = models.ForeignKey(AlteracaoSemana, on_delete=models.PROTECT, related_name='itens')
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    escola = models.ForeignKey(Escola, on_delete=models.PROTECT, related_name='+')
+    modalidade = models.ForeignKey(Modalidade, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    fator = models.DecimalField('fator (reduzir)', max_digits=6, decimal_places=4, null=True, blank=True,
+                                help_text='Ex.: 0,5 = metade.')
+    quantidade = models.DecimalField('quantidade (fixar)', max_digits=10, decimal_places=3, null=True, blank=True)
+    texto = models.CharField('trecho do documento', max_length=300)
+    status = models.CharField(max_length=20, choices=STATUS, default=PROPOSTA)
+    antes = models.JSONField(default=dict, blank=True)
+    depois = models.JSONField(default=dict, blank=True)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    decidido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name='+')
+    decidido_em = models.DateTimeField(null=True, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Determinação da alteração'
+        verbose_name_plural = 'Determinações das alterações'
+        ordering = ['alteracao', 'pk']
+
+    def __str__(self):
+        return f'{self.get_tipo_display()}: {self.escola}' + (f' — {self.produto}' if self.produto_id else '')
 
 
 class DocumentosSemana(models.Model):

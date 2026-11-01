@@ -20,6 +20,11 @@
 <select name="programa"><option value="">— existente —</option>{% for p in programas %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select> ou <input name="novo_programa" size="12" placeholder="novo programa"> <input name="motivo" required minlength="10" placeholder="Por quê" size="18"> <button class="btn btn-secondary btn-sm">Definir</button></form>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
 
+<h2>Rotas por modalidade a conferir</h2>
+<p class="discreto">Regra do sistema: a rota é do vínculo escola + modalidade (o mesmo prédio pode ir em rotas diferentes por modalidade); uma entrega pode trocar a rota só naquela data. A lista abaixo não diz que algo está errado: só que difere da rota da escola.</p>
+<div class="card card-tabela tabela"><table><thead><tr><th>Escola</th><th>Modalidade</th><th>Rota da modalidade</th><th>Rota da escola</th></tr></thead><tbody>
+{% for v in rotas %}<tr><td>{{ v.escola }}</td><td>{{ v.modalidade }}</td><td>{{ v.rota.numero }}</td><td>{{ v.escola.rota_padrao.numero }}</td></tr>{% empty %}<tr><td colspan="4" class="vazio">Nenhuma diferença.</td></tr>{% endfor %}</tbody></table></div>
+
 <h2>Semana de {{ data|date:"d/m/Y"|default:"—" }}: preços e unidades</h2>
 <form method="get" class="filtros"><input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="date" name="data" value="{{ data|date:'Y-m-d' }}"> <button class="btn btn-secondary btn-sm">Ver</button></form>
 {% for f in sem_preco %}<div class="card"><strong>Sem preço:</strong> {{ f.produto }} em {{ f.modalidade }} ({{ f.escolas|length }} escola(s): {{ f.escolas|join:", "|truncatechars:160 }}). O preço de outra modalidade não é usado no lugar.

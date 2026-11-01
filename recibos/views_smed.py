@@ -203,7 +203,8 @@ def configuracao(request):
     return render(request, 'recibos/configuracao.html', {
         **AREA, 'aba': 'configuracao', 'rede': rede, 'data': dia, 'grupos': ss.grupos_sem_modalidade(rede),
         'modalidades': rede.modalidades.select_related('programa_entrega'), 'programas': ProgramaEntrega.objects.all(),
-        'sem_preco': sem_preco, 'sem_unidade': sem_unidade, 'pode_configurar': pode(request.user, 'recibos.configurar')})
+        'sem_preco': sem_preco, 'sem_unidade': sem_unidade, 'rotas': ss.rotas_a_conferir(rede),
+        'pode_configurar': pode(request.user, 'recibos.configurar')})
 
 
 @requer('recibos.ver')
@@ -218,3 +219,29 @@ def trilha(request):
         resposta['Content-Disposition'] = f'attachment; filename="trilha_{dia:%Y%m%d}.csv"'
         return resposta
     return render(request, 'recibos/trilha.html', {**AREA, 'aba': 'trilha', 'rede': rede, 'data': dia, 'linhas': linhas})
+
+
+@requer('recibos.ver')
+def documentos(request):
+    """Empenhos e NFs por semana e modalidade, com a fonte e a conferência contra as notas do sistema."""
+    from .models import DocumentosSemana
+    rede = _rede(request)
+    dia = _data_get(request, Entrega.objects.filter(rede=rede).order_by('-data').values_list('data', flat=True).first())
+    if request.method == 'POST':
+        if not pode(request.user, 'recibos.preparar'):
+            raise Http404
+        try:
+            ss.registrar_documentos(rede, dia, get_object_or_404(Modalidade, pk=request.POST.get('modalidade'), rede=rede),
+                                    request.POST.get('empenhos'), request.POST.get('notas'), request.POST.get('fonte'),
+                                    request.user)
+            messages.success(request, 'Empenhos e NFs registrados (com fonte).')
+        except ValidationError as erro:
+            _erro(request, erro)
+        return redirect(f'{request.path}?rede={rede.codigo}&data={dia.isoformat()}')
+    usadas = set(Entrega.objects.filter(rede=rede, data=dia).values_list('modalidade_id', flat=True)) if dia else set()
+    linhas = []
+    for m in rede.modalidades.filter(pk__in=usadas):
+        doc = DocumentosSemana.objects.filter(rede=rede, data=dia, modalidade=m).first()
+        linhas.append({'modalidade': m, 'doc': doc, 'conferencia': ss.conferir_documentos(doc) if doc else []})
+    return render(request, 'recibos/documentos.html', {**AREA, 'aba': 'documentos', 'rede': rede, 'data': dia,
+                                                       'linhas': linhas, 'pode_preparar': pode(request.user, 'recibos.preparar')})

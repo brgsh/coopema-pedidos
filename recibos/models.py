@@ -173,6 +173,9 @@ class PrecoRede(models.Model):
 
     rede = models.ForeignKey(Rede, on_delete=models.PROTECT, related_name='precos')
     produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, related_name='precos_de_rede')
+    modalidade = models.ForeignKey('Modalidade', on_delete=models.PROTECT, null=True, blank=True, related_name='precos',
+                                   help_text='Em branco: vale para todas as modalidades da rede. Preenchido: só para esta '
+                                             '(e tem prioridade). Preço de uma modalidade nunca é usado em outra.')
     unidade = models.CharField('unidade no recibo', max_length=10, help_text='Como sai no recibo: KG, UN...')
     unidades_aceitas = models.JSONField(
         'unidades aceitas das planilhas', default=list, blank=True,
@@ -187,7 +190,9 @@ class PrecoRede(models.Model):
         verbose_name = 'Preço contratado'
         verbose_name_plural = 'Preços contratados'
         ordering = ['rede', 'produto__nome', '-inicio']
-        constraints = [models.UniqueConstraint(fields=['rede', 'produto', 'inicio'], name='preco_de_rede_unico')]
+        constraints = [models.UniqueConstraint(fields=['rede', 'produto', 'modalidade', 'inicio'], name='preco_de_rede_unico'),
+                       models.UniqueConstraint(fields=['rede', 'produto', 'inicio'], condition=Q(modalidade__isnull=True),
+                                               name='preco_geral_de_rede_unico')]
 
     def __str__(self):
         return f'{self.produto} {self.unidade} R$ {self.preco} desde {self.inicio:%d/%m/%Y}'

@@ -72,9 +72,15 @@ def publicar_modelo(modelo, usuario):
 
 # ─── Montagem dos dados ──────────────────────────────────────────────────────
 
-def preco_vigente(rede, produto, data):
-    return (PrecoRede.objects.filter(rede=rede, produto=produto, inicio__lte=data)
-            .filter(Q(fim__isnull=True) | Q(fim__gte=data)).order_by('-inicio').first())
+def preco_vigente(rede, produto, data, modalidade=None):
+    """Preço da modalidade (se houver) ou o geral da rede. Nunca o de OUTRA modalidade."""
+    precos = (PrecoRede.objects.filter(rede=rede, produto=produto, inicio__lte=data)
+              .filter(Q(fim__isnull=True) | Q(fim__gte=data)).order_by('-inicio'))
+    if modalidade is not None:
+        especifico = precos.filter(modalidade=modalidade).first()
+        if especifico:
+            return especifico
+    return precos.filter(modalidade__isnull=True).first()
 
 
 def catalogo_da_semana(rede, data):
@@ -99,7 +105,7 @@ def montar(entrega, modelo, catalogo, documentos):
     unidades_fonte = {i.produto_id: i.unidade_fonte for i in entrega.itens.all() if i.quantidade > 0 and i.unidade_fonte}
     itens, total = [], Decimal('0')
     for produto in catalogo:
-        preco = preco_vigente(rede, produto, data)
+        preco = preco_vigente(rede, produto, data, entrega.modalidade)
         qtd = quantidades.get(produto.pk)
         linha = {'produto': produto.nome.upper(), 'unidade': preco.unidade if preco else '',
                  'preco': str(preco.preco) if preco else None,
@@ -107,7 +113,8 @@ def montar(entrega, modelo, catalogo, documentos):
         if qtd is not None:
             fonte = unidades_fonte.get(produto.pk)
             if preco is None:
-                pendencias.append(f'{produto}: sem preço contratado vigente em {data:%d/%m/%Y}.')
+                pendencias.append(f'{produto}: sem preço contratado vigente em {data:%d/%m/%Y} para {entrega.modalidade} '
+                                  '(nem preço geral da rede).')
             elif fonte and fonte != preco.unidade.upper() and fonte not in [u.upper() for u in (preco.unidades_aceitas or [])]:
                 pendencias.append(f'{produto}: a planilha da SMED está em {fonte} e o preço em {preco.unidade}. '
                                   f'Declare a equivalência no preço (unidades aceitas) ou corrija a unidade.')

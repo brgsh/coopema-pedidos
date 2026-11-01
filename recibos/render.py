@@ -183,6 +183,8 @@ def _via_municipal(f, dados, rotulo, t, linhas, config):
         if item.get('preco') is not None:
             f.texto(445.3, topo + 0.8, 6.2, 'R$')
             f.texto(506.2, topo + 0.8, 6.2, reais(item['preco']), 'dir')
+        elif item.get('quantidade') is not None:   # só aparece em prévia: recibo sem preço não é emitido
+            f.texto(475.5, topo + 0.8, 6.2, 'SEM PREÇO', 'centro')
         if item.get('total') is not None:
             f.texto(514.0, topo + 0.8, 6.2, 'R$')
             f.texto(572.4, topo + 0.8, 6.2, reais(item['total']), 'dir')

@@ -24,7 +24,7 @@ from . import importacao as imp
 from . import servicos, smed
 from . import smed_servicos as ss
 from .models import (AlteracaoItem, DecisaoColuna, Entrega, Escola, Importacao, ItemEntrega, LoteSmed, Modalidade,
-                     ModeloRecibo, PrecoRede, Recibo)
+                     ModeloRecibo, PrecoRede, Recibo, VinculoModalidade)
 from .tests import MIDIA, Base
 
 OUTUBRO = date(2026, 10, 1)
@@ -475,6 +475,8 @@ class PontaAPontaRealTests(Base):
         from openpyxl.utils import column_index_from_string
         from .models import normalizar
         rede = self.rede
+        # só o roteiro real: as escolas sintéticas da Base ocupariam posições no bloco de numeração
+        VinculoModalidade.objects.filter(escola__in=[self.alfa, self.beta, self.gama]).delete()
         consolidado = _real('referencias/Recibos - 26-10.xlsx')
         i_cad, _ = imp.receber_arquivo(rede, 'cadastros', 'Recibos - 26-10.xlsx', consolidado, self.adm)
         plano = imp.planejar_cadastros(rede, imp.ler_cadastros(consolidado))
@@ -505,7 +507,7 @@ class PontaAPontaRealTests(Base):
             escola = imp.achar_escola(rede, gabarito[normalizar(n['nome'])])
             acertos += bool(n['sugestoes'] and n['sugestoes'][0] == escola)
             imp.confirmar_nome(rede, n['nome'], escola, self.adm)
-        self.assertEqual(acertos, 74, '1ª sugestão certa em 74 de 75 (CEI Santo Aníbal é a exceção)')
+        self.assertEqual(acertos, 75, '1ª sugestão certa em todas (CEI Santo Aníbal incluída) — e ainda assim confirmada à mão')
         ss.descartar_arquivo(lote.arquivos.get(nome_original='EMEFS BATATA DOCE.xlsx'), self.adm, 'data 04/05/2026 fora de outubro')
         alface = lote.arquivos.get(nome_original='EMEFS ALFACE.xlsx')
         for c in alface.resumo['leitura']['cronograma']:
@@ -550,3 +552,40 @@ class PontaAPontaRealTests(Base):
         esperados = servicos.recibos_esperados(rede, date(2026, 10, 26))['itens']
         self.assertFalse([e for e in esperados if e['entrega'].escola.nome.startswith(('EMEF Bonsucesso', 'EMEF Jerônimo'))],
                          'sem alface (único item da semana), Bonsucesso e Jerônimo não têm recibo')
+        # emissão: preços da aba PREÇO (dado de referência do ensaio), empenhos/NFs da aba PEDIDOS, numeração 6505
+        from .models import DocumentosSemana, ModeloRecibo, SequenciaRecibo
+        for linha in range(2, 15):
+            nome, unidade, preco = (wv['PREÇO'].cell(linha, k).value for k in (1, 2, 3))
+            if nome and preco is not None:
+                produto, _ = Produto.objects.get_or_create(nome=nome, defaults={'unidade': unidade.lower()})
+                p = PrecoRede.objects.filter(rede=rede, produto=produto, modalidade__isnull=True).first()  # Base já tem alface e beterraba
+                if p is None:
+                    p = ss.cadastrar_preco(rede, produto, None, unidade, str(preco), date(2026, 1, 1), self.direcao, 'aba PREÇO do consolidado')
+                self.assertEqual((p.preco, p.unidade), (D(str(preco)), unidade))
+                if unidade == 'UN':
+                    ss.aceitar_unidade(p, 'MOLHO', self.direcao, 'NF-e da SMED faturam em UN')
+        rotulos_doc = {'FILANTRÓPICAS': ['filantropica-i', 'filantropica-ii'], 'EMEF': ['emef'], 'EMEIS': ['emei'],
+                       'QUILOMBOLAS': ['quilombolas'], 'EJA': ['eja']}
+        for d in lido['documentos']:
+            for codigo in rotulos_doc[d['rotulo']]:
+                DocumentosSemana.objects.update_or_create(rede=rede, data=date(2026, 10, 26), modalidade=self.m[codigo],
+                                                          defaults={'empenhos': d['empenhos'], 'notas': d['notas']})
+        SequenciaRecibo.objects.filter(rede=rede).update(proximo=6505)   # a Base já cria a numeração (modo roteiro)
+        self.publicar()
+        emitidos, pulados = servicos.emitir(rede, date(2026, 10, 26), self.adm)
+        self.assertEqual((len(emitidos), len(pulados)), (96, 6))
+        self.assertTrue(all('TEMPERO VERDE: sem preço' in m for _, m in pulados), 'os 6 da EJA esperam o preço')
+        numero_excel = {}
+        for aba in ('RECIBOS', 'EJA'):
+            r0 = 0
+            while wv[aba].cell(r0 + 6, 2).value:
+                escola = imp.achar_escola(rede, ' '.join(str(wv[aba].cell(r0 + 6, 2).value).split()))
+                if escola:   # blocos do Excel sem escola do roteiro desta semana ficam de fora
+                    numero_excel[(escola.nome, aba == 'EJA')] = wv[aba].cell(r0 + 4, 11).value
+                r0 += 69
+        self.assertEqual({r.numero for r in emitidos},
+                         {numero_excel[(r.escola.nome, r.modalidade.codigo == 'eja')] for r in emitidos})
+        aires = E('EMEF Antônio Aires')
+        emef = next(r for r in emitidos if r.escola == aires)
+        eja = next(e for e in esperados if e['entrega'].escola == aires and e['entrega'].modalidade.codigo == 'eja')
+        self.assertEqual((emef.numero, emef.dados['rota'], eja['dados']['rota']), (6591, 3, 4))

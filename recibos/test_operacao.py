@@ -126,9 +126,12 @@ class MapeamentosTests(Base):
 @override_settings(MEDIA_ROOT=MIDIA)
 class UnidadePrecoTests(Base):
     def test_equivalencia_explicita_por_preco_e_nunca_kg(self):
-        preco = PrecoRede.objects.get(produto=self.alface)
+        espinafre = Produto.objects.create(nome='ESPINAFRE', unidade='maço')
+        preco = PrecoRede.objects.create(rede=self.rede, produto=espinafre, unidade='UN', preco=D('4.04'), inicio=date(2026, 1, 1))
         with self.assertRaisesMessage(ValidationError, 'Quilo não é convertido'):
             ss.aceitar_unidade(preco, 'KG', self.direcao, 'tentativa de converter quilo')
+        with self.assertRaisesMessage(ValidationError, 'não aprovada'):   # alface não está na decisão de 01/11/2026
+            ss.aceitar_unidade(PrecoRede.objects.get(produto=self.alface), 'MOLHOS', self.direcao, 'fora do escopo aprovado')
         ss.aceitar_unidade(preco, 'MOLHOS', self.direcao, 'NF-e da SMED faturam em UN (ex.: 32565533)')
         preco.refresh_from_db()
         self.assertEqual(preco.unidades_aceitas, ['MOLHO'])

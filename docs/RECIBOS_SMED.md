@@ -150,3 +150,14 @@ uma página por recibo. Diferenças concretas:
 3. Logo: arquivo do sistema, não a imagem embutida no PDF original.
 4. A 3ª via (EMPRESA) mostra o rótulo "Nº RECIBO" (no original só o número).
 5. Legibilidade após impressão física não foi verificada (só em tela, 300 dpi): depende da COOPEMA imprimir a prévia.
+
+## 7. Decisões do gestor de 01/11/2026 (o que foi implementado e onde)
+
+| Decisão | Implementação | Escopo / o que NÃO faz |
+|---|---|---|
+| Alface EMEFS: coluna 1 X, inteiro por escola, meio para cima | `smed_servicos.aplicar_regra_alface_emefs(importacao, usuario)`: grava `DecisaoColuna` (1 X, `INTEIRO`, motivo citando a decisão, operador) nas datas pendentes e nas automáticas da 1 X com fração. O item guarda o bruto (`quantidade_fonte`) e o arredondado (`quantidade`). | Só planilha ALFACE do grupo EMEFS, ainda não aplicada. Data automática em outra coluna (2 X) fica como está. Nada é redistribuído; recibo emitido não muda. |
+| Rótulos de grupo → modalidade | `manage.py aplicar_decisoes_gestor` (simulação por padrão; `--executar --usuario`) via `confirmar_rotulo`, com histórico. | Mapeamento operacional. **Não** define programa fiscal da NF-e (segue vazio e bloqueia a emissão). |
+| 1 MOLHO = 1 UN | `EQUIVALENCIAS_APROVADAS` (rede SMED Gravataí × ESPINAFRE, TEMPERO VERDE); `aceitar_unidade` recusa qualquer outro par/produto/rede. | Vale só sobre preço já cadastrado; não cria nem supre preço (TEMPERO VERDE segue sem preço). |
+| Antônio Aires: rota 3 em EMEF e EJA | `smed_servicos.definir_rota_do_vinculo` (histórico; entregas sem recibo que seguiam a rota antiga acompanham; emitidas e trocas manuais ficam) e o mesmo comando com `--escola-aires=ID` (chave interna; sem ID só lista candidatas). | Rota-padrão da escola e as demais escolas não mudam. Reimportar o cadastro não volta a rota (o vínculo existente não é sobrescrito). |
+| Numeração sem volta | `SequenciaRecibo.save` recusa "próximo" ≤ maior número emitido/anulado ou reservado em bloco de semana. | O início real não foi escolhido: o Excel de 26/10 usou 6505–6608 (RECIBOS 6505–6602, EJA 6603–6608, sem repetição nem lacuna); falta confirmar o último número impresso depois de 26/10. |
+| Modelo municipal 3 vias A4 | Sem mudança: prévia disponível; modelo segue **rascunho** até a conferência física. | Modelo estadual não existe. |

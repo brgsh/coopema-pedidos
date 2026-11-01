@@ -16,6 +16,7 @@ Separação de conceitos (nada disto é deduzido do nome da escola):
 import unicodedata
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
@@ -507,6 +508,21 @@ class SequenciaRecibo(models.Model):
 
     def __str__(self):
         return f'{self.rede}: próximo {self.proximo}'
+
+    def numero_mais_alto_ocupado(self):
+        """Maior número já usado (recibo, emitido ou anulado) ou reservado (bloco de semana) nesta rede."""
+        ocupados = list(Recibo.objects.filter(rede_id=self.rede_id).values_list('numero', flat=True).order_by('-numero')[:1])
+        ocupados += [b.inicio + b.quantidade - 1 for b in NumeracaoSemana.objects.filter(rede_id=self.rede_id)
+                     if b.quantidade]
+        return max(ocupados, default=None)
+
+    def save(self, *args, **kwargs):
+        # Sem volta: o próximo número nunca cai sobre número já emitido ou reservado (nem por Admin).
+        ocupado = self.numero_mais_alto_ocupado()
+        if ocupado is not None and self.proximo <= ocupado:
+            raise ValidationError(f'O próximo número ({self.proximo}) cairia sobre números já usados ou reservados '
+                                  f'(até {ocupado}). Use {ocupado + 1} ou mais.')
+        super().save(*args, **kwargs)
 
 
 class NumeracaoSemana(models.Model):

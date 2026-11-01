@@ -512,8 +512,9 @@ class PontaAPontaRealTests(Base):
         self.assertEqual(acertos, 75, '1ª sugestão certa em todas (CEI Santo Aníbal incluída) — e ainda assim confirmada à mão')
         ss.descartar_arquivo(lote.arquivos.get(nome_original='EMEFS BATATA DOCE.xlsx'), self.adm, 'data 04/05/2026 fora de outubro')
         alface = lote.arquivos.get(nome_original='EMEFS ALFACE.xlsx')
-        for c in alface.resumo['leitura']['cronograma']:
-            ss.decidir_coluna(alface, date.fromisoformat(c['data']), '1', DecisaoColuna.INTEIRO, 'inteiro mais próximo, como a COOPEMA', self.adm)
+        regra = ss.aplicar_regra_alface_emefs(alface, self.adm)   # decisão do gestor de 01/11/2026
+        self.assertEqual(sum(feito for *_, feito in regra), 3, regra)
+        self.assertEqual({(d.multiplicador, d.arredondamento) for d in alface.decisoes.all()}, {('1', DecisaoColuna.INTEIRO)})
         self.assertEqual(ss.planejar_lote(lote)['pendencias'], [])
         ss.aplicar_lote(lote, self.adm)
         lote2, _ = ss.receber_lote(rede, OUTUBRO, [('EMEFS BATATA DOCE.xlsx', _real('correcao_2026-09-30/EMEFS BATATA DOCE.xlsx'))],
@@ -564,8 +565,11 @@ class PontaAPontaRealTests(Base):
                 if p is None:
                     p = ss.cadastrar_preco(rede, produto, None, unidade, str(preco), date(2026, 1, 1), self.direcao, 'aba PREÇO do consolidado')
                 self.assertEqual((p.preco, p.unidade), (D(str(preco)), unidade))
-                if unidade == 'UN':
-                    ss.aceitar_unidade(p, 'MOLHO', self.direcao, 'NF-e da SMED faturam em UN')
+                if unidade == 'UN' and ss.equivalencia_aprovada(rede, produto, 'MOLHO', 'UN'):   # só ESPINAFRE e TEMPERO VERDE
+                    ss.aceitar_unidade(p, 'MOLHO', self.direcao, 'decisão do gestor de 01/11/2026')
+                elif unidade == 'UN':
+                    with self.assertRaises(ValidationError, msg=nome):
+                        ss.aceitar_unidade(p, 'MOLHO', self.direcao, 'fora do escopo aprovado')
         rotulos_doc = {'FILANTRÓPICAS': ['filantropica-i', 'filantropica-ii'], 'EMEF': ['emef'], 'EMEIS': ['emei'],
                        'QUILOMBOLAS': ['quilombolas'], 'EJA': ['eja']}
         for d in lido['documentos']:
@@ -608,3 +612,27 @@ class PontaAPontaRealTests(Base):
         emef = next(r for r in emitidos if r.escola == aires)
         eja = next(e for e in esperados if e['entrega'].escola == aires and e['entrega'].modalidade.codigo == 'eja')
         self.assertEqual((emef.numero, emef.dados['rota'], eja['dados']['rota']), (6591, 3, 4))
+        # decisão do gestor de 01/11/2026: Antônio Aires na rota 3 também na EJA (escola indicada pela chave interna)
+        por_rota = lambda: servicos.consolidacoes(servicos.recibos_esperados(rede, date(2026, 10, 26))['itens'])['por_rota']
+        qtd_rota = lambda: {k: sum(i.quantidade for i in ItemEntrega.objects.filter(
+            entrega__data=date(2026, 10, 26), entrega__status='programada', entrega__rota__numero=k)) for k in range(1, 6)}
+        antes, qtd_antes = por_rota(), qtd_rota()
+        qtd_eja = sum(i.quantidade for i in ItemEntrega.objects.filter(entrega=eja['entrega']))
+        saida = io.StringIO()
+        from django.core.management import call_command
+        call_command('aplicar_decisoes_gestor', '--executar', '--usuario', self.direcao.username,
+                     '--escola-aires', str(aires.pk), stdout=saida)
+        vinc = {v.modalidade.codigo: v.rota.numero for v in aires.vinculos.select_related('modalidade', 'rota')}
+        self.assertEqual(vinc, {'emef': 3, 'eja': 3}, saida.getvalue())
+        eja['entrega'].refresh_from_db()
+        self.assertEqual(eja['entrega'].rota.numero, 3, 'a entrega de 26/10 da EJA (sem recibo) acompanha')
+        emef.refresh_from_db()
+        self.assertEqual((emef.numero, emef.dados['rota']), (6591, 3), 'o recibo emitido não muda')
+        qtd_depois = qtd_rota()
+        self.assertEqual({k: qtd_depois[k] - qtd_antes[k] for k in qtd_antes if qtd_depois[k] != qtd_antes[k]},
+                         {3: qtd_eja, 4: -qtd_eja}, 'só a EJA da Antônio Aires sai da 4 e entra na 3')
+        depois = por_rota()
+        self.assertEqual({k for k in set(antes) | set(depois) if antes.get(k) != depois.get(k)} <= {3, 4}, True)
+        self.assertEqual(sum(antes.values()), sum(depois.values()))
+        self.assertEqual(sum(1 for v in VinculoModalidade.objects.filter(escola__rede=rede).exclude(escola=aires)
+                             if v.history.filter(history_user=self.direcao).exists()), 0, 'outras escolas intocadas')

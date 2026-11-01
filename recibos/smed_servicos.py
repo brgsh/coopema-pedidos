@@ -189,6 +189,37 @@ def decidir_coluna(importacao, dia, multiplicador, arredondamento, motivo, usuar
     return decisao
 
 
+REGRA_ALFACE_EMEFS = ('Regra aprovada pelo gestor em 01/11/2026: ALFACE EMEFS, coluna 1 X, inteiro mais próximo por '
+                      'escola (meio para cima, ROUND_HALF_UP); sem redistribuir diferença.')
+
+
+def aplicar_regra_alface_emefs(importacao, usuario):
+    """
+    Aplica a regra aprovada só a planilha de ALFACE do grupo EMEFS, ainda pendente de aplicação: grava a decisão
+    (1 X, inteiro por escola) nas datas com coluna pendente e nas automáticas que já caíram na 1 X com valor fracionado.
+    Data automática em outra coluna (ex.: 2 X numa semana dobrada) não é tocada. Devolve [(data, situação, feito)].
+    """
+    leitura = importacao.resumo.get('leitura') or {}
+    if normalizar(leitura.get('grupo')) != 'emefs' or normalizar(leitura.get('produto')) != 'alface':
+        raise ValidationError('A regra aprovada vale só para a planilha de ALFACE das EMEFS.')
+    if '1' not in leitura.get('colunas', {}):
+        raise ValidationError('A planilha não tem a coluna 1 X.')
+    feitas = {d.data.isoformat() for d in importacao.decisoes.all()}
+    resultado = []
+    for item in leitura.get('cronograma', []):
+        fracionado = any(Decimal(e['valores']['1']['valor']) % 1 for e in leitura['escolas'] if e['valores'].get('1'))
+        if item['data'] in feitas:
+            resultado.append((item['data'], 'já decidida', False))
+        elif item['situacao'] == 'pendente' or (item.get('coluna_escolhida') == '1' and fracionado):
+            decidir_coluna(importacao, date.fromisoformat(item['data']), '1', DecisaoColuna.INTEIRO, REGRA_ALFACE_EMEFS,
+                           usuario)
+            resultado.append((item['data'], item['situacao'], True))
+        else:
+            resultado.append((item['data'], f'{item["situacao"]} na coluna {item.get("coluna_escolhida")} X: mantida',
+                              False))
+    return resultado
+
+
 def confirmar_produto(rede, nome, produto, usuario):
     if achar_produto(rede, nome) not in (None, produto):
         raise ValidationError(f'"{nome}" já corresponde a outro produto.')
@@ -487,6 +518,20 @@ def definir_programa_nfe(modalidade, programa, usuario, motivo):
     return modalidade
 
 
+# Equivalências de unidade aprovadas pelo gestor (01/11/2026), escopadas por rede e produto. Nenhuma outra existe:
+# qualquer par fora daqui é recusado. A equivalência não cria nem supre preço; só vale no preço já cadastrado.
+EQUIVALENCIAS_APROVADAS = {
+    ('MUNICIPAL_GRAVATAI', 'MOLHO', 'UN'): ('ESPINAFRE', 'TEMPERO VERDE'),
+}
+
+
+def equivalencia_aprovada(rede, produto, unidade_planilha, unidade_preco):
+    unidade_planilha = UNIDADES.get(normalizar(unidade_planilha).upper(), normalizar(unidade_planilha).upper())
+    unidade_preco = UNIDADES.get(normalizar(unidade_preco).upper(), normalizar(unidade_preco).upper())
+    produtos = EQUIVALENCIAS_APROVADAS.get((rede.codigo, unidade_planilha, unidade_preco), ())
+    return normalizar(produto.nome) in {normalizar(p) for p in produtos}
+
+
 def aceitar_unidade(preco, unidade, usuario, motivo):
     """Equivalência EXPLÍCITA daquele preço (produto × modalidade × vigência) com uma unidade da planilha."""
     motivo = _motivo(motivo)
@@ -495,11 +540,45 @@ def aceitar_unidade(preco, unidade, usuario, motivo):
         return preco
     if {unidade, preco.unidade.upper()} & {'KG'}:
         raise ValidationError('Quilo não é convertido em unidade (nem o contrário).')
+    if not equivalencia_aprovada(preco.rede, preco.produto, unidade, preco.unidade):
+        raise ValidationError(f'Equivalência {unidade} = {preco.unidade.upper()} não aprovada para {preco.produto} '
+                              f'({preco.rede}). Aprovadas: 1 MOLHO = 1 UN só para ESPINAFRE e TEMPERO VERDE da SMED '
+                              'Gravataí (decisão do gestor de 01/11/2026).')
     if unidade not in [u.upper() for u in preco.unidades_aceitas or []]:
         preco.unidades_aceitas = list(preco.unidades_aceitas or []) + [unidade]
         preco._change_reason, preco._history_user = f'aceita {unidade}: {motivo}'[:100], usuario
         preco.save()
     return preco
+
+
+def definir_rota_do_vinculo(vinculo, rota, usuario, motivo):
+    """
+    Rota-padrão da escola NAQUELA modalidade (o vínculo), com histórico. As entregas desse vínculo que seguiam a rota
+    antiga e não têm recibo emitido passam para a nova; entrega com recibo emitido ou com troca manual de rota fica como
+    está (e é listada). A rota-padrão da escola e os outros vínculos não mudam.
+    """
+    motivo = _motivo(motivo)
+    if rota.rede_id != vinculo.escola.rede_id:
+        raise ValidationError('A rota é de outra rede.')
+    with transaction.atomic():
+        v = VinculoModalidade.objects.select_for_update().select_related('escola').get(pk=vinculo.pk)
+        antiga = v.rota if v.rota_id else v.escola.rota_padrao
+        if v.rota_id != rota.pk:
+            v.rota = rota
+            v._change_reason, v._history_user = f'rota {rota.numero}: {motivo}'[:100], usuario
+            v.save()
+        movidas, mantidas = [], []
+        for e in Entrega.objects.filter(escola=v.escola, modalidade=v.modalidade).exclude(rota=rota).order_by('data'):
+            if e.recibos.filter(status=Recibo.EMITIDO).exists():
+                mantidas.append((e, 'recibo emitido'))
+            elif antiga is None or e.rota_id != antiga.pk:
+                mantidas.append((e, f'rota {e.rota.numero if e.rota_id else "—"} trocada à mão'))
+            else:
+                e.rota = rota
+                e._change_reason, e._history_user = f'rota {rota.numero} (vínculo): {motivo}'[:100], usuario
+                e.save()
+                movidas.append(e)
+    return {'vinculo': v, 'antes': antiga, 'depois': rota, 'movidas': movidas, 'mantidas': mantidas}
 
 
 def cadastrar_preco(rede, produto, modalidade, unidade, preco, inicio, usuario, motivo):

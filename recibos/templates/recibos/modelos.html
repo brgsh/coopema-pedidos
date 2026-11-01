@@ -1,0 +1,12 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Modelos de recibo{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Modelos de recibo</h1><p>Um modelo por rede, versionado. Só o publicado emite; o rascunho serve para a prévia.</p></div></div>
+{% with aba='modelos' %}{% include 'recibos/_abas.html' %}{% endwith %}
+<div class="card card-tabela tabela"><table><thead><tr><th>Modelo</th><th>Rede</th><th>Versão</th><th>Situação</th><th>Layout</th><th>Publicado</th><th></th></tr></thead><tbody>
+{% for m in modelos %}<tr><td>{{ m.nome }}<br><span class="discreto">{{ m.observacoes }}</span></td><td>{{ m.rede }}</td><td>{{ m.versao }}</td><td>{{ m.get_status_display }}</td><td>{{ m.get_renderizador_display|default:"— (aguardando o modelo oficial)" }}</td>
+<td>{% if m.publicado_em %}{{ m.publicado_em|date:"d/m/Y H:i" }} — {{ m.publicado_por }}{% else %}—{% endif %}</td>
+<td>{% if m.renderizador %}<a class="btn btn-secondary btn-sm" target="_blank" href="{% url 'recibos_previa' %}?rede={{ m.rede.codigo }}&modelo={{ m.pk }}">Prévia com a última semana</a>{% endif %}
+{% if pode_publicar and m.renderizador and m.status != 'publicado' %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="modelo" value="{{ m.pk }}"><button class="btn btn-primary btn-sm" onclick="return confirm('Publicar? Depois disso este layout emite recibos.')">Publicar</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

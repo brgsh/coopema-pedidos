@@ -1,0 +1,22 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Conferir importação{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'recibos_importar' %}">← Importações</a><h1>{{ i.nome_original }}</h1><p>{{ i.get_tipo_display }} · {{ i.get_status_display }} · SHA-256 {{ i.sha256|truncatechars:20 }}</p></div></div>
+{% if erro %}<div class="aviso aviso-perigo">{{ erro }}</div>{% endif %}
+{% if plano %}
+{% if plano.pendencias %}<div class="aviso aviso-perigo"><strong>Pendências (impedem aplicar)</strong><ul>{% for p in plano.pendencias %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+{% if plano.conflitos %}<div class="aviso aviso-perigo"><strong>Conflitos</strong><ul>{% for p in plano.conflitos %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+{% if i.tipo == 'semana' and plano.nao_identificadas and i.status == 'pendente' %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="acao" value="nomes">
+  <strong>Escolas não identificadas</strong><p class="discreto">As sugestões são só sugestões (nome parecido). Confirme uma a uma; nada é juntado sozinho e fica registrado quem confirmou.</p>
+  {% for n in plano.nao_identificadas %}<div>"{{ n.nome }}" é: <select name="nome_{{ forloop.counter0 }}"><option value="">— não sei / deixar pendente —</option>{% for e in n.sugestoes %}<option value="{{ e.pk }}">{{ e }} (sugestão)</option>{% endfor %}<option disabled>──────────</option>{% for e in escolas %}<option value="{{ e.pk }}">{{ e }}</option>{% endfor %}</select></div>{% endfor %}
+  <div class="botoes"><button class="btn btn-primary">Confirmar os nomes escolhidos</button></div></form>{% endif %}
+{% if i.tipo == 'semana' %}<p>Semana {{ plano.semana|date:"d/m/Y" }} · {{ plano.novo|length }} entregas na planilha · {{ plano.mudancas|length }} diferença(s) com o sistema{% if plano.primeira_vez %} (primeira importação desta semana){% endif %}.</p>
+<div class="card card-tabela tabela"><table><thead><tr><th>Modalidade</th><th>Empenhos</th><th>NFs</th></tr></thead><tbody>{% for m, emp, nf in plano.documentos %}<tr><td>{{ m }}</td><td>{{ emp }}</td><td>{{ nf }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>{{ plano.linhas|length }} linhas com modalidade.</p>
+{% if plano.confirmar %}<div class="aviso aviso-atencao"><strong>Confirme</strong>Estes nomes parecem outra escola da lista (ex.: "– EJA"). Nada é juntado sem a sua decisão.</div>{% endif %}{% endif %}
+{% if i.status == 'pendente' %}<form method="post" class="card">{% csrf_token %}
+  {% if i.tipo == 'cadastros' %}{% for l in plano.confirmar %}<div>{{ l.escola }} <span class="discreto">(parecido com: {{ l.parecidas|join:", " }})</span>: <select name="decisao_{{ forloop.counter0 }}"><option value="">— decidir —</option><option value="nova">É outra escola (criar)</option>{% for p in l.parecidas %}<option value="igual:{{ p }}">É a mesma escola que "{{ p }}" (desta planilha)</option>{% endfor %}{% for e in escolas %}<option value="{{ e.pk }}">É a escola {{ e }} (já cadastrada)</option>{% endfor %}</select></div>{% endfor %}{% endif %}
+  {% if i.tipo == 'semana' and not plano.primeira_vez %}<input name="motivo" minlength="10" maxlength="250" placeholder="Motivo da nova versão (ex.: correção da SMED de 30/09)" style="width:28rem;">{% endif %}
+  <div class="botoes"><button class="btn btn-primary" name="acao" value="aplicar" {% if plano.pendencias or plano.conflitos %}disabled{% endif %}>Aplicar</button><button class="btn btn-secondary" name="acao" value="descartar">Descartar</button></div>
+</form>{% endif %}{% endif %}
+{% endblock %}

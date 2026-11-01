@@ -1,0 +1,15 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path('recibos/', views.painel, name='recibos'),
+    path('recibos/previa/', views.previa, name='recibos_previa'),
+    path('recibos/emitir/', views.emitir, name='recibos_emitir'),
+    path('recibos/imprimir/', views.imprimir, name='recibos_imprimir'),
+    path('recibos/<int:recibo_id>/anular/', views.anular, name='recibos_anular'),
+    path('recibos/entrega/<int:entrega_id>/', views.entrega, name='recibos_entrega'),
+    path('recibos/importar/', views.importar, name='recibos_importar'),
+    path('recibos/importacao/<int:importacao_id>/', views.importacao, name='recibos_importacao'),
+    path('recibos/modelos/', views.modelos, name='recibos_modelos'),
+]

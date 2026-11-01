@@ -1,0 +1,48 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Recibos de entrega{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Recibos de entrega</h1><p>{{ rede }} — semana de {{ data|date:"d/m/Y" }}</p></div></div>
+{% with aba='painel' %}{% include 'recibos/_abas.html' %}{% endwith %}
+<form method="get" class="filtros" style="flex-wrap:wrap;">
+  <select name="rede" aria-label="Rede">{% for r in redes %}<option value="{{ r.codigo }}" {% if r == rede %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+  <label>Semana <input type="date" name="data" value="{{ data|date:'Y-m-d' }}"></label>
+  <select name="modalidade" aria-label="Modalidade"><option value="">Todas as modalidades</option>{% for m in modalidades %}<option value="{{ m.pk }}" {% if request.GET.modalidade == m.pk|stringformat:'s' %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+  <select name="rota" aria-label="Rota"><option value="">Todas as rotas</option>{% for r in rotas %}<option value="{{ r.numero }}" {% if request.GET.rota == r.numero|stringformat:'s' %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+  <button class="btn btn-secondary">Ver</button>
+</form>
+{% if esperado.erro_modelo %}<div class="aviso aviso-perigo"><strong>Sem modelo para emitir</strong>{{ esperado.erro_modelo }} A prévia e a emissão ficam bloqueadas; nenhum modelo de outra rede é usado no lugar.</div>
+{% else %}<div class="aviso aviso-atencao"><strong>Modelo</strong>{{ esperado.modelo }} — escolhido pela rede. Confira a prévia antes de emitir.</div>{% endif %}
+<div class="botoes" style="margin:.5rem 0;">
+  {% if not esperado.erro_modelo and itens %}<a class="btn btn-secondary" href="{% url 'recibos_previa' %}?{{ filtro }}&rede={{ rede.codigo }}&data={{ data|date:'Y-m-d' }}" target="_blank">Prévia em PDF ({{ itens|length }})</a>{% endif %}
+  <a class="btn btn-secondary" href="{% url 'recibos_imprimir' %}?{{ filtro }}&rede={{ rede.codigo }}&data={{ data|date:'Y-m-d' }}" target="_blank">Imprimir emitidos</a>
+</div>
+{% if pode_emitir and not esperado.erro_modelo and itens %}<form method="post" action="{% url 'recibos_emitir' %}" class="card" style="margin-bottom:1rem;">{% csrf_token %}
+  <input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="data" value="{{ data|date:'Y-m-d' }}">
+  {% for e in itens %}{% if not e.recibo %}<input type="hidden" name="entrega" value="{{ e.entrega.pk }}">{% endif %}{% endfor %}
+  <label class="caixa"><input type="checkbox" name="variante_longa" value="1"> Conferi a prévia: aceito a variante de tabela longa onde houver</label>
+  <div class="botoes"><button class="btn btn-primary">Emitir os recibos listados sem pendência</button></div>
+  <p class="discreto">Os números saem em sequência, na ordem do roteiro. Recibo com pendência não é emitido. Repetir não duplica.</p>
+</form>{% endif %}
+<div class="card card-tabela tabela"><table>
+  <thead><tr><th>Escola</th><th>Modalidade</th><th>Rota</th><th class="num">Total</th><th>Recibo</th><th>Pendências / avisos</th></tr></thead>
+  <tbody>{% for e in itens %}<tr>
+    <td><a href="{% url 'recibos_entrega' e.entrega.pk %}">{{ e.dados.escola }}</a></td><td>{{ e.dados.modalidade }}</td>
+    <td>{{ e.dados.rota|default:"—" }}</td><td class="num">R$ {{ e.dados.total }}</td>
+    <td>{% if e.recibo %}<a href="{% url 'recibos_imprimir' %}?rede={{ rede.codigo }}&data={{ data|date:'Y-m-d' }}&recibo={{ e.recibo.pk }}" target="_blank"><strong>nº {{ e.recibo.numero }}</strong></a>
+      {% if pode_anular %}<details><summary class="btn btn-secondary btn-sm">Anular</summary><form method="post" action="{% url 'recibos_anular' e.recibo.pk %}">{% csrf_token %}<input name="motivo" required minlength="15" maxlength="250" placeholder="Motivo da anulação"> <button class="btn btn-danger btn-sm">Anular</button></form></details>{% endif %}
+      {% else %}<span class="selo selo-neutro">a emitir</span>{% endif %}</td>
+    <td>{% for p in e.pendencias %}<div class="saldo-zero">{{ p }}</div>{% endfor %}{% for a in e.avisos %}<div class="discreto">{{ a }}</div>{% endfor %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="vazio">Nenhuma entrega com quantidade nesta semana{% if request.GET.modalidade or request.GET.rota %} com esses filtros{% endif %}.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if consolidacao %}<h2>Conferência</h2>
+<div class="card card-tabela tabela"><table><thead><tr><th>Modalidade</th><th class="num">Total</th></tr></thead><tbody>
+  {% for m, v in consolidacao.por_modalidade.items %}<tr><td>{{ m }}</td><td class="num">R$ {{ v }}</td></tr>{% endfor %}
+  <tr><td><strong>Total geral</strong></td><td class="num"><strong>R$ {{ consolidacao.geral }}</strong></td></tr></tbody></table></div>
+<div class="card card-tabela tabela"><table><thead><tr><th>Rota efetiva</th><th class="num">Total</th></tr></thead><tbody>
+  {% for r, v in consolidacao.por_rota.items %}<tr><td>{{ r|default:"sem rota" }}</td><td class="num">R$ {{ v }}</td></tr>{% endfor %}</tbody></table></div>
+<div class="card card-tabela tabela"><table><thead><tr><th>Produto</th><th>Unidade</th><th class="num">Quantidade</th></tr></thead><tbody>
+  {% for chave, q in consolidacao.fisico.items %}<tr><td>{{ chave.0 }}</td><td>{{ chave.1 }}</td><td class="num">{{ q }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if canceladas %}<h2>Entregas canceladas (sem recibo)</h2><ul>{% for c in canceladas %}<li>{{ c.escola }} — {{ c.motivo }}</li>{% endfor %}</ul>{% endif %}
+{% if anulados %}<h2>Recibos anulados</h2><ul>{% for r in anulados %}<li>nº {{ r.numero }} — {{ r.escola }}: {{ r.motivo_anulacao }}</li>{% endfor %}</ul>{% endif %}
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Entrega{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'recibos' %}?rede={{ e.rede.codigo }}&data={{ e.data|date:'Y-m-d' }}">← Recibos da semana</a>
+  <h1>{{ e.escola }}</h1><p>{{ e.modalidade }} · {{ e.data|date:"d/m/Y" }} · rota efetiva {{ e.rota.numero|default:"—" }} (padrão da escola: {{ e.escola.rota_padrao.numero|default:"—" }}) · {{ e.get_status_display }}</p></div></div>
+{% if recibos %}<div class="aviso aviso-atencao">Recibos: {% for r in recibos %}nº {{ r.numero }} ({{ r.get_status_display|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}. Com recibo emitido, a entrega não muda (anule antes).</div>{% endif %}
+<div class="card card-tabela tabela"><table><thead><tr><th>Produto</th><th class="num">Original (planilha)</th><th class="num">Ajustada</th><th>Fonte / motivo</th>{% if pode_preparar %}<th>Ajustar</th>{% endif %}</tr></thead><tbody>
+{% for i in itens %}<tr><td>{{ i.produto }}</td><td class="num">{{ i.quantidade_original }}</td><td class="num">{{ i.quantidade }}</td><td class="discreto">{{ i.fonte }}{% if i.motivo %}<br>{{ i.motivo }}{% endif %}</td>
+{% if pode_preparar %}<td><form method="post">{% csrf_token %}<input type="hidden" name="acao" value="ajustar"><input type="hidden" name="item" value="{{ i.pk }}"><input name="quantidade" inputmode="decimal" size="6" required aria-label="Quantidade"> <input name="motivo" required minlength="10" placeholder="Motivo e fonte (e-mail, data)"> <button class="btn btn-secondary btn-sm">Salvar</button></form></td>{% endif %}</tr>{% endfor %}
+</tbody></table></div>
+{% if pode_preparar and e.status == 'programada' %}<div class="card"><form method="post">{% csrf_token %}<input type="hidden" name="acao" value="rota">Rota só desta entrega: <select name="rota">{% for r in rotas %}<option value="{{ r.pk }}" {% if r == e.rota %}selected{% endif %}>{{ r }}</option>{% endfor %}</select> <input name="motivo" required minlength="10" placeholder="Motivo"> <button class="btn btn-secondary btn-sm">Trocar rota</button></form>
+<form method="post" style="margin-top:.5rem;">{% csrf_token %}<input type="hidden" name="acao" value="cancelar"><input name="motivo" required minlength="10" placeholder="Motivo do cancelamento (ex.: e-mail SMED 24/10)"> <button class="btn btn-danger btn-sm">Cancelar a entrega</button></form></div>{% endif %}
+<h2>Histórico</h2><ul>{% for h in historico %}<li>{{ h.history_date|date:"d/m/Y H:i" }} — {{ h.history_user|default:"sistema" }}: {{ h.history_change_reason|default:"" }} ({{ h.status }})</li>{% endfor %}</ul>
+{% endblock %}

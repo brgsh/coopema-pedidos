@@ -99,6 +99,13 @@ PERMISSOES = {
     'caderno.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TECNICO},
     'caderno.editar': {ADMINISTRADOR, ADMINISTRATIVO, TECNICO},
     'caderno.configurar': {ADMINISTRADOR, TECNICO},
+    # Recibos de entrega às escolas: o administrativo prepara e emite; a gestão anula e publica modelos.
+    'recibos.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TESOUREIRO},
+    'recibos.importar': {ADMINISTRADOR, ADMINISTRATIVO},
+    'recibos.preparar': {ADMINISTRADOR, ADMINISTRATIVO},
+    'recibos.emitir': {ADMINISTRADOR, ADMINISTRATIVO},
+    'recibos.anular': GESTAO,
+    'recibos.modelos': {ADMINISTRADOR},
     # Tabelas de preços, grupos de cooperados, programas e limites PNAE/PAA.
     'configuracao': {ADMINISTRADOR},
 }

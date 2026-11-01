@@ -1,0 +1,15 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Importar planilhas{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Importar planilhas</h1><p>O arquivo é guardado como veio. Nada é aplicado antes da conferência.</p></div></div>
+{% with aba='importar' %}{% include 'recibos/_abas.html' %}{% endwith %}
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  <select name="rede">{% for r in redes %}<option value="{{ r.codigo }}" {% if r == rede %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+  <select name="tipo"><option value="semana">Pedidos da semana (aba PEDIDOS)</option><option value="cadastros">Cadastro de escolas (aba CADASTROS)</option></select>
+  <input type="file" name="arquivo" accept=".xlsx" required> <button class="btn btn-primary">Enviar para conferência</button>
+  <p class="discreto">As planilhas individuais da SMED (por produto e programa) ainda não são lidas: importe a planilha consolidada da semana.</p>
+</form>
+<div class="card card-tabela tabela"><table><thead><tr><th>Arquivo</th><th>Tipo</th><th>Semana</th><th>Situação</th><th>Recebido</th></tr></thead><tbody>
+{% for i in importacoes %}<tr><td><a href="{% url 'recibos_importacao' i.pk %}">{{ i.nome_original }}</a></td><td>{{ i.get_tipo_display }}</td><td>{{ i.semana|date:"d/m/Y"|default:"—" }}</td><td>{{ i.get_status_display }}</td><td>{{ i.criada_em|date:"d/m/Y H:i" }} — {{ i.criada_por }}</td></tr>{% empty %}<tr><td colspan="5" class="vazio">Nenhuma importação.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

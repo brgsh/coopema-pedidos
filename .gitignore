@@ -13,3 +13,8 @@ staticfiles/
 arquivos/
 __pycache__/
 *.pyc
+
+# Contratos públicos da interface (sem abrir exceção para outros JSONs).
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/tsconfig.json

@@ -1,7 +1,8 @@
 from django.shortcuts import redirect
 
 # Páginas liberadas enquanto a senha provisória não foi trocada.
-LIBERADAS = ('trocar_senha', 'logout', 'login', 'service_worker', 'manifesto', 'offline')
+LIBERADAS = ('trocar_senha', 'logout', 'login', 'service_worker', 'manifesto', 'offline',
+             'api_contexto', 'api_senha', 'api_logout')
 
 
 def cadastro_com_senha(user):

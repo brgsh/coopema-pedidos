@@ -74,6 +74,7 @@ MIDDLEWARE = [
     'pedidos.offline.IsolamentoOffline',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'pedidos.api_interface.ContratoInterface',
     'pedidos.middleware.TrocaDeSenhaObrigatoria',
     # Grava o usuário logado em cada registro de auditoria.
     'simple_history.middleware.HistoryRequestMiddleware',
@@ -148,6 +149,7 @@ MEDIA_URL = '/arquivos/'
 COOPEMA_CONSULTAS_OFICIAIS = os.environ.get('COOPEMA_CONSULTAS_OFICIAIS') == '1'
 
 LOGIN_URL = 'login'
+CSRF_FAILURE_VIEW = 'pedidos.api_interface.csrf_failure'
 LOGIN_REDIRECT_URL = 'painel'
 LOGOUT_REDIRECT_URL = 'login'
 

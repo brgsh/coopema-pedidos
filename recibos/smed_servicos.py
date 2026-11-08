@@ -619,41 +619,122 @@ def registrar_documentos(rede, dia, modalidade, empenhos, notas, fonte, usuario)
     return doc
 
 
+def _comparar_cnpjs_cadastrados(comprador, participante):
+    """CNPJ suficiente é obrigatório para a política documental de novas emissões."""
+    from fiscal.nfe import digitos
+    problemas, avisos, identificadores = [], [], []
+    for rotulo, valor in (('comprador', comprador.documento), ('destinatário', participante.documento)):
+        texto = str(valor or '').strip()
+        normalizado = digitos(texto)
+        if not texto:
+            problemas.append(f'CNPJ do {rotulo} não informado; comparação cadastral indisponível. '
+                          'Encaminhe ao responsável fiscal.')
+            identificadores.append(None)
+        elif (len(normalizado) != 14 or not normalizado.isascii()
+              or any(not (c.isdigit() or c in './-' or c.isspace()) for c in texto)):
+            problemas.append(f'CNPJ do {rotulo} em formato inválido; encaminhe ao responsável fiscal.')
+            identificadores.append(None)
+        else:
+            identificadores.append(normalizado)
+    comparados = all(identificadores)
+    if comparados and identificadores[0] != identificadores[1]:
+        problemas.append('CNPJs do comprador e do destinatário divergem apesar do vínculo cadastral; '
+                          'encaminhe ao responsável fiscal antes de emitir.')
+    return problemas, avisos, comparados
+
+
 def conferir_documentos(doc):
-    """
-    Confere cada NF informada com as notas do sistema: existe, autorizada, destinatário, empenho e programa da NF-e.
-    NF que não está no sistema fica PENDENTE (não é tratada como conferida). Não iguala programa por nome.
+    """Ponto comum: cadastro E prova documental offline para toda nova emissão.
+
+    `conferida` é o alias legado desse AND; `cadastro_consistente` distingue o
+    cadastro. Não representa consulta de situação externa ou homologação fiscal.
     """
     import re
-    from fiscal.models import Nota
+    from fiscal.models import Nota, PRODUCAO, SAIDA
     resultado = []
     empenhos = {e for e in re.split(r'[;,\s]+', doc.empenhos or '') if e}
     for numero in [n for n in re.split(r'[;,\s]+', doc.notas or '') if n]:
-        if not numero.isdigit():
+        if not numero.isascii() or not numero.isdigit() or len(numero) > 10 or not 0 < int(numero) <= 2**31 - 1:
             resultado.append({'numero': numero, 'nota': None, 'conferida': False,
                               'problemas': ['número de NF inválido (só algarismos)']})
             continue
-        nota = (Nota.objects.filter(numero=int(numero)).select_related('participante', 'programa_entrega', 'empenho')
-                .order_by('-ambiente').first())
-        if nota is None:
+        # DocumentosSemana informa só o número. Sem série/ambiente/chave na
+        # referência não é seguro escolher arbitrariamente entre candidatos.
+        referencias = list(doc.referencias_fiscais.filter(nota__numero=int(numero)).select_related('nota'))
+        selecionada = referencias[0] if len(referencias) == 1 else None
+        if selecionada:
+            from .regularizacao import fonte_integra as verificar_fonte
+            fonte_integra = verificar_fonte(selecionada.fonte,selecionada.fonte_hash)
+            if not fonte_integra:
+                resultado.append({'numero': numero, 'nota': None, 'conferida': False,
+                                  'problemas': ['fonte do vínculo alterada; responsável fiscal deve recuperar o original']})
+                continue
+        if selecionada and selecionada.chave != selecionada.nota.chave:
+            resultado.append({'numero': numero, 'nota': None, 'conferida': False,
+                              'problemas': ['referência explícita mudou de chave; fiscal deve conferir a fonte']})
+            continue
+        candidatas = list(Nota.objects.filter(**({'pk': selecionada.nota_id} if selecionada else {'numero': int(numero)}))
+                          .select_related('participante', 'programa_entrega', 'empenho').order_by('pk')[:2])
+        if not candidatas:
             resultado.append({'numero': numero, 'nota': None, 'conferida': False,
                               'problemas': ['não localizada no sistema (pendente: importe/emita a NF ou corrija o número)']})
             continue
-        problemas = []
+        if len(candidatas) != 1:
+            resultado.append({'numero': numero, 'nota': None, 'conferida': False,
+                              'problemas': ['identidade ambígua: mais de uma NF com este número; '
+                                            'confira série, ambiente e documento de origem']})
+            continue
+        nota = candidatas[0]
+        problemas, avisos, cnpj_comparado = [], [], False
+        if nota.ambiente != PRODUCAO:
+            problemas.append('NF fora do ambiente de produção (sem valor fiscal para esta entrega)')
+        if nota.tipo != SAIDA:
+            problemas.append('a NF não é de saída (venda à rede)')
+        if nota.serie is None:
+            problemas.append('NF sem série: identidade documental incompleta')
         if nota.status != Nota.AUTORIZADA:
             problemas.append(f'situação {nota.get_status_display().lower()}')
-        comprador = doc.rede.comprador
-        if comprador and getattr(nota.participante, 'comprador_id', None) not in (None, comprador.pk):
-            problemas.append(f'destinatário {nota.participante} não é {comprador}')
+        comprador_id = doc.rede.comprador_id
+        if not comprador_id:
+            problemas.append('rede sem comprador vinculado: destinatário não comprovado')
+        elif nota.participante.comprador_id != comprador_id:
+            problemas.append('destinatário da NF sem vínculo com o comprador da rede')
+        else:
+            erros_cnpj, avisos, cnpj_comparado = _comparar_cnpjs_cadastrados(doc.rede.comprador, nota.participante)
+            problemas.extend(erros_cnpj)
         empenho_nota = (nota.empenho.numero if nota.empenho_id else nota.empenho_numero or '').strip()
-        if empenhos and empenho_nota and empenho_nota not in empenhos:
+        if not empenhos:
+            problemas.append('sem empenho informado no documento da semana')
+        if not empenho_nota:
+            problemas.append('NF sem empenho: vínculo documental não comprovado')
+        elif empenhos and empenho_nota not in empenhos:
             problemas.append(f'empenho da nota ({empenho_nota}) não está entre os informados')
+        if nota.empenho_id:
+            if nota.empenho.comprador_id != comprador_id:
+                problemas.append('empenho da NF pertence a outro comprador')
+            if nota.empenho_numero.strip() and nota.empenho_numero.strip() != empenho_nota:
+                problemas.append('número digitado do empenho diverge do empenho vinculado à NF')
         programa = doc.modalidade.programa_entrega
-        if programa and nota.programa_entrega_id and nota.programa_entrega_id != programa.pk:
-            problemas.append(f'programa da nota ({nota.programa_entrega}) ≠ programa da modalidade ({programa})')
-        elif not programa:
+        if not programa:
             problemas.append('modalidade sem programa da NF-e: o agrupamento fiscal não pôde ser conferido')
-        resultado.append({'numero': numero, 'nota': nota, 'conferida': not problemas, 'problemas': problemas})
+        if not nota.programa_entrega_id:
+            problemas.append('NF sem programa: vínculo documental não comprovado')
+        elif programa and nota.programa_entrega_id != programa.pk:
+            problemas.append(f'programa da nota ({nota.programa_entrega}) ≠ programa da modalidade ({programa})')
+        cadastro_consistente = not problemas
+        from .documentos import conferir
+        documental = conferir(nota, doc.rede)
+        problemas.extend(documental['problemas'])
+        resultado.append({'numero': numero, 'nota': nota, 'conferida': not problemas, 'problemas': problemas,
+                          'avisos': avisos, 'cnpj_comparado': cnpj_comparado,
+                          'cadastro_consistente': cadastro_consistente, 'documental': documental,
+                          'documentacao_verificada': documental['aprovada']})
+    for item in resultado:
+        item.setdefault('avisos', [])
+        item.setdefault('cnpj_comparado', False)
+        item.setdefault('cadastro_consistente', False)
+        item.setdefault('documentacao_verificada', False)
+        item['escopo'] = 'cadastral_documental_e_consulta_previa'
     return resultado
 
 

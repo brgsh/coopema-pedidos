@@ -584,12 +584,16 @@ class PontaAPontaRealTests(Base):
         self.assertEqual((len(emitidos), len(pulados)), (0, 102))
         self.assertTrue(all('não conferida' in m and 'não localizada' in m for _, m in pulados))
         self.assertFalse(Recibo.objects.filter(rede=rede).exists())
-        # ENSAIO: notas e programas fictícios, só no banco temporário, para medir o resto da emissão
+        # ENSAIO SINTÉTICO: os vínculos abaixo NÃO comprovam empenhos/programas
+        # das NF-e históricas. Servem apenas para testar quantidades e numeração.
         from fiscal.models import Nota
         numeros = sorted({int(n) for d in lido['documentos'] for n in re.split(r'[;,\s]+', str(d['notas'])) if n})
         self.assertEqual(numeros, list(range(32565541, 32565547)))
         nota = self.nf_de_teste(numeros[0], modalidades=tuple(self.m))
-        nota.empenho_numero = ''        # sem empenho inventado: a fixture não afirma a qual empenho a NF pertence
+        empenho_sintetico = '999999/2099'
+        DocumentosSemana.objects.filter(rede=rede, data=date(2026, 10, 26)).update(empenhos=empenho_sintetico)
+        nota.empenho_numero = empenho_sintetico
+        nota.informacoes = 'NF FICTÍCIA DO ENSAIO; SEM VALIDADE OU COMPROVAÇÃO HISTÓRICA'
         nota.save()
         for n in numeros[1:]:
             nota.pk, nota.numero = None, n

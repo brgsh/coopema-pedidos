@@ -1,3 +1,4 @@
+from pedidos.offline_testutils import login_offline
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from tempfile import TemporaryDirectory
@@ -214,7 +215,7 @@ class FluxoTests(Base):
 
 class TelasTests(Base):
     def test_cooperado_pede_confirma_e_ve_comprovante(self):
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         self.assertContains(self.client.get(reverse('meus_servicos')), 'Lavração — R$ 150,00/h')
         self.client.post(reverse('meus_servicos'), {'tipo': self.lavracao.pk, 'talhao': self.talhao.pk,
                                                     'prioridade': 'normal', 'area_estimada': '1,5',
@@ -239,20 +240,20 @@ class TelasTests(Base):
         servicos.conferir(s, self.admin, horas_cobradas=D('2'), taxa_deslocamento=D('40'), cobranca=Servico.EXTRATO)
         self.assertContains(self.client.get(comprovante), 'Descontado no extrato')
 
-        self.client.force_login(self.beto.user)
+        login_offline(self.client, self.beto.user)
         self.assertEqual(self.client.get(comprovante).status_code, 404)
         self.assertEqual(self.client.get(reverse('meu_servico', args=[s.pk])).status_code, 404)
 
     def test_cooperado_cancela(self):
         s = self.pedir()
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         self.client.post(reverse('meu_servico', args=[s.pk]), {'acao': 'cancelar', 'motivo': 'Choveu'})
         s.refresh_from_db()
         self.assertEqual((s.status, s.motivo), (Servico.CANCELADO, 'Choveu'))
 
     def test_operador_so_ve_o_trator(self):
         s = self.agendado()
-        self.client.force_login(self.operador)
+        login_offline(self.client, self.operador)
         self.assertRedirects(self.client.get(reverse('inicio')), reverse('trator'))
         for nome in ('admin_painel', 'clientes_lista', 'cooperados_lista', 'distribuir', 'solicitacoes'):
             self.assertEqual(self.client.get(reverse(nome)).status_code, 403, nome)
@@ -303,14 +304,14 @@ class TelasTests(Base):
         MembroEquipe.objects.create(user=outro, perfil='operador')
         with self.assertRaisesMessage(ValidationError, 'outro operador'):
             self.etapa(s, '1200', usuario=outro)
-        self.client.force_login(outro)
+        login_offline(self.client, outro)
         self.assertEqual(self.client.get(reverse('executar', args=[s.pk])).status_code, 403)
         r = self.client.post(reverse('executar_enviar', args=[s.pk]), {'etapa': 'saida', 'dia': '1', 'chave': 'x'})
         self.assertIn('outro operador', r.json()['erros'][0])
 
     def test_equipe_agenda_e_confere_pelas_telas(self):
         s = self.pedir()
-        self.client.force_login(self.admin)
+        login_offline(self.client, self.admin)
         url = reverse('servico_trator', args=[s.pk])
         self.client.post(url, {'acao': 'agendar', 'agenda-data': self.hoje.isoformat(), 'agenda-hora': '14:00',
                                'agenda-trator': self.trator.pk,
@@ -328,7 +329,7 @@ class TelasTests(Base):
         s = self.executado()
         Manutencao.objects.create(equipamento=self.grade, tipo=Manutencao.CORRETIVA, inicio=self.hoje,
                                   descricao='Disco quebrado', registrado_por=self.admin)
-        self.client.force_login(self.admin)
+        login_offline(self.client, self.admin)
         for url in (reverse('trator'), reverse('servicos_trator'), reverse('servicos_trator') + '?situacao=executado&q=T1',
                     reverse('servico_trator_novo'), reverse('servico_trator', args=[s.pk]),
                     reverse('equipamentos'), reverse('equipamento_novo'), reverse('equipamento', args=[self.trator.pk]),
@@ -341,12 +342,12 @@ class TelasTests(Base):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         registro = Registro.objects.first()
         self.assertEqual(self.client.get(reverse('registro_foto', args=[registro.pk, 'trator'])).status_code, 200)
-        self.client.force_login(self.beto.user)
+        login_offline(self.client, self.beto.user)
         self.assertEqual(self.client.get(reverse('registro_foto', args=[registro.pk, 'trator'])).status_code, 404)
         self.assertEqual(self.client.get(reverse('ordem_imprimir', args=[s.ordens.get().pk])).status_code, 404)
 
     def test_precos_e_liberar_equipamento(self):
-        self.client.force_login(self.admin)
+        login_offline(self.client, self.admin)
         self.client.post(reverse('trator_precos'), {'form': 'taxa', 'taxa_deslocamento': '55,00',
                                                     'expediente_inicio': '08:00', 'expediente_fim': '19:00',
                                                     'pausa_inicio': '12:00', 'pausa_fim': '14:00'})
@@ -363,7 +364,7 @@ class TelasTests(Base):
         manutencao.refresh_from_db()
         self.assertIsNotNone(manutencao.fim)
 
-        self.client.force_login(self.operador)
+        login_offline(self.client, self.operador)
         self.assertEqual(self.client.get(reverse('trator_precos')).status_code, 403)
 
 
@@ -434,7 +435,7 @@ class OrdemServicoTests(Base):
                                                'alerta': False}])
 
     def test_tela_do_checklist(self):
-        self.client.force_login(self.admin)
+        login_offline(self.client, self.admin)
         self.client.post(reverse('trator_checklist'), {'texto': 'Pneus calibrados?', 'tipo': 'sim_nao', 'na_saida': 'on',
                                                        'obrigatoria': 'on', 'esperada': 'sim', 'ordem': '1',
                                                        'ativa': 'on'})
@@ -445,7 +446,7 @@ class OrdemServicoTests(Base):
         tela = self.client.get(reverse('executar', args=[s.pk]))
         self.assertContains(tela, 'Pneus calibrados?')
         self.assertContains(tela, 'data-bloqueia=""')
-        self.client.force_login(self.operador)
+        login_offline(self.client, self.operador)
         self.assertEqual(self.client.get(reverse('trator_checklist')).status_code, 403)
 
 
@@ -487,13 +488,14 @@ class SemInternetTests(Base):
         self.client.force_login(self.ana.user)
         self.assertEqual(self.client.get('/sw.js').status_code, 200)
         self.assertEqual(self.client.get('/manifest.webmanifest').status_code, 200)
+        self.assertEqual(self.client.get('/_offline/contexto/').status_code, 302)
 
     def test_service_worker_e_fila(self):
-        self.client.force_login(self.operador)
+        login_offline(self.client, self.operador)
         pagina = self.client.get(reverse('trator'))
         self.assertContains(pagina, 'fila-nucleo.js')
         self.assertContains(pagina, 'rel="manifest"')
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         portal = self.client.get(reverse('portal'))
         self.assertContains(portal, 'fila.js', msg_prefix='o produtor também registra sem internet (caderno)')
         self.assertContains(portal, 'app.js')
@@ -534,20 +536,20 @@ class HorarioTests(Base):
         self.assertIn('às 16:00', s.history.first().history_change_reason)
 
     def test_expediente_configuravel(self):
-        self.client.force_login(self.admin)
+        login_offline(self.client, self.admin)
         self.client.post(reverse('trator_precos'), {'form': 'taxa', 'taxa_deslocamento': '40,00',
                                                     'expediente_inicio': '07:00', 'expediente_fim': '17:00',
                                                     'pausa_inicio': '', 'pausa_fim': ''})
         configuracao = Configuracao.atual()
         self.assertEqual([h.strftime('%H:%M') for h in configuracao.horarios()][:2], ['07:00', '07:30'])
         self.assertIn(time(12, 0), configuracao.horarios(), 'sem intervalo')
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         tela = self.client.get(reverse('meus_servicos'))
         self.assertContains(tela, '<option value="07:00">')
         self.assertContains(tela, 'das 07:00 às 17:00')
 
     def test_tela_do_produtor_mostra_horarios(self):
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         tela = self.client.get(reverse('meus_servicos'))
         self.assertContains(tela, '<option value="11:30">')
         self.assertNotContains(tela, '<option value="12:00">')
@@ -641,7 +643,7 @@ class VistoriaTests(Base):
 
     def test_telas(self):
         PerguntaChecklist.objects.create(texto='Freio?', na_vistoria=True, esperada='sim', bloqueia=True)
-        self.client.force_login(self.operador)
+        login_offline(self.client, self.operador)
         agenda = self.client.get(reverse('trator'))
         self.assertContains(agenda, 'Vistoria da manhã de hoje')
         self.assertContains(agenda, 'Massey 275: falta')
@@ -662,19 +664,19 @@ class VistoriaTests(Base):
         self.assertEqual(Vistoria.objects.count(), 1)
         self.assertContains(self.client.get(reverse('trator')), 'Massey 275: parado')
 
-        self.client.force_login(self.admin)
+        login_offline(self.client, self.admin)
         pagina = self.client.get(reverse('equipamento', args=[self.trator.pk]))
         self.assertContains(pagina, 'Vistorias da manhã')
         self.assertContains(pagina, 'reprovado')
         v = Vistoria.objects.get()
         self.assertEqual(self.client.get(reverse('vistoria_foto', args=[v.pk, 'equipamento'])).status_code, 200)
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         self.assertEqual(self.client.get(reverse('vistoria_foto', args=[v.pk, 'equipamento'])).status_code, 403)
 
     def test_execucao_mostra_situacao_das_vistorias(self):
         s = self.agendado()
         self.vistoriar(self.trator)
-        self.client.force_login(self.operador)
+        login_offline(self.client, self.operador)
         estado = self.client.get(reverse('executar', args=[s.pk])).context['estado']
         self.assertEqual([e['nome'] for e in estado['equipamentos']], ['Massey 275', 'Grade 14 discos'])
         self.assertEqual(estado['vistorias']['estados'][str(self.trator.pk)], 'ok')

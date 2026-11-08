@@ -1,0 +1,47 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Controle fiscal de recibos{% endblock %}
+{% block content %}
+<h1>Controle fiscal e regularização</h1>
+{% include 'recibos/_abas.html' %}
+<form method="get"><label>Rede <select name="rede">{% for r in redes %}<option value="{{ r.codigo }}" {% if r == rede %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label><button>Ver</button></form>
+<form method="get"><input type="hidden" name="rede" value="{{ rede.codigo }}"><label>Buscar NFs por número ou chave (separe por vírgula) <input name="busca_nf" value="{{ busca_nf }}"></label><label>Semana <input type="date" name="semana" value="{{ semana|date:'Y-m-d' }}"></label><button>Buscar documentos</button></form><p>Exibição limitada a 100 notas e recibos. Use a busca para localizar documentos anteriores ou reunir as notas da cadeia.</p>
+<p>A consulta comprova situação e vínculo ao resumo do XML. O responsável fiscal deve conferir separadamente o vínculo oficial de programa e empenho. Para emitir recibo, a consulta deve ter até 15 minutos. Consultas reais dependem de ativação após aprovação do plano de consumo.</p>
+<h2>Conferência das notas</h2>
+{% for n in notas %}<div class="card"><strong>{{ n }}</strong> · {{ n.chave }} · {{ n.participante }} · {{ n.get_status_display }}<br>
+<a href="{% url 'fiscal_nota' n.pk %}">Abrir NF e XML</a>
+{% if 'recibos.fiscal.fornecer' in permissoes %}<form method="post">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="acao" value="consultar"><input type="hidden" name="nota" value="{{ n.pk }}"><button>Atualizar consulta de situação</button></form>{% endif %}</div>{% empty %}<p>Sem notas para o comprador desta rede.</p>{% endfor %}
+<h2>Referência inequívoca da semana</h2>
+{% if 'recibos.fiscal.fornecer' in permissoes %}<h3>Fornecer XML autorizado ausente</h3><p>Equipe fiscal: forneça o nfeProc original e sua origem. Só campos documentais vazios podem ser supridos; documento existente divergente deve seguir revisão fiscal. Depois, atualize a consulta de situação.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="acao" value="fornecer_xml"><select name="nota">{% for n in notas %}<option value="{{ n.pk }}">{{ n }} · {{ n.chave }}</option>{% endfor %}</select><label>XML original <input type="file" name="fonte" accept=".xml" required></label><label>Motivo e origem <textarea name="motivo" required minlength="15"></textarea></label><button>Registrar documento ausente</button></form>{% endif %}
+{% for r in referencias %}<p>{{ r.documentos }} → {{ r.nota }} · chave {{ r.chave }} · responsável {{ r.autor }} · fonte {{ r.fonte_hash }}</p>{% endfor %}
+{% if 'recibos.fiscal.fornecer' in permissoes %}<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="acao" value="referenciar">
+<label>Semana e modalidade <select name="documentos">{% for d in documentos %}<option value="{{ d.pk }}">{{ d }}</option>{% endfor %}</select></label>
+<label>NF <select name="nota">{% for n in notas %}<option value="{{ n.pk }}">{{ n }} · {{ n.chave }}</option>{% endfor %}</select></label>
+<label>Confirmar chave do documento <input name="chave" required minlength="44" maxlength="44"></label>
+<label>Fonte documental <input type="file" name="fonte" required></label><label>Motivo e origem oficial <textarea name="motivo" required minlength="15"></textarea></label><button>Registrar vínculo</button></form>{% endif %}
+{% if 'recibos.fiscal.aprovar' in permissoes %}<h2>Ajuste auditado de programa/empenho</h2><p>Gestão: anexe o vínculo oficial e registre a justificativa. O XML autorizado é preservado. Alterar destinatário, valores ou identidade exige procedimento fiscal próprio. Após ajustar, consulte novamente.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="acao" value="metadados">
+<select name="nota">{% for n in notas %}<option value="{{ n.pk }}">{{ n }}</option>{% endfor %}</select><label>Programa <select name="programa">{% for p in programas %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select></label><label>Empenho <select name="empenho">{% for e in empenhos %}<option value="{{ e.pk }}">{{ e }}</option>{% endfor %}</select></label>
+<input type="file" name="fonte" required><textarea name="motivo" required minlength="15"></textarea><button>Registrar ajuste documental</button></form>{% endif %}
+<h2>Regularizações</h2>
+{% for cobertura in coberturas %}<p>Recibo {{ cobertura.recibo.numero }} — cobertura documental concluída: {% for l in cobertura.linhas %}linha {{ l.linha_recibo|add:'1' }}: {{ l.quantidade }}; {% empty %}nenhuma{% endfor %} · pendências fiscais registradas: {{ cobertura.pendencias }}. A conclusão conserva a prova da análise; consulte a situação atual para novas emissões.</p>{% endfor %}
+{% if 'recibos.fiscal.fornecer' in permissoes %}<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="acao" value="propor"><input type="hidden" name="idempotencia" value="{{ idempotencia }}">
+<label>Recibo <select name="recibo">{% for r in recibos %}<option value="{{ r.pk }}">{{ r.numero }} · {{ r.escola }} · {{ r.data }}</option>{% endfor %}</select></label>
+<label>NF original <select name="nota">{% for n in notas %}<option value="{{ n.pk }}">{{ n }} · {{ n.chave }}</option>{% endfor %}</select></label>
+<label>Natureza <select name="natureza"><option value="documental">Regularização documental</option><option value="mercadoria">Devolução efetiva de mercadoria</option></select></label>
+<label>Fonte e comprovante <input type="file" name="fonte" required></label><label>Motivo e responsável pela ocorrência <textarea name="motivo" required minlength="15"></textarea></label><button>Propor regularização</button></form>{% endif %}
+{% for c in casos %}<div class="card"><h3>Recibo {{ c.recibo.numero }} · {{ c.estado }} · {{ c.natureza }}</h3><p>{{ c.motivo }} · {{ c.autor }}</p>
+<p><a href="{% url 'recibos_regularizacao_pdf' c.pk %}?rede={{ rede.codigo }}">Demonstrativo complementar</a></p>
+{% for a in c.alocacoes.all %}<p>Linha {{ a.linha_recibo|add:'1' }}: {{ a.quantidade }} · {{ a.original.nota }} → {{ a.devolucao.nota }} → {{ a.nova.nota }}</p>{% endfor %}
+<p>Cobertura: {{ c.prova.cobertura_proposta }} · Divergências: {{ c.prova.divergencias }}</p>
+{% if c.estado == 'pendente' and 'recibos.fiscal.fornecer' in permissoes %}<form method="post">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="acao" value="alocar"><input type="hidden" name="caso" value="{{ c.pk }}">
+<label>Produto do recibo <select name="linha">{% for i in c.recibo.dados.itens %}{% if i.quantidade %}<option value="{{ forloop.counter0 }}">{{ i.produto }} · {{ i.quantidade }} {{ i.unidade }}</option>{% endif %}{% endfor %}</select></label>
+<label>Item original <select name="original">{% for i in c.original.itens.all %}<option value="{{ i.pk }}">{{ i.nome }} · {{ i.quantidade }} {{ i.unidade_fiscal }}</option>{% endfor %}</select></label>
+<label>Item da devolução <select name="devolucao">{% for n in notas %}{% for i in n.itens.all %}<option value="{{ i.pk }}">{{ n }} · {{ i.nome }} · {{ i.quantidade }} {{ i.unidade_fiscal }}</option>{% endfor %}{% endfor %}</select></label>
+<label>Item da nova NF <select name="nova">{% for n in notas %}{% for i in n.itens.all %}<option value="{{ i.pk }}">{{ n }} · {{ i.nome }} · {{ i.quantidade }} {{ i.unidade_fiscal }}</option>{% endfor %}{% endfor %}</select></label>
+<label>Quantidade <input name="quantidade" required type="number" min="0.0001" step="0.0001"></label><button>Registrar alocação</button></form>{% endif %}
+{% if 'recibos.fiscal.conferir' in permissoes %}<form method="post">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="caso" value="{{ c.pk }}"><label>Parecer <textarea name="motivo" required minlength="15"></textarea></label><button name="acao" value="conferir">Conferir</button><button name="acao" value="reabrir">Devolver para revisão</button>{% if 'recibos.fiscal.aprovar' in permissoes %}<button name="acao" value="aprovar">Aprovar conclusão</button>{% endif %}</form>{% endif %}
+{% for e in c.eventos.all %}<p>{{ e.criada_em }} · {{ e.estado }} · {{ e.autor }}: {{ e.motivo }}</p>{% endfor %}</div>{% endfor %}
+<h2>Consultas programadas</h2>{% for p in programacoes %}<p>{{ p.nota }} · próxima {{ p.proxima }} · encerrada {{ p.encerrada|yesno:'sim,não' }} · {{ p.alerta }}</p>{% endfor %}
+<h2>Pendências posteriores à emissão</h2>{% for p in pendencias %}<p>Recibo {{ p.recibo.numero }} · {{ p.nota }} · {{ p.motivo }} · {{ p.criada_em }}</p>{% empty %}<p>Sem pendências registradas nesta trilha.</p>{% endfor %}
+{% endblock %}

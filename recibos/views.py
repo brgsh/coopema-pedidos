@@ -13,7 +13,7 @@ from pedidos.perfis import pode, requer
 
 from . import importacao as imp
 from . import servicos
-from .models import Entrega, Escola, Importacao, ItemEntrega, ModeloRecibo, Recibo, Rede, Rota
+from .models import Entrega, Escola, Importacao, ItemEntrega, Modalidade, ModeloRecibo, Recibo, Rede, Rota
 
 AREA = {'area': 'recibos'}
 
@@ -115,12 +115,28 @@ def imprimir(request):
     rede = _rede(request)
     dia = _data(request, rede)
     recibos = Recibo.objects.filter(rede=rede, data=dia, status=Recibo.EMITIDO).select_related('modelo')
-    if request.GET.get('recibo'):
-        recibos = recibos.filter(pk=request.GET['recibo'])
-    if request.GET.get('modalidade'):
-        recibos = recibos.filter(modalidade_id=request.GET['modalidade'])
-    if request.GET.get('rota'):
-        recibos = [r for r in recibos if str(r.dados.get('rota')) == request.GET['rota']]
+    filtros = {}
+    for campo in ('recibo', 'modalidade', 'rota'):
+        texto = request.GET.get(campo)
+        if not texto:     # Opções "todas" dos filtros do painel.
+            continue
+        if not texto.isascii() or not texto.isdigit() or len(texto) > 19:
+            raise Http404('Filtro inválido.')
+        valor = int(texto)
+        if not 0 < valor <= 2**63 - 1:
+            raise Http404('Filtro inválido.')
+        filtros[campo] = valor
+    if 'recibo' in filtros:
+        # ID explícito precisa pertencer à rede, data e situação selecionadas.
+        get_object_or_404(recibos, pk=filtros['recibo'])
+        recibos = recibos.filter(pk=filtros['recibo'])
+    if 'modalidade' in filtros:
+        modalidade = get_object_or_404(Modalidade, pk=filtros['modalidade'], rede=rede)
+        recibos = recibos.filter(modalidade=modalidade)
+    if 'rota' in filtros:
+        # O painel filtra pelo número histórico da rota, não pelo seu PK.
+        get_object_or_404(Rota, rede=rede, numero=filtros['rota'])
+        recibos = [r for r in recibos if str(r.dados.get('rota')) == str(filtros['rota'])]
     try:
         return _pdf(servicos.pdf_emitidos(sorted(recibos, key=lambda r: r.numero)), f'recibos_{dia:%Y%m%d}.pdf')
     except ValidationError as erro:

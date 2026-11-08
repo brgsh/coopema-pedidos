@@ -2,11 +2,13 @@ from django.contrib import admin
 from django.urls import include, path
 
 from trator.views import manifesto, offline, service_worker
+from pedidos.offline import contexto as contexto_offline
 
 admin.site.site_header = 'COOPEMA — Administração'
 admin.site.site_title = 'COOPEMA'
 
 urlpatterns = [
+    path('_offline/contexto/', contexto_offline, name='offline_contexto'),
     # App instalável: na raiz para valer em todo o site.
     path('sw.js', service_worker, name='service_worker'),
     path('manifest.webmanifest', manifesto, name='manifesto'),

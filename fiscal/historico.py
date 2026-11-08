@@ -454,6 +454,10 @@ def criar_notas(autorizadas, canceladas, regras, participantes, produtos):
         if chave in existentes:
             if cancelada and existentes[chave] != Nota.CANCELADA:
                 Nota.objects.filter(chave=chave).update(status=Nota.CANCELADA)
+                from .consultas import _pendencias, hash_documento
+                nota_cancelada = Nota.objects.get(chave=chave)
+                _pendencias(nota_cancelada, 'Cancelamento importado: responsável fiscal deve conferir o evento original.',
+                            hash_documento(nota_cancelada))
             continue
         dest = inf.find(f'{NS}dest')
         natureza, tipo = _x(inf, 'ide/natOp')[:60], int(_x(inf, 'ide/tpNF'))

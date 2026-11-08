@@ -133,20 +133,34 @@ class Base(TestCase):
         fiscal da emissão (NF conferida) deixe emitir. Não corresponde a nota real: a 32565541 está ausente do sistema.
         """
         from fiscal.models import Nota, Participante, ProgramaEntrega, RegraFiscal
+        from fornecimentos.models import Comprador, Programa
         from django.utils import timezone
+        if not self.rede.comprador_id:
+            self.rede.comprador = Comprador.objects.create(nome='COMPRADOR FICTÍCIO DOS TESTES', programa=Programa.objects.first())
+            self.rede.save()
         participante, _ = Participante.objects.get_or_create(
-            documento='87890992000158', defaults=dict(nome='MUNICIPIO DE GRAVATAI', logradouro='R', bairro='C',
+            documento='00000000000000', defaults=dict(nome='COMPRADOR FICTÍCIO DOS TESTES', logradouro='Rua Ficticia', bairro='Centro Ficticio',
                                                       codigo_municipio='4309209', municipio='Gravataí', cep='94000000'))
+        participante.comprador = self.rede.comprador
+        participante.save()
+        # Agrupamento exclusivamente sintético: não representa programa ou
+        # vínculo fiscal dos documentos históricos com estes números.
+        programa, _ = ProgramaEntrega.objects.get_or_create(nome='TESTE SINTÉTICO COMPARTILHADO')
         for codigo in modalidades:
-            programa, _ = ProgramaEntrega.objects.get_or_create(nome=f'TESTE {codigo.upper()}')
             Modalidade.objects.filter(pk=self.m[codigo].pk).update(programa_entrega=programa)
             self.m[codigo].refresh_from_db()
-        return Nota.objects.create(tipo=1, regra=RegraFiscal.objects.filter(tipo=1).first(), participante=participante,
+        self.rede.comprador.documento = participante.documento
+        self.rede.comprador.save()
+        nota = Nota.objects.create(tipo=1, regra=RegraFiscal.objects.filter(tipo=1).first(), participante=participante,
                                    ambiente=1, numero=numero, serie=1, status=Nota.AUTORIZADA, empenho_numero='27028/2026',
-                                   emissao=timezone.now(), valor_total=D('100'))
+                                   programa_entrega=programa, emissao=timezone.now(), valor_total=D('100'))
+        from .fixtures_documentais import anexar_documento_ficticio
+        return anexar_documento_ficticio(self, nota)
 
     def sem_nf_de_teste(self):
-        from fiscal.models import Nota
+        from fiscal.models import Nota, CapturaConsulta, ProgramacaoConsulta
+        CapturaConsulta.objects.filter(nota__numero=32565541).delete()
+        ProgramacaoConsulta.objects.filter(nota__numero=32565541).delete()
         Nota.objects.filter(numero=32565541).delete()
         Modalidade.objects.filter(rede=self.rede).update(programa_entrega=None)
         for m in self.m.values():

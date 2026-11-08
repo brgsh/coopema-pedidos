@@ -27,12 +27,12 @@ class DocumentosTests(Base):
         self.sem_nf_de_teste()     # aqui a conferência parte do zero
 
     def nota(self, numero, empenho='27028/2026'):
-        participante = Participante.objects.create(nome='MUNICIPIO DE GRAVATAI', documento='87890992000158',
-                                                   logradouro='R', bairro='C', codigo_municipio='4309209',
-                                                   municipio='Gravataí', cep='94000000')
-        return Nota.objects.create(tipo=1, regra=RegraFiscal.objects.filter(tipo=1).first(), participante=participante,
+        participante = Participante.objects.get(documento='00000000000000')
+        nota = Nota.objects.create(tipo=1, regra=RegraFiscal.objects.filter(tipo=1).first(), participante=participante,
                                    ambiente=1, numero=numero, serie=1, status=Nota.AUTORIZADA, empenho_numero=empenho,
                                    emissao=timezone.now(), valor_total=D('100'))
+        from .fixtures_documentais import anexar_documento_ficticio
+        return anexar_documento_ficticio(self, nota)
 
     def test_registro_exige_fonte_e_formato(self):
         with self.assertRaisesMessage(ValidationError, 'fonte'):
@@ -45,15 +45,24 @@ class DocumentosTests(Base):
         self.assertEqual((doc.empenhos, doc.notas, doc.registrado_por), ('27028/2026; 28323/2026', '1; 2', self.adm))
 
     def test_nf_fora_do_sistema_fica_pendente_e_a_do_sistema_e_conferida(self):
-        self.nota(32565541)
+        nota = self.nota(32565541)
         doc = ss.registrar_documentos(self.rede, SEMANA, self.m['emef'], '27028/2026', '32565541; 32565999', 'NF-e emitidas', self.adm)
         r = {c['numero']: c for c in ss.conferir_documentos(doc)}
         self.assertFalse(r['32565999']['conferida'])
         self.assertIn('não localizada', r['32565999']['problemas'][0])
         self.assertIn('modalidade sem programa da NF-e', ' '.join(r['32565541']['problemas']), 'programa não é igualado por nome')
         from fiscal.models import ProgramaEntrega
-        ss.definir_programa_nfe(self.m['emef'], ProgramaEntrega.objects.create(nome='EMEF'), self.direcao, 'conforme empenho 27028')
+        programa = ProgramaEntrega.objects.create(nome='EMEF SINTÉTICO')
+        ss.definir_programa_nfe(self.m['emef'], programa, self.direcao, 'decisão fictícia do teste')
         doc.refresh_from_db()
+        self.assertFalse({c['numero']: c for c in ss.conferir_documentos(doc)}['32565541']['conferida'],
+                         'programa da modalidade não preenche o da NF automaticamente')
+        nota.programa_entrega = programa
+        nota.save()
+        self.assertFalse({c['numero']:c for c in ss.conferir_documentos(doc)}['32565541']['conferida'],
+                         'alteração de metadados exige consulta novamente')
+        from .fixtures_documentais import simular_captura
+        simular_captura(nota)
         self.assertTrue({c['numero']: c for c in ss.conferir_documentos(doc)}['32565541']['conferida'])
 
     def test_empenho_divergente(self):

@@ -1,8 +1,10 @@
 from django.urls import path
 
-from . import views, views_smed
+from . import views, views_smed, views_fiscais
 
 urlpatterns = [
+    path('recibos/controle-fiscal/', views_fiscais.painel, name='recibos_controle_fiscal'),
+    path('recibos/controle-fiscal/<int:caso_id>/demonstrativo.pdf', views_fiscais.demonstrativo, name='recibos_regularizacao_pdf'),
     path('recibos/', views.painel, name='recibos'),
     path('recibos/previa/', views.previa, name='recibos_previa'),
     path('recibos/emitir/', views.emitir, name='recibos_emitir'),

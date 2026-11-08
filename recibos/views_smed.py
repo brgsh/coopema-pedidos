@@ -160,10 +160,13 @@ def alteracao(request, alteracao_id):
 # ─── Configuração assistida e trilha ─────────────────────────────────────────
 
 def _data_get(request, padrao=None):
-    try:
-        return date.fromisoformat(request.GET.get('data') or request.POST.get('data') or '')
-    except ValueError:
+    texto = request.GET.get('data') or request.POST.get('data')
+    if not texto:
         return padrao
+    try:
+        return date.fromisoformat(texto)
+    except ValueError:
+        raise Http404('Data inválida.')
 
 
 @requer('recibos.ver')
@@ -216,7 +219,8 @@ def trilha(request):
     linhas = relatorio.trilha(rede, dia) if dia else []
     if request.GET.get('formato') == 'csv':
         resposta = HttpResponse(relatorio.trilha_csv(linhas), content_type='text/csv; charset=utf-8')
-        resposta['Content-Disposition'] = f'attachment; filename="trilha_{dia:%Y%m%d}.csv"'
+        sufixo = dia.strftime('%Y%m%d') if dia else 'sem_data'
+        resposta['Content-Disposition'] = f'attachment; filename="trilha_{sufixo}.csv"'
         return resposta
     return render(request, 'recibos/trilha.html', {**AREA, 'aba': 'trilha', 'rede': rede, 'data': dia, 'linhas': linhas})
 

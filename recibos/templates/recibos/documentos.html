@@ -1,12 +1,14 @@
 {% extends 'pedidos/base.html' %}
 {% block title %}Empenhos e NFs{% endblock %}
 {% block content %}
-<div class="cabecalho"><div><h1>Empenhos e NFs da semana</h1><p>Números que vão no cabeçalho do recibo, por modalidade, com a fonte. Cada NF é conferida contra as notas do sistema; a que não for encontrada fica pendente.</p></div></div>
+<div class="cabecalho"><div><h1>Empenhos e NFs da semana</h1><p>Números que vão no cabeçalho do recibo, por modalidade, com a fonte. Consistência cadastral e comprovação documental offline; ausência, contradição ou ambiguidade mantém a emissão pendente.</p>
+<p class="aviso aviso-atencao">XML e protocolo exigem correspondência e assinaturas com procedência aprovada. Situação externa e revogação não consultadas. Estado interno autorizado e vínculo cadastral não substituem comprovação por documento oficial.</p></div></div>
 {% include 'recibos/_abas.html' %}
 <form method="get" class="filtros"><input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="date" name="data" value="{{ data|date:'Y-m-d' }}"> <button class="btn btn-secondary btn-sm">Ver</button></form>
 {% for l in linhas %}<div class="card"><strong>{{ l.modalidade }}</strong> <span class="discreto">programa da NF-e: {{ l.modalidade.programa_entrega|default:"não definido" }}</span>
   <div>Empenho(s): <strong>{{ l.doc.empenhos|default:"— pendente" }}</strong> · NF(s): <strong>{{ l.doc.notas|default:"— pendente" }}</strong>{% if l.doc.fonte %} · fonte: {{ l.doc.fonte }} ({{ l.doc.registrado_por|default:"importação" }}){% endif %}</div>
-  {% for c in l.conferencia %}<div class="{% if c.conferida %}discreto{% else %}saldo-zero{% endif %}">NF {{ c.numero }}: {% if c.nota %}{{ c.nota.participante }}, {{ c.nota.emissao|date:"d/m/Y" }}, R$ {{ c.nota.valor_total }}, empenho {{ c.nota.empenho_numero|default:"—" }}{% endif %} {% if c.conferida %}✓ conferida{% else %}— {{ c.problemas|join:"; " }}{% endif %}</div>{% endfor %}
+  {% for c in l.conferencia %}<div class="{% if c.conferida %}discreto{% else %}saldo-zero{% endif %}">NF {{ c.numero }}: {% if c.nota %}{{ c.nota.participante }}, {{ c.nota.emissao|date:"d/m/Y" }}, R$ {{ c.nota.valor_total }}, empenho {{ c.nota.empenho_numero|default:"—" }}{% endif %} {% if c.conferida %}Cadastro consistente e documento verificado no perfil offline; situação externa não consultada.{% else %}Emissão pendente — {{ c.problemas|join:"; " }}{% endif %}</div>
+  {% for aviso in c.avisos %}<div class="aviso aviso-atencao">{{ aviso }}</div>{% endfor %}{% endfor %}
   {% if pode_preparar %}<form method="post">{% csrf_token %}<input type="hidden" name="modalidade" value="{{ l.modalidade.pk }}"><input type="hidden" name="data" value="{{ data|date:'Y-m-d' }}">
     <input name="empenhos" value="{{ l.doc.empenhos }}" placeholder="27028/2026; 28323/2026" size="22"> <input name="notas" value="{{ l.doc.notas }}" placeholder="32565544; 32565545" size="22">
     <input name="fonte" required minlength="5" placeholder="Fonte" size="26" value="{{ l.doc.fonte }}"> <button class="btn btn-secondary btn-sm">Salvar</button></form>{% endif %}</div>

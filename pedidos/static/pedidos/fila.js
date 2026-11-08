@@ -57,7 +57,7 @@
   window.CoopemaFila = {
     guardar: function (item) {
       item.criado = Date.now();
-      return N.operar('fila', 'readwrite', function (s) { s.put(item); }).then(function () {
+      return N.legadoPendente().then(function(pendente) { if(pendente) throw new Error('Há registros de uma versão anterior. Concilie-os na conta de origem antes de continuar neste aparelho.'); return N.operar('fila', 'readwrite', function (s) { s.put(item); }); }).then(function () {
         agendarEnvio();
         return avisar();
       });
@@ -78,15 +78,7 @@
       ler: function (id) { return N.operar('rascunhos', 'readonly', function (s) { return s.get(id); }); },
       gravar: function (id, valor) { return N.operar('rascunhos', 'readwrite', function (s) { s.put({id: id, valor: valor}); }); },
       apagarPrefixo: function (prefixo) {
-        return N.operar('rascunhos', 'readwrite', function (s) {
-          var cursor = s.openCursor();
-          cursor.onsuccess = function () {
-            var c = cursor.result;
-            if (!c) return;
-            if (String(c.key).indexOf(prefixo) === 0) c.delete();
-            c.continue();
-          };
-        });
+        return N.todos('rascunhos').then(function(itens) { return N.operar('rascunhos','readwrite',function(s) { itens.filter(function(i){return String(i.id).indexOf(prefixo)===0;}).forEach(function(i){s.delete(i.id);}); }); });
       }
     }
   };
@@ -96,6 +88,7 @@
   function iniciar() {
     // Guarda o token desta sessão para o service worker enviar sozinho.
     if (csrf()) window.CoopemaFila.rascunho.gravar('csrf', csrf()).catch(function () {});
+    N.legadoPendente().then(function(pendente){if(pendente){var a=document.createElement('div');a.className='aviso aviso-atencao';a.id='offline-legado';a.textContent='Há registros de uma versão anterior. Concilie-os na conta de origem antes de usar este aparelho compartilhado.';var main=document.querySelector('main');if(main)main.prepend(a);}}).catch(function(){});
     avisar().catch(function () {});
     tentar();
   }

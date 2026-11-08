@@ -71,6 +71,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'pedidos.offline.IsolamentoOffline',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'pedidos.middleware.TrocaDeSenhaObrigatoria',
@@ -144,6 +145,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # só são entregues pelas views que conferem quem pode ver.
 MEDIA_ROOT = Path(os.environ.get('DJANGO_MEDIA_ROOT') or Path(DATABASES['default']['NAME']).parent / 'arquivos')
 MEDIA_URL = '/arquivos/'
+COOPEMA_CONSULTAS_OFICIAIS = os.environ.get('COOPEMA_CONSULTAS_OFICIAIS') == '1'
 
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'painel'

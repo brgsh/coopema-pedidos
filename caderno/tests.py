@@ -1,3 +1,4 @@
+from pedidos.offline_testutils import login_offline
 from datetime import date, time, timedelta
 from decimal import Decimal
 from tempfile import TemporaryDirectory
@@ -172,7 +173,7 @@ class CicloTests(Base):
 
 class TelasTests(Base):
     def test_responsavel_tecnico_so_ve_o_caderno(self):
-        self.client.force_login(self.rt_user)
+        login_offline(self.client, self.rt_user)
         self.assertRedirects(self.client.get(reverse('inicio')), reverse('caderno'))
         for nome in ('admin_painel', 'cooperados_lista', 'distribuir', 'trator', 'solicitacoes', 'clientes_lista'):
             self.assertEqual(self.client.get(reverse(nome)).status_code, 403, nome)
@@ -197,7 +198,7 @@ class TelasTests(Base):
         Aplicacao.objects.create(ciclo=ciclo, data=self.hoje, tipo='fertilizante', produto='Esterco', dose='2 t/ha',
                                  area=D('0.5'), registrado_por=self.rt_user)
         reuniao = Reuniao.objects.create(data=self.hoje, titulo='R1')
-        self.client.force_login(self.admin)
+        login_offline(self.client, self.admin)
         for url in (reverse('caderno'), reverse('caderno') + '?situacao=todos&q=ana', reverse('ciclo_novo'),
                     reverse('ciclo', args=[ciclo.pk]), reverse('reunioes'), reverse('reuniao', args=[reuniao.pk]),
                     reverse('reuniao_nova'), reverse('culturas'), reverse('cultura_nova'),
@@ -213,7 +214,7 @@ class TelasTests(Base):
 
     def test_cooperado_registra_no_proprio_caderno(self):
         ciclo, _ = self.compromisso(plantio=self.hoje)
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         self.assertContains(self.client.get(reverse('meu_caderno')), 'Alface')
         url = reverse('meu_ciclo', args=[ciclo.pk])
         self.client.post(url, {'acao': 'plantio', 'plantio-data': self.hoje.isoformat(), 'plantio-forma': 'muda',
@@ -228,7 +229,7 @@ class TelasTests(Base):
         self.assertEqual(self.client.post(url, {'acao': 'cancelar', 'motivo': 'x'}).status_code, 403)
         self.assertEqual(self.client.get(reverse('meu_caderno_imprimir')).status_code, 200)
 
-        self.client.force_login(self.beto.user)
+        login_offline(self.client, self.beto.user)
         self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_receituario_so_para_o_dono_e_equipe(self):
@@ -237,11 +238,11 @@ class TelasTests(Base):
             ciclo=ciclo, data=self.hoje, tipo='agrotoxico', produto='X', dose='1 L/ha', area=D('0.5'),
             receituario_arquivo=SimpleUploadedFile('r.pdf', b'%PDF-1.4'), registrado_por=self.ana.user)
         url = reverse('caderno_arquivo', args=['receituario', aplicacao.pk])
-        self.client.force_login(self.beto.user)
+        login_offline(self.client, self.beto.user)
         self.assertEqual(self.client.get(url).status_code, 404)
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         self.assertEqual(self.client.get(url).status_code, 200)
-        self.client.force_login(self.rt_user)
+        login_offline(self.client, self.rt_user)
         self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_responsavel_por_cooperado(self):
@@ -285,14 +286,14 @@ class LoteEntregaTests(Base):
         self.assertFalse(self.entrega.lotes.exists())
 
     def test_produtor_informa_e_equipe_ve(self):
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         self.assertContains(self.client.get(reverse('meus_fornecimentos')), 'informar lote')
         self.client.post(reverse('meus_lotes', args=[self.entrega.pk]), {'lotes': [self.lote.pk]})
         self.assertContains(self.client.get(reverse('meus_fornecimentos')), 'lote informado')
-        self.client.force_login(self.beto.user)
+        login_offline(self.client, self.beto.user)
         self.assertEqual(self.client.get(reverse('meus_lotes', args=[self.entrega.pk])).status_code, 404)
 
-        self.client.force_login(self.admin)
+        login_offline(self.client, self.admin)
         detalhe = self.client.get(reverse('fornecimento_detalhe', args=[self.entrega.pk]))
         self.assertContains(detalhe, f'Lote {self.lote.lote}')
         self.client.post(reverse('lotes_entrega', args=[self.entrega.pk]), {})
@@ -303,7 +304,7 @@ class LoteEntregaTests(Base):
 
     def test_caderno_mostra_para_quem_foi(self):
         servicos.informar_lotes(self.entrega, [self.lote], self.ana.user)
-        self.client.force_login(self.rt_user)
+        login_offline(self.client, self.rt_user)
         self.assertContains(self.client.get(reverse('ciclo', args=[self.ciclo.pk])), 'entregue à COOPEMA')
         self.assertContains(self.client.get(reverse('caderno_imprimir', args=[self.ana.pk])), 'entregas:')
 
@@ -314,7 +315,7 @@ class SemInternetTests(Base):
 
     def test_registros_pela_fila_do_celular(self):
         ciclo, _ = self.compromisso(plantio=self.hoje)
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         tela = self.client.get(reverse('caderno_campo'))
         self.assertContains(tela, 'campo.js')
         self.assertEqual(tela.context['estado']['ciclos'][0]['lote'], f'C{self.ana.pk:04d}-ALF-T{self.talhao.pk}')
@@ -354,7 +355,7 @@ class SemInternetTests(Base):
 
     def test_so_o_proprio_ciclo(self):
         ciclo, _ = self.compromisso(plantio=self.hoje)
-        self.client.force_login(self.beto.user)
+        login_offline(self.client, self.beto.user)
         r = self.enviar(acao='operacao', ciclo=ciclo.pk, chave='x', **{'operacao-data': self.hoje.isoformat(),
                                                                       'operacao-tipo': 'capina',
                                                                       'operacao-descricao': 'Capina'})
@@ -362,7 +363,7 @@ class SemInternetTests(Base):
         self.assertFalse(ciclo.operacaos.exists())
 
     def test_produtor_tem_a_fila_e_a_tela_fica_guardada(self):
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         self.assertContains(self.client.get(reverse('meu_caderno')), 'fila-nucleo.js')
         self.assertContains(self.client.get('/sw.js'), '/portal/caderno/campo/')
 
@@ -373,7 +374,7 @@ class CompromissoTests(Base):
                                        produto=Produto.objects.create(nome='Couve', unidade='maço'))
         propriedade = self.talhao.propriedade
         reuniao = Reuniao.objects.create(data=self.hoje, titulo='Planejamento')
-        self.client.force_login(self.rt_user)
+        login_offline(self.client, self.rt_user)
         url = reverse('ciclo_novo') + f'?reuniao={reuniao.pk}&cooperado={self.ana.pk}'
         tela = self.client.get(url)
         self.assertContains(tela, f'value="p:{propriedade.pk}"')
@@ -396,7 +397,7 @@ class CompromissoTests(Base):
         self.assertContains(reuniao_tela, 'propriedade toda')
 
     def test_linha_sem_quantidade_nem_area_e_tudo_ou_nada(self):
-        self.client.force_login(self.rt_user)
+        login_offline(self.client, self.rt_user)
         url = reverse('ciclo_novo') + f'?cooperado={self.ana.pk}'
         resposta = self.client.post(url, self.linhas(
             {'cultura': self.alface.pk, 'local': f't:{self.talhao.pk}', 'quantidade': '10',
@@ -415,7 +416,7 @@ class CompromissoTests(Base):
                                     plantio=self.hoje + timedelta(days=20))
         self.assertEqual(servicos.prefixo_do_lote(ciclo), f'C{self.ana.pk:04d}-ALF-P{propriedade.pk}')
         self.assertEqual(ciclo.servicos_trator.first().talhao, None)
-        self.client.force_login(self.ana.user)
+        login_offline(self.client, self.ana.user)
         tela = self.client.get(reverse('meu_ciclo', args=[ciclo.pk]))
         self.assertContains(tela, 'Em qual talhão')
         self.client.post(reverse('meu_ciclo', args=[ciclo.pk]), {

@@ -15,6 +15,7 @@ from django.conf import settings
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from simple_history.models import HistoricalRecords
+from .controle_models import CapturaConsulta, ProgramacaoConsulta, RecepcaoOficial, PendenciaFiscal, AjusteMetadados
 
 SO_DIGITOS = RegexValidator(r'^\d*$', 'Só números.')
 PRODUCAO, HOMOLOGACAO = 1, 2

@@ -10,6 +10,7 @@ Todo XML assinado vai exatamente como foi assinado, e as respostas são lidas do
 """
 
 import secrets
+from dataclasses import dataclass
 import ssl
 import tempfile
 from datetime import datetime
@@ -26,6 +27,7 @@ from requests.adapters import HTTPAdapter
 
 from . import lancamento, nfe
 from .models import PRODUCAO, CartaCorrecao, Configuracao, Inutilizacao, Nota
+from .diagnostico_conexao import falha as falha_transporte
 
 NS = nfe.NS
 RAIZ_ICP = Path(__file__).resolve().parent / 'certificados' / 'icp-brasil-raiz-v10.pem'
@@ -85,6 +87,7 @@ class Conexao:
     def __init__(self, ambiente, certificado=None, *, raiz=RAIZ_ICP, tempo=TEMPO_LIMITE):
         self.ambiente, self.tempo = int(ambiente), tempo
         self.sessao = requests.Session()
+        self.sessao.trust_env = False
         self.sessao.mount('https://', _Adaptador(contexto_tls(certificado or nfe.carregar_certificado(), raiz)))
         # A mesma raiz e só ela: o requests acrescenta o "verify" ao contexto TLS.
         self.sessao.verify = str(raiz)
@@ -98,21 +101,38 @@ class Conexao:
         """Envia e devolve a raiz do XML de resposta. Falha de rede ou resposta estranha vira ConnectionError."""
         caminho, wsdl, metodo = SERVICOS[servico]
         cabecalhos = {'Content-Type': 'text/xml; charset=utf-8', 'SOAPAction': f'"{WSDL}{wsdl}/{metodo}"'}
+        self.ultimo_recebimento = None
+        contexto = self.sessao.get_adapter('https://').contexto
+        if (self.sessao.verify != str(RAIZ_ICP) or self.sessao.trust_env
+                or contexto.verify_mode != ssl.CERT_REQUIRED or not contexto.check_hostname):
+            raise ConnectionError('Política TLS oficial alterada; recepção recusada.')
         try:
             resposta = self.sessao.post(SERVIDORES[self.ambiente] + caminho, timeout=self.tempo, headers=cabecalhos,
-                                        data=self.envelope(servico, conteudo).encode('utf-8'))
+                                        data=self.envelope(servico, conteudo).encode('utf-8'), allow_redirects=False,
+                                        verify=self.sessao.verify)
         except (requests.RequestException, ssl.SSLError, OSError) as erro:
-            raise ConnectionError(str(erro)[:200])
+            raise falha_transporte(erro,servico=servico,ambiente=self.ambiente,
+                        endpoint=SERVIDORES[self.ambiente]+caminho) from None
         if resposta.status_code == 403:
             raise ValidationError('A SEFAZ recusou o certificado digital (acesso negado). Confira se é o A1 da '
                                   'cooperativa e se está dentro da validade.')
+        if len(resposta.content) > 5 * 1024 * 1024:
+            raise ConnectionError('HTTP ou tamanho da resposta oficial inválido')
         try:
-            raiz = etree.fromstring(resposta.content)
+            raiz = etree.fromstring(resposta.content, etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True))
+            if raiz.getroottree().docinfo.doctype:
+                raise ConnectionError('DTD na resposta oficial')
         except etree.XMLSyntaxError:
             raise ConnectionError(f'resposta inesperada (HTTP {resposta.status_code})')
         if raiz.find(f'.//{{{SOAP}}}Fault') is not None:
             falha = raiz.find(f'.//{{{SOAP}}}Fault')
             raise ConnectionError('erro SOAP: ' + ' '.join(falha.itertext()).strip()[:200])
+        if resposta.status_code != 200:
+            raise ConnectionError('HTTP da resposta oficial inválido')
+        # Só o transporte validado cria este contexto. Nunca aceitar origem/TLS
+        # enviados por formulário, importador de XML ou atributo de uma NF.
+        self.ultimo_recebimento = RecebimentoOficial(servico, self.ambiente,
+            SERVIDORES[self.ambiente] + caminho, timezone.now(), bytes(resposta.content))
         return raiz
 
     # Mensagens (Manual de Orientação do Contribuinte, NF-e 4.00)
@@ -141,6 +161,15 @@ def conectar(ambiente, certificado=None):
     return Conexao(ambiente, certificado)
 
 
+@dataclass(frozen=True)
+class RecebimentoOficial:
+    servico: str
+    ambiente: int
+    origem: str
+    instante: datetime
+    bruto: bytes
+
+
 def _lote():
     return timezone.now().strftime('%Y%m%d%H%M%S%f')[:15]
 
@@ -167,6 +196,9 @@ def _xml(el):
 def _gravar(objeto, motivo):
     objeto._change_reason = motivo[:100]
     objeto.save()
+    if isinstance(objeto, Nota) and objeto.status == Nota.CANCELADA:
+        from .consultas import _pendencias, hash_documento
+        _pendencias(objeto, 'Cancelamento registrado: preservar recibo e encaminhar ao responsável fiscal.', hash_documento(objeto))
     return objeto
 
 
@@ -200,6 +232,9 @@ def _aplicar_protocolo(nota, protocolo, conexao=None):
         nota.status, nota.protocolo = Nota.AUTORIZADA, _texto(inf, 'nProt')
         nota.autorizada_em, nota.xml_autorizado = _data(_texto(inf, 'dhRecbto')), _processo(nota, protocolo)
         _gravar(nota, f'SEFAZ: {nota.motivo}')
+        if type(conexao) is Conexao and getattr(conexao, 'ultimo_recebimento', None):
+            from .consultas import programar
+            programar(nota)
         problema = lancamento.lancar(nota)
         if problema:
             nota.motivo = f'{nota.motivo}. Não lançada no financeiro: {problema}'[:500]
@@ -226,6 +261,8 @@ def transmitir(nota, usuario=None, conexao=None):
         _gravar(nota, 'sem resposta da SEFAZ')
         raise ValidationError(nota.motivo)
     ret = _achar(raiz, 'retEnviNFe')
+    from .consultas import registrar_recepcao
+    registrar_recepcao(nota, conexao, 'autorizacao')
     codigo, mensagem = _texto(ret, 'cStat'), _texto(ret, 'xMotivo')
     if codigo == '103':
         nota.recibo = _texto(ret, 'infRec/nRec') or ''
@@ -249,8 +286,10 @@ def consultar(nota, conexao=None):
         raise ValidationError(f'Não foi possível consultar a SEFAZ: {erro}')
     codigo, mensagem = _texto(ret, 'cStat'), _texto(ret, 'xMotivo')
     protocolo = _achar(ret, 'protNFe')
+    from .consultas import registrar_recepcao
+    registrar_recepcao(nota, conexao, 'consulta')
     if codigo in AUTORIZADA + DENEGADA + CANCELADA and protocolo is not None and nota.status in (Nota.PRONTA, Nota.REJEITADA):
-        _aplicar_protocolo(nota, protocolo)
+        _aplicar_protocolo(nota, protocolo, conexao)
     if codigo in CANCELADA and nota.status != Nota.CANCELADA:
         nota.status = Nota.CANCELADA
         lancamento.cancelar(nota, nota.criado_por)

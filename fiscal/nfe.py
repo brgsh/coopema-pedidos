@@ -516,7 +516,18 @@ C14N = 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315'
 
 
 def _c14n(elemento):
-    return etree.tostring(elemento, method='c14n', exclusive=False, with_comments=False)
+    # libxml 2.14.6 introduz xmlns="" indevido ao canonicalizar determinadas
+    # subárvores. Materializar a raiz preservando namespaces em escopo evita
+    # esse desvio; C14N 1.0 também herda atributos xml:* dos ancestrais.
+    copia = etree.fromstring(etree.tostring(elemento, with_tail=False),
+                            etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True))
+    herdados = {}
+    for ancestral in reversed(list(elemento.iterancestors())):
+        herdados.update({k: v for k, v in ancestral.attrib.items() if k.startswith('{http://www.w3.org/XML/1998/namespace}')})
+    for chave, valor in herdados.items():
+        if chave not in copia.attrib:
+            copia.set(chave, valor)
+    return etree.tostring(copia, method='c14n', exclusive=False, with_comments=False)
 
 
 def assinar(raiz, certificado, elemento=None):

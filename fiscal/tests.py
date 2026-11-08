@@ -294,7 +294,10 @@ class AssinaturaTests(Base):
         raiz = etree.fromstring(texto.encode())
         inf = raiz.find(f'{{{nfe.NS}}}infNFe')
         assinatura = raiz.find(f'{{{ds}}}Signature')
-        c14n = lambda el: etree.tostring(el, method='c14n', exclusive=False, with_comments=False)
+        # Verificador separado do helper de produção: materializar a raiz
+        # evita a regressão de namespaces em subárvores da libxml 2.14.6.
+        c14n = lambda el: etree.tostring(etree.fromstring(etree.tostring(el, with_tail=False)),
+                                        method='c14n', exclusive=False, with_comments=False)
         digest = base64.b64encode(hashlib.sha1(c14n(inf)).digest()).decode()
         if digest != assinatura.findtext(f'.//{{{ds}}}DigestValue'):
             return False

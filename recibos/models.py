@@ -21,6 +21,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 from simple_history.models import HistoricalRecords
+from .regularizacao_models import ReferenciaNota, RegularizacaoFiscal, AlocacaoFiscal, HistoricoRegularizacao
 
 
 def normalizar(texto):

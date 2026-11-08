@@ -54,13 +54,23 @@ DocumentosSemana.objects.create(rede=rede, data=date(2026, 10, 26), modalidade=e
 # NF e programa fictícios deste banco temporário: o gate fiscal só emite com a NF conferida.
 from django.utils import timezone  # noqa: E402
 from fiscal.models import Nota, Participante, ProgramaEntrega, RegraFiscal  # noqa: E402
+from fornecimentos.models import Comprador, Programa  # noqa: E402
+rede.comprador = Comprador.objects.create(nome='COMPRADOR FICTÍCIO DA VERIFICAÇÃO', documento='00000000000000', programa=Programa.objects.first())
+rede.save()
 emef.programa_entrega = ProgramaEntrega.objects.create(nome='VERIFICAÇÃO EMEF')
 emef.save()
-Nota.objects.create(tipo=1, regra=RegraFiscal.objects.filter(tipo=1).first(), ambiente=1, numero=1, serie=1,
-                    participante=Participante.objects.create(nome='MUNICIPIO', documento='87890992000158', logradouro='R',
-                                                             bairro='C', codigo_municipio='4309209', municipio='Gravataí',
-                                                             cep='94000000'),
+nota_ficticia = Nota.objects.create(tipo=1, regra=RegraFiscal.objects.filter(tipo=1).first(), ambiente=1, numero=1, serie=1,
+                    participante=Participante.objects.create(nome='COMPRADOR FICTÍCIO', documento='00000000000000', logradouro='Rua Ficticia',
+                                                             bairro='Centro Ficticio', codigo_municipio='4309209', municipio='Gravataí',
+                                                             cep='94000000', comprador=rede.comprador),
+                    programa_entrega=emef.programa_entrega,
                     status=Nota.AUTORIZADA, empenho_numero='1/2026', emissao=timezone.now(), valor_total=D('100'))
+# Documento assinado e confiança apenas fictícios, exclusivos deste processo.
+from unittest import TestCase  # noqa: E402
+from recibos.fixtures_documentais import anexar_documento_ficticio  # noqa: E402
+caso_ficticio = TestCase()
+caso_ficticio.alface = brocolis
+anexar_documento_ficticio(caso_ficticio, nota_ficticia)
 SequenciaRecibo.objects.create(rede=rede, proximo=100)
 servicos.publicar_modelo(ModeloRecibo.objects.get(codigo='MUNICIPAL_GRAVATAI'), u)
 lote, _ = ss.receber_lote(rede, date(2026, 10, 1), [('EMEFS BRÓCOLIS.xlsx', planilha_smed(grupo='EMEFS'))], u)
@@ -101,6 +111,7 @@ try:
     if len(numeros) != 2 or len(set(numeros)) != 2:
         falhas.append('recibos duplicados')
 finally:
+    caso_ficticio.doCleanups()
     connection.close()
     shutil.rmtree(pasta, ignore_errors=True)
 print('\nTudo certo.' if not falhas else f'\nFALHAS: {falhas}')

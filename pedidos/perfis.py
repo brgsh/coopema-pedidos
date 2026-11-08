@@ -101,6 +101,9 @@ PERMISSOES = {
     'caderno.configurar': {ADMINISTRADOR, TECNICO},
     # Recibos de entrega às escolas: o administrativo prepara e emite; a gestão anula e publica modelos.
     'recibos.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TESOUREIRO},
+    'recibos.fiscal.fornecer': GESTAO | {ADMINISTRATIVO, TESOUREIRO},
+    'recibos.fiscal.conferir': GESTAO | {TESOUREIRO},
+    'recibos.fiscal.aprovar': GESTAO,
     'recibos.importar': {ADMINISTRADOR, ADMINISTRATIVO},
     # Aprovar a programação vinda das planilhas da SMED e as alterações da semana (muda o que será entregue).
     'recibos.aprovar': GESTAO | {ADMINISTRATIVO},

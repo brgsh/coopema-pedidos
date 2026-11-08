@@ -122,16 +122,19 @@ def montar(entrega, modelo, catalogo, documentos):
                 linha['total'] = str(_total(qtd, preco.preco))
                 total += _total(qtd, preco.preco)
         itens.append(linha)
+    provas_documentais = []
     doc = documentos.get(entrega.modalidade_id)
     if not doc or not doc.empenhos.strip():
         pendencias.append(f'{entrega.modalidade}: falta o nº do empenho da semana.')
     if not doc or not doc.notas.strip():
         pendencias.append(f'{entrega.modalidade}: falta o nº da NF da semana.')
     else:
-        # Gate fiscal (deploy de 01/11/2026): só emite com toda NF informada conferida no sistema (existe, autorizada,
-        # destinatário, empenho e programa da NF-e da modalidade). NF ausente do sistema não vira dado conferido.
+        # O mesmo controle cadastral e documental da conferência é refeito aqui.
+        # emitir() chama montar() dentro da transação, antes do numerador (F03).
         for c in _conferencia(doc):
-            if not c['conferida']:
+            if c['conferida']:
+                provas_documentais.append(c['documental']['evidencia'])
+            else:
                 pendencias.append(f'{entrega.modalidade}: NF {c["numero"]} não conferida ({"; ".join(c["problemas"])}).')
     if entrega.rota_id is None:
         pendencias.append('Sem rota efetiva.')
@@ -144,6 +147,7 @@ def montar(entrega, modelo, catalogo, documentos):
                       'Confira a prévia antes de imprimir.')
     dados = {
         'versao_dados': VERSAO_DADOS, 'rede': rede.codigo,
+        'comprovacao_documental': provas_documentais,
         'modelo': {'codigo': modelo.codigo, 'versao': modelo.versao, 'renderizador': modelo.renderizador} if modelo else None,
         'cabecalho': config.get('cabecalho', ''), 'numero': None,
         'semana': data.isoformat(), 'data': data.isoformat(),
@@ -283,7 +287,9 @@ def emitir(rede, data, usuario, *, entregas=None, aceitar_variante_longa=False):
         if esperado['erro_modelo']:
             raise SemModelo(esperado['erro_modelo'])
         modelo = esperado['modelo']
-        numerador = _Numerador(rede, data, sequencia)
+        # Revalidar dentro da transação antes de reservar. O bloco só nasce
+        # ao encontrar o primeiro recibo elegível, preservando o roteiro todo.
+        numerador = None
         alvo = {e.pk for e in entregas} if entregas is not None else None
         emitidos, pulados = [], []
         for e in esperado['itens']:
@@ -299,6 +305,17 @@ def emitir(rede, data, usuario, *, entregas=None, aceitar_variante_longa=False):
             if e['avisos'] and not aceitar_variante_longa:
                 pulados.append((entrega, '; '.join(e['avisos']) + ' Confirme a variante longa para emitir.'))
                 continue
+            # A versão/hash e o frescor são checados novamente imediatamente
+            # antes da reserva, inclusive se a montagem usou cache da semana.
+            from .documentos import conferir
+            from fiscal.models import Nota
+            provas = e['dados'].get('comprovacao_documental', [])
+            atuais = [conferir(Nota.objects.get(pk=p['nota_id']), rede) for p in provas]
+            if not provas or any(not c['aprovada'] or c['evidencia'] != p for c,p in zip(atuais,provas)):
+                pulados.append((entrega,'Prova documental mudou/expirou antes da reserva; equipe fiscal deve conferir novamente.'))
+                continue
+            if numerador is None:
+                numerador = _Numerador(rede, data, sequencia)
             numero = numerador.numero(entrega)
             dados = dict(e['dados'], numero=numero)
             try:
@@ -313,8 +330,9 @@ def emitir(rede, data, usuario, *, entregas=None, aceitar_variante_longa=False):
                 raise ValidationError(f'O número {numero} ou a entrega de {entrega.escola} já tem recibo '
                                       'emitido (outra emissão ao mesmo tempo?). Nada foi emitido; tente de novo.')
             emitidos.append(recibo)
-        sequencia._change_reason = f'{len(emitidos)} recibo(s) emitido(s) em {data:%d/%m/%Y}'
-        sequencia.save()
+        if emitidos:
+            sequencia._change_reason = f'{len(emitidos)} recibo(s) emitido(s) em {data:%d/%m/%Y}'
+            sequencia.save()
     return emitidos, pulados
 
 

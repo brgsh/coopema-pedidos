@@ -29,7 +29,7 @@ export default function Recibos({ contexto, sessaoExpirada }: {contexto: Context
     const abort = new AbortController();
     setEsperando(true);setErro('');setDados(null);setSelecao([]);setRevisao(false);
     api<Conferencia>('/api/v1/recibos/?'+consulta(filtros), {signal:abort.signal})
-      .then(d=>{setDados(d); const q = consulta({...filtros,rede:d.rede.codigo,data:d.data});history.replaceState(null,'','/app/recibos/?'+q);})
+      .then(d=>{setDados(d); const q = consulta({...filtros,rede:d.rede.codigo,data:d.data});history.replaceState(null,'','/app/recibos/?'+q);contextoMudou();})
       .catch(e=>{if(abort.signal.aborted)return;if(e instanceof ErroAPI&&e.status===401)sessaoExpirada();else setErro(e instanceof Error?e.message:'Não foi possível consultar.');})
       .finally(()=>{if(!abort.signal.aborted)setEsperando(false);});
     return ()=>abort.abort();
@@ -39,16 +39,21 @@ export default function Recibos({ contexto, sessaoExpirada }: {contexto: Context
   useEffect(()=>{if(erro)alerta.current?.focus();},[erro]);
   function aplicar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();setResultado('');const f=Object.fromEntries(new FormData(e.currentTarget)) as Filtros;
-    const novo={...iniciais,...f,pagina:'1'};history.pushState(null,'','?'+consulta(novo));setFiltros(novo);
+    const novo={...iniciais,...f,pagina:'1'};history.pushState(null,'','?'+consulta(novo));contextoMudou();setFiltros(novo);
   }
-  function mudarPagina(pagina: number) {if(filtros){const f={...filtros,pagina:String(pagina)};history.pushState(null,'','?'+consulta(f));setFiltros(f);}}
+  function mudarPagina(pagina: number) {if(filtros){const f={...filtros,pagina:String(pagina)};history.pushState(null,'','?'+consulta(f));contextoMudou();setFiltros(f);}}
   function baseParams() {return new URLSearchParams({rede:dados!.rede.codigo,data:dados!.data});}
   function urlPdf(item: Item) {
     const q = baseParams();
     if (item.recibo) return '/api/v1/recibos/'+item.recibo.id+'/pdf/?'+q;
     q.set('entrega',String(item.id));return '/api/v1/recibos/previa.pdf?'+q;
   }
-  function antiga(caminho: string) {return caminho+'?'+baseParams();}
+  function antiga(caminho: string) {
+    const troca:Record<string,string>={'/recibos/documentos/':'/app/recibos/documentos/','/recibos/configuracao/':'/app/recibos/configuracao/','/recibos/importar/':'/app/recibos/importacoes/'};
+    const novo=troca[caminho] || caminho.replace('/recibos/entrega/','/app/recibos/entregas/');
+    return novo+'?'+new URLSearchParams({...Object.fromEntries(new URLSearchParams(consulta(filtros||iniciais))),rede:dados!.rede.codigo,data:dados!.data});
+  }
+  function contextoMudou(){window.dispatchEvent(new Event('coopema-contexto-recibos'));}
   async function emitir() {
     if(!dados||!selecao.length||!revisao||enviando)return;
     setEnviando(true);setErro('');
@@ -88,7 +93,7 @@ export default function Recibos({ contexto, sessaoExpirada }: {contexto: Context
         <div className="card"><span>Já emitidos</span><strong className="green">{dados.resumo_filtrado.emitido}</strong><small>Reimpressão do documento salvo</small></div>
       </section>
       {dados.erro_modelo && <div className="alert warning"><strong>Modelo de recibo pendente.</strong> {dados.erro_modelo}</div>}
-      <div className="section-heading"><div><h2>Escolas e modalidades</h2><p>Cadastro consistente e comprovação oficial são verificações distintas. A prévia permite inspeção e não vale como recibo.</p></div>
+      <div className="actions"><a className="button" href={"/api/v1/recibos/imprimir/?"+new URLSearchParams({...Object.fromEntries(new URLSearchParams(consulta(filtros||iniciais))),rede:dados.rede.codigo,data:dados.data})} target="_blank" rel="noopener">Imprimir emitidos deste resultado</a></div><div className="section-heading"><div><h2>Escolas e modalidades</h2><p>Cadastro consistente e comprovação oficial são verificações distintas. A prévia permite inspeção e não vale como recibo.</p></div>
         {podeEmitir && <button className="primary" disabled={!selecao.length} onClick={()=>{setRevisao(false);setVariante(false);dialogo.current?.showModal();}}>Revisar emissão ({selecao.length})</button>}
       </div>
       {!dados.itens.length ? <section className="card empty"><span aria-hidden="true">◇</span><h2>Nenhuma entrega neste resultado</h2><p>Confira a rede, a data e os filtros. Se a programação ainda não chegou, solicite a planilha à equipe responsável.</p>{contexto.permissoes.includes('recibos.importar')&&<a href={antiga('/recibos/importar/')}>Ver importações na interface atual ↗</a>}</section> :
@@ -102,8 +107,8 @@ export default function Recibos({ contexto, sessaoExpirada }: {contexto: Context
           <div className="actions">{contexto.permissoes.includes('recibos.preparar')&&<a href={antiga('/recibos/documentos/')}>Conferir documentos ↗</a>}{contexto.permissoes.includes('recibos.configurar')&&<a href={antiga('/recibos/configuracao/')}>Revisar configuração ↗</a>}</div>
         </div>}
         {!!item.avisos.length&&<div className="alert warning">{item.avisos.join(' ')}</div>}
-        <div className="receipt-bottom"><details><summary>Produtos e valores</summary>{item.recibo && <p>Programação atual da entrega. A reimpressão utiliza os dados preservados na emissão, mesmo que a programação tenha mudado.</p>}<div className="table-scroll"><table><caption className="sr-only">Itens da entrega à {item.escola.nome}</caption><thead><tr><th scope="col">Produto</th><th scope="col">Quantidade</th><th scope="col">Unidade</th><th scope="col">Preço</th><th scope="col">Total</th></tr></thead><tbody>{item.itens.filter(i=>i.quantidade!==null).map((i,n)=><tr key={n}><th scope="row">{i.produto}</th><td>{i.quantidade}</td><td>{i.unidade}</td><td>{dinheiro(i.preco_centavos)}</td><td>{dinheiro(i.total_centavos)}</td></tr>)}</tbody></table></div>{item.recibo&&<p className="hash">Documento salvo · SHA-256 {item.recibo.hash}</p>}</details>
-          <div className="actions"><a href={antiga('/recibos/entrega/'+item.id+'/')}>{contexto.permissoes.includes('recibos.preparar')?'Editar entrega':'Ver entrega'} ↗</a>{(item.recibo || dados.modelo) ? <a className="button" href={urlPdf(item)} target="_blank" rel="noopener">{item.recibo?'Reimprimir recibo':'Abrir prévia'} <span className="sr-only">PDF em nova aba</span>↗</a> : <span>Prévia indisponível: modelo pendente.</span>}</div>
+        <div className="receipt-bottom"><details><summary>Produtos e valores</summary>{item.recibo && <p>Programação atual da entrega. A reimpressão utiliza os dados preservados na emissão, mesmo que a programação tenha mudado.</p>}<div className="table-scroll"><table><caption className="sr-only">Itens da entrega à {item.escola.nome}</caption><thead><tr><th scope="col">Produto</th><th scope="col">Quantidade</th><th scope="col">Unidade</th><th scope="col">Preço</th><th scope="col">Total</th></tr></thead><tbody>{item.itens.filter(i=>i.quantidade!==null).map((i,n)=><tr key={n}><th scope="row">{i.produto}</th><td>{i.quantidade?.replace('.',',')}</td><td>{i.unidade}</td><td>{dinheiro(i.preco_centavos)}</td><td>{dinheiro(i.total_centavos)}</td></tr>)}</tbody></table></div>{item.recibo&&<p className="hash">Documento salvo · SHA-256 {item.recibo.hash}</p>}</details>
+          <div className="actions">{item.recibo&&<a href={antiga('/app/recibos/documentos-emitidos/'+item.recibo.id+'/')}>Recibo e histórico ↗</a>}<a href={antiga('/recibos/entrega/'+item.id+'/')}>{contexto.permissoes.includes('recibos.preparar')?'Editar entrega':'Ver entrega'} ↗</a>{(item.recibo || dados.modelo) ? <a className="button" href={urlPdf(item)} target="_blank" rel="noopener">{item.recibo?'Reimprimir recibo':'Abrir prévia'} <span className="sr-only">PDF em nova aba</span>↗</a> : <span>Prévia indisponível: modelo pendente.</span>}</div>
         </div>
         <details className="source-details"><summary>Fonte e último ajuste</summary>{item.origens.map((i,n)=><div key={n}><strong>{i.produto}</strong><p>Quantidade original: {i.quantidade_original} · Ajustada: {i.quantidade_ajustada} {i.unidade_fonte}</p><p>Fonte: {i.fonte||'Não informada'} · Valor armazenado na planilha: {i.quantidade_fonte||'Não informado'} · Multiplicador: {i.multiplicador||'Não informado'}</p><p>Motivo do último ajuste: {i.motivo||'Sem ajuste informado'}</p></div>)}<a href={antiga('/recibos/entrega/'+item.id+'/')}>Abrir trilha completa na interface atual ↗</a></details>
       </article>)}</div>}

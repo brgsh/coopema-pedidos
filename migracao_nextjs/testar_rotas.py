@@ -7,7 +7,7 @@ import http.cookiejar
 
 B=Path(__file__).resolve().parents[2]
 cfg=B/'runtime/rotas.json'
-O='http://127.0.0.1:19100'
+O='http://127.0.0.1:19200'
 jar=http.cookiejar.CookieJar()
 opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 def get(path):
@@ -33,6 +33,15 @@ try:
         interface=response.headers.get('X-Coopema-Staging-Interface')
         assert interface==('next' if mode=='next' else 'django'),(mode,interface)
         response.read()
+        paths=['/recibos/importar/','/recibos/importacao/1/','/recibos/smed/','/recibos/smed/1/','/recibos/alteracoes/','/recibos/alteracoes/1/','/recibos/configuracao/','/recibos/documentos/','/recibos/modelos/','/recibos/trilha/','/recibos/controle-fiscal/','/recibos/entrega/'+str(antes['itens'][0]['id'])+'/']
+        for path in paths:
+            try:res=get(path+q)
+            except urllib.error.HTTPError as e:res=e
+            assert res.headers.get('X-Coopema-Staging-Interface')==('next' if mode=='next' else 'django'),(path,mode)
+            res.read()
+        export=get('/recibos/trilha/'+q+'&formato=csv')
+        assert export.headers['X-Coopema-Staging-Interface']=='django' and 'text/csv' in export.headers['Content-Type']
+        export.read()
         legado=get('/legado/recibos/'+q)
         assert legado.status==200 and legado.headers['X-Coopema-Staging-Interface']=='django'
         legado.read()
@@ -40,7 +49,7 @@ try:
         assert get('/api/v1/recibos/'+str(r['id'])+'/pdf/'+q).read()==pdf
     depois=json.loads(get('/api/v1/recibos/'+q).read())
     assert [(i['id'],i['recibo']) for i in antes['itens']]==[(i['id'],i['recibo']) for i in depois['itens']]
-    result={'origem':O,'sequencia':['Django','Next','Django'],'retorno_por_rota_sem_reinicio':True,
+    result={'origem':O,'sequencia':['Django','Next','Django'],'retorno_por_rota_sem_reinicio':True,'paginas_adicionais_verificadas':paths,'CSV_permanece_Django':True,
             'sessao_preservada':True,'via_legada_disponivel':True,'recibos_hashes_numeros_preservados':True,
             'PDF_sha256_inalterado':hashlib.sha256(pdf).hexdigest(),'config_final':'atual'}
 finally:

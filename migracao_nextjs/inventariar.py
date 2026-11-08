@@ -81,7 +81,20 @@ def percorrer(patterns,prefix='',namespace=''):
         if name in ('login','logout','trocar_senha'):
             new={'login':'/app/login/','logout':'POST /api/v1/auth/logout/','trocar_senha':'/app/senha/'}[name]
             status='implementado; verificar evidencias de aceite'
-        if name=='recibos':new='/app/recibos/';status='consulta/conferencia implementada; demais abas pendentes'
+        equivalentes={
+            'recibos':'/app/recibos/','recibos_importar':'/app/recibos/importacoes/',
+            'recibos_importacao':'/app/recibos/importacoes/<id>/', 'recibos_lotes':'/app/recibos/smed/',
+            'recibos_lote':'/app/recibos/smed/<id>/','recibos_alteracoes':'/app/recibos/alteracoes/',
+            'recibos_alteracao':'/app/recibos/alteracoes/<id>/','recibos_configuracao':'/app/recibos/configuracao/',
+            'recibos_documentos':'/app/recibos/documentos/','recibos_modelos':'/app/recibos/modelos/',
+            'recibos_trilha':'/app/recibos/trilha/','recibos_controle_fiscal':'/app/recibos/controle-fiscal/',
+            'recibos_entrega':'/app/recibos/entregas/<id>/', 'recibos_anular':'/app/recibos/documentos-emitidos/<id>/',
+            'recibos_emitir':'POST /api/v1/recibos/emitir/', 'recibos_previa':'GET /api/v1/recibos/previa.pdf',
+            'recibos_imprimir':'GET /api/v1/recibos/imprimir/',
+            'recibos_regularizacao_pdf':'GET /api/v1/recibos/controle-fiscal/<id>/demonstrativo.pdf',
+        }
+        if name in equivalentes:
+            new=equivalentes[name];status='equivalente lote 02 em staging; ver matriz por tarefa e pendencias Admin/humanas'
         if kind=='api':new=rota;status='contrato auxiliar; nao contar como tela migrada'
         rows.append({'modulo':modulo,'rota_atual':rota,'nome':name,'tipo':kind,'perfil_permissao':perm,
             'perfis':'; '.join(perfis) or 'revisar contexto interno; Admin tem permissoes por modelo',

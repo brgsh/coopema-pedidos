@@ -2,6 +2,8 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api, Contexto, ErroAPI } from '../lib/contracts';
 import Recibos from './recibos';
+import TarefasRecibos from './recibos-tarefas';
+import {NavegacaoRecibos} from './recibos-comum';
 
 function limparContextoOffline() {
   // Never assign or remove a pending queue; only forget the tab's decryption context.
@@ -10,7 +12,7 @@ function limparContextoOffline() {
   localStorage.setItem('coopema-owner-atual-v2', owner);
 }
 
-export default function Workspace({ recibos = false, login = false, senha = false }: {recibos?: boolean; login?: boolean; senha?: boolean}) {
+export default function Workspace({ recibos = false, login = false, senha = false, tarefa = false }: {recibos?: boolean; login?: boolean; senha?: boolean; tarefa?: boolean}) {
   const [ctx, setCtx] = useState<Contexto|null>(null);
   const [esperando, setEsperando] = useState(true);
   const [anonimo, setAnonimo] = useState(false);
@@ -88,7 +90,7 @@ export default function Workspace({ recibos = false, login = false, senha = fals
     <a href="#conteudo" className="skip">Pular para o conteúdo</a>
     <aside className={'sidebar '+(menu?'aberto':'')}>
       <a className="brand" href="/app/">COOPEMA<span>O pequeno produtor unido é mais forte.</span></a>
-      <nav id="navegacao" aria-label="Tarefas da cooperativa">{ctx.menu.map(g => <section key={g.titulo}><h2>{g.titulo}</h2>{g.itens.map(i => <a key={i.href} href={i.href} aria-current={recibos && i.interface==='next'?'page':undefined}>{i.titulo}{i.interface==='atual' && <span className="sr-only"> — interface atual</span>}</a>)}</section>)}</nav>
+      <nav id="navegacao" aria-label="Tarefas da cooperativa">{ctx.menu.map(g => <section key={g.titulo}><h2>{g.titulo}</h2>{g.itens.map(i => <a key={i.href} href={i.href} aria-current={(recibos||tarefa) && i.interface==='next'?'page':undefined}>{i.titulo}{i.interface==='atual' && <span className="sr-only"> — interface atual</span>}</a>)}</section>)}</nav>
       <a href="/app/senha/">Minha senha</a>
       <div className="sidebar-foot">Cultivando cooperação.<br/>Organizando o dia a dia.</div>
     </aside>
@@ -96,7 +98,8 @@ export default function Workspace({ recibos = false, login = false, senha = fals
       <button className="menu-button" aria-expanded={menu} aria-controls="navegacao" onClick={()=>setMenu(!menu)}>{menu?'Fechar menu':'☰ Menu'}</button>
       <span className="env-dot">Validação · dados fictícios</span><div className="account"><strong>{ctx.usuario.nome}</strong><span>{ctx.usuario.perfil_nome}</span></div><button disabled={ocupado} onClick={sair}>Sair</button>
     </header><main id="conteudo" className="main" tabIndex={-1}>{aviso}
-      {recibos ? <Recibos contexto={ctx} sessaoExpirada={() => {setCtx(null); setAnonimo(true); carregar();}} /> : <>
+      {(recibos||tarefa)&&<NavegacaoRecibos contexto={ctx}/>}
+      {tarefa ? <TarefasRecibos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : recibos ? <Recibos contexto={ctx} sessaoExpirada={() => {setCtx(null); setAnonimo(true); carregar();}} /> : <>
         <span className="eyebrow">Meu trabalho</span><h1>Bom trabalho, {ctx.usuario.nome.split(' ')[0]}.</h1><p className="lead">Escolha uma tarefa para começar.</p>
         <div className="home-grid">{ctx.menu.flatMap(g => g.itens).map(i => <a className="card task" key={i.href} href={i.href}><span>{i.interface==='next'?'Consulta e conferência':'Acessar tarefa'}</span><h2>{i.titulo}</h2><span aria-hidden="true">↗</span></a>)}</div>
       </>}

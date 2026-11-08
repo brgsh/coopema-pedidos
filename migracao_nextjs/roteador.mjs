@@ -2,10 +2,10 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-const FRONT = 19102, BACK = 19101, EDGE = 19100;
+const FRONT = 19202, BACK = 19201, EDGE = 19200;
 const configPath=fileURLToPath(new URL('../../runtime/rotas.json',import.meta.url));
 const server = http.createServer((req, res) => {
-  if (!['127.0.0.1:19100', 'localhost:19100'].includes(req.headers.host || '')) {
+  if (!['127.0.0.1:19200', 'localhost:19200'].includes(req.headers.host || '')) {
     res.writeHead(400); return res.end('Origem inválida.');
   }
   if (!req.url?.startsWith('/') || req.url.startsWith('//') || /%2f|%5c|\\/i.test(req.url.split('?')[0])) {
@@ -15,11 +15,24 @@ const server = http.createServer((req, res) => {
   let cutover=false;
   try {const config=JSON.parse(readFileSync(configPath,'utf8'));if(!['atual','next'].includes(config.recibos))throw new Error('Configuração inválida');cutover=config.recibos==='next';}
   catch(e){if(e.code!=='ENOENT'){res.writeHead(503,{'Cache-Control':'no-store'});return res.end('Configuração de rotas pendente de revisão.');}}
-  const substituir = cutover && path==='/recibos/' && ['GET','HEAD'].includes(req.method);
+  const caminhos={
+    '/recibos/':'/app/recibos/', '/recibos/importar/':'/app/recibos/importacoes/',
+    '/recibos/smed/':'/app/recibos/smed/', '/recibos/alteracoes/':'/app/recibos/alteracoes/',
+    '/recibos/configuracao/':'/app/recibos/configuracao/', '/recibos/documentos/':'/app/recibos/documentos/',
+    '/recibos/modelos/':'/app/recibos/modelos/', '/recibos/trilha/':'/app/recibos/trilha/',
+    '/recibos/controle-fiscal/':'/app/recibos/controle-fiscal/',
+  };
+  let nova=caminhos[path];
+  for(const [origem,destino] of [['importacao','importacoes'],['entrega','entregas'],['smed','smed'],['alteracoes','alteracoes']]){
+    const m=path.match(new RegExp('^/recibos/'+origem+'/(\\d+)/$'));if(m)nova='/app/recibos/'+destino+'/'+m[1]+'/';
+  }
+  // Explicit exports/actions must stay in Django even while the page is Next.js.
+  if(path==='/recibos/trilha/' && new URL(req.url,'http://localhost').searchParams.get('formato')==='csv')nova=undefined;
+  const substituir = cutover && nova && ['GET','HEAD'].includes(req.method);
   const front = substituir || path === '/app' || path.startsWith('/app/') || path.startsWith('/_next/');
   let destino=req.url;
-  if(substituir)destino='/app/recibos/'+req.url.slice(path.length);
-  if(path==='/legado/recibos/')destino='/recibos/'+req.url.slice(path.length);
+  if(substituir)destino=nova+req.url.slice(path.length);
+  if(path.startsWith('/legado/recibos/'))destino=req.url.replace('/legado/recibos/','/recibos/');
   const headers = {...req.headers};
   for (const name of Object.keys(headers)) {
     if (name.startsWith('x-forwarded-') || name === 'forwarded' || name === 'x-middleware-subrequest' || name === 'proxy-authorization') delete headers[name];

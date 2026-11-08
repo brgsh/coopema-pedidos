@@ -18,7 +18,7 @@ import unicodedata
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from simple_history.models import HistoricalRecords
 from .regularizacao_models import ReferenciaNota, RegularizacaoFiscal, AlocacaoFiscal, HistoricoRegularizacao
@@ -485,6 +485,22 @@ class ModeloRecibo(models.Model):
 
     def __str__(self):
         return f'{self.nome} v{self.versao} ({self.get_status_display()})'
+
+    def _preservar_versao_usada(self):
+        if not self.pk or not Recibo.objects.filter(modelo_id=self.pk).exists():
+            return
+        anterior=type(self).objects.get(pk=self.pk)
+        if any(getattr(anterior,c)!=getattr(self,c) for c in ('codigo','versao','rede_id','renderizador','configuracao')):
+            raise ValidationError('Esta versão já foi usada em recibos. Crie uma nova versão para alterar identidade, layout ou configuração; os PDFs originais devem permanecer preservados.')
+
+    def clean(self):
+        super().clean()
+        self._preservar_versao_usada()
+
+    def save(self,*args,**kwargs):
+        with transaction.atomic():
+            self._preservar_versao_usada()
+            return super().save(*args,**kwargs)
 
 
 class SequenciaRecibo(models.Model):

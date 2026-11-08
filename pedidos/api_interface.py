@@ -6,8 +6,9 @@ from functools import wraps
 
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpResponse, JsonResponse
+from django.utils.html import format_html, format_html_join
 from django.middleware.csrf import get_token
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -36,6 +37,15 @@ class ContratoInterface:
         if request.path.startswith(PREFIX):
             if resposta.status_code >= 500:
                 resposta = erro('indisponivel', 'Não foi possível concluir. Tente novamente mais tarde.', 500)
+            documento=('.pdf' in request.path or request.path.endswith(('/pdf/','/imprimir/')))
+            if documento and request.method=='GET' and resposta.status_code>=400 and 'text/html' in request.headers.get('Accept',''):
+                try:detalhe=json.loads(resposta.content)['erro']
+                except (ValueError,KeyError):detalhe={'mensagem':'Não foi possível abrir o documento.','campos':{}}
+                campos=[m for v in detalhe.get('campos',{}).values() for m in v]
+                voltar='/app/recibos/controle-fiscal/' if 'controle-fiscal/' in request.path else ('/app/recibos/modelos/' if request.GET.get('modelo') else '/app/recibos/')
+                conteudo=format_html('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Documento indisponível — COOPEMA</title><main><h1>Não foi possível abrir o documento</h1><p>{}</p><ul>{}</ul><a href="{}">Voltar à conferência</a></main></html>',
+                    detalhe['mensagem'],format_html_join('', '<li>{}</li>',((m,) for m in campos)),voltar+('?' + request.GET.urlencode() if request.GET else ''))
+                resposta=HttpResponse(conteudo,status=resposta.status_code,content_type='text/html; charset=utf-8')
             resposta['Cache-Control'] = 'private, no-store, max-age=0'
             resposta['Vary'] = 'Cookie'
             resposta['X-Content-Type-Options'] = 'nosniff'
@@ -60,9 +70,10 @@ def contrato(*, metodo='GET', permissao=None, publico=False):
     def decorar(func):
         @wraps(func)
         def view(request, *args, **kwargs):
-            if request.method != metodo:
+            metodos = (metodo,) if isinstance(metodo, str) else metodo
+            if request.method not in metodos:
                 r = erro('metodo', 'Método não permitido.', 405)
-                r['Allow'] = metodo
+                r['Allow'] = ', '.join(metodos)
                 return r
             if not publico and not request.user.is_authenticated:
                 return erro('sessao', 'Entre novamente para continuar.', 401)
@@ -72,9 +83,13 @@ def contrato(*, metodo='GET', permissao=None, publico=False):
                 return func(request, *args, **kwargs)
             except Http404:
                 return erro('nao_encontrado', 'Registro ou filtro não encontrado neste contexto.', 404)
+            except PermissionDenied:
+                return erro('permissao', 'Seu perfil não permite esta tarefa neste contexto.', 403)
             except ValidationError as e:
                 return erro('validacao', 'Confira as pendências antes de continuar.', 422,
                             {'geral': e.messages})
+            except (ValueError, TypeError, ArithmeticError):
+                return erro('validacao', 'Dados inválidos. Confira valores, datas e a fonte informada.', 422)
         return view
     return decorar
 
@@ -309,11 +324,13 @@ def pdf(conteudo, nome):
 @contrato(permissao='recibos.ver')
 def previa(request):
     from recibos import servicos
+    from recibos.models import ModeloRecibo
     rede, dia, filtros, estado = selecao(request)
     _, itens = esperados_filtrados(rede, dia, filtros, estado)
     if not itens:
         raise ValidationError('Nenhuma entrega selecionada para prévia.')
-    return pdf(servicos.pdf_previa(rede, dia, entregas=[i['entrega'] for i, _ in itens]), 'previa.pdf')
+    modelo = get_object_or_404(ModeloRecibo,pk=inteiro(request.GET['modelo'],'modelo'),rede=rede) if request.GET.get('modelo') else None
+    return pdf(servicos.pdf_previa(rede, dia, entregas=[i['entrega'] for i, _ in itens],modelo=modelo), 'previa.pdf')
 
 
 @contrato(permissao='recibos.ver')

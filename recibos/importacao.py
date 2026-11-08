@@ -273,13 +273,15 @@ def planejar_semana(rede, lido):
         depois = {p: q for p, (q, _) in itens.items()}
         if entrega and entrega.status == Entrega.CANCELADA and not depois:
             continue
-        if antes != depois or (entrega and entrega.status == Entrega.CANCELADA):
+        # Even an unchanged original quantity would reset a manual adjustment
+        # in aplicar_semana(). Surface that conflict before any write.
+        ajustados = [i for i in entrega.itens.all() if i.quantidade != i.quantidade_original] if entrega else []
+        if antes != depois or ajustados or (entrega and entrega.status == Entrega.CANCELADA):
             descricao = {'escola': chave[0], 'modalidade': chave[1], 'antes': {str(k): str(v) for k, v in antes.items()},
                          'depois': {str(k): str(v) for k, v in depois.items()}}
             mudancas.append(descricao)
             if entrega and entrega.recibos.filter(status=Recibo.EMITIDO).exists():
                 conflitos.append(f'{entrega}: já tem recibo emitido e a planilha muda as quantidades.')
-            ajustados = [i for i in (entrega.itens.all() if entrega else []) if i.quantidade != i.quantidade_original]
             if ajustados:
                 conflitos.append(f'{entrega}: tem ajuste manual ({", ".join(str(i.produto) for i in ajustados)}) '
                                  'que a nova planilha substitui.')

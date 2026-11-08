@@ -4,7 +4,7 @@ import json
 from playwright.sync_api import sync_playwright, expect
 
 B=Path(__file__).resolve().parents[2]
-O='http://127.0.0.1:19100'
+O='http://127.0.0.1:19200'
 original='Ensaio-ficticio-2026!'
 nova='Outra-ficticia-789-A!'
 with sync_playwright() as pw:

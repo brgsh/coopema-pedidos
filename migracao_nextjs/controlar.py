@@ -24,14 +24,14 @@ elif sys.argv[1:] == ['iniciar']:
         for entry in json.loads(estado.read_text()):
             if Path(f'/proc/{entry["pid"]}').exists():
                 raise SystemExit('Há processo registrado. Use parar antes de reiniciar.')
-    for port in (19100,19101,19102):
+    for port in (19200,19201,19202):
         with socket.socket() as s:
             s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
             s.bind(('127.0.0.1',port))
     assert (runtime/'fixture.json').exists(), 'Execute migrar e preparar, em sequência.'
     assert (code/'frontend/.next/BUILD_ID').exists(), 'Compile primeiro o frontend.'
     commands=[('django',[python,str(code/'migracao_nextjs/ambiente.py'),'servir'],code),
-              ('next',['node',str(code/'frontend/node_modules/next/dist/bin/next'),'start','--hostname','127.0.0.1','--port','19102'],code/'frontend'),
+              ('next',['node',str(code/'frontend/node_modules/next/dist/bin/next'),'start','--hostname','127.0.0.1','--port','19202'],code/'frontend'),
               ('roteador',['node',str(code/'migracao_nextjs/roteador.mjs')],code)]
     regs=[]
     try:
@@ -43,7 +43,7 @@ elif sys.argv[1:] == ['iniciar']:
                 regs.append({'nome':name,'pid':p.pid,'comando':cmd})
             estado.write_text(json.dumps(regs,indent=2))
         prazo=time.monotonic()+30
-        for port in (19101,19102,19100):
+        for port in (19201,19202,19200):
             while True:
                 try:
                     with socket.create_connection(('127.0.0.1',port),timeout=1):
@@ -54,7 +54,7 @@ elif sys.argv[1:] == ['iniciar']:
     except BaseException:
         for r in regs:os.killpg(r['pid'],signal.SIGTERM)
         raise
-    print('Staging iniciado somente em loopback: http://127.0.0.1:19100/app/')
+    print('Staging iniciado somente em loopback: http://127.0.0.1:19200/app/')
 elif sys.argv[1:] == ['parar']:
     if estado.exists():
         for r in json.loads(estado.read_text()):

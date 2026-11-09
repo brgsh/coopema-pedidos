@@ -21,7 +21,7 @@ export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|
  useEffect(()=>{if(erro)alert.current?.focus();},[erro]);
  function filtrar(e:FormEvent<HTMLFormElement>){e.preventDefault();const p=new URLSearchParams();for(const [k,v] of new FormData(e.currentTarget))if(v)p.append(k,String(v));const q=p.size?'?'+p:'';history.pushState(null,'',location.pathname+q);setLocal({...local!,query:q});setMensagem('');}
  function destino(p:string){if(modulo==='fiscal'&&p.startsWith('/notas/'))return '/app/fiscal'+p;if(modulo==='financeiro'&&p.startsWith('/financeiro/'))return '/app'+p;return prefix;}
- const links=tarefas[modulo].filter(([,p])=>!p.includes('nova/')||ctx.permissoes.includes(modulo+'.'+(modulo==='fiscal'?'emitir':'editar')));
+ const links=tarefas[modulo].filter(([,p])=>!(p.includes('nova/')||modulo==='fiscal'&&p==='notas/empenho/')||ctx.permissoes.includes(modulo+'.'+(modulo==='fiscal'?'emitir':'editar')));
  return <><nav className="task-nav" aria-label={'Tarefas de '+modulo}>{links.map(([n,p])=><a key={p} href={prefix+p} aria-current={p===path?'page':undefined}>{n}</a>)}</nav><div className="page-heading"><div><span className="eyebrow">{modulo==='fiscal'?'NF-e · documentos e eventos':'Financeiro · competências e origens'}</span><h1>{String(dados?.titulo||'Consultando tarefa…')}</h1><p className="lead">Confira o documento, a origem, o responsável e o efeito antes de confirmar.</p></div></div>
  {dados?.simulado===true&&<p className="alert warning" role="status">Ensaio com transporte fiscal simulado. Respostas e documentos sem valor fiscal; nenhuma transmissão oficial.</p>}
  {!!dados?.limites&&<p className="card">{String(dados.limites)}</p>}

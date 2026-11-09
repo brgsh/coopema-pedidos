@@ -10,7 +10,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from pedidos.projecao_interface import render, escrita_atomica
 from django.utils import timezone
 
 from cooperados.views import _erros
@@ -111,6 +112,7 @@ def lancamentos(request):
 
 
 @requer('financeiro.editar')
+@escrita_atomica
 def lancamento_form(request, movimento_id=None):
     movimento = get_object_or_404(Movimento, pk=movimento_id) if movimento_id else None
     if movimento and movimento.cancelado:
@@ -157,6 +159,7 @@ def lancamento_form(request, movimento_id=None):
 
 
 @requer('financeiro.editar')
+@escrita_atomica
 def lancamento_acao(request, movimento_id, acao):
     if request.method != 'POST':
         raise Http404
@@ -206,11 +209,13 @@ def _form_simples(request, modelo, formulario, instancia_id, destino, titulo, ab
 
 
 @requer('financeiro.editar')
+@escrita_atomica
 def conta_form(request, conta_id=None):
     return _form_simples(request, Conta, ContaForm, conta_id, 'contas_financeiras', 'Nova conta', 'contas')
 
 
 @requer('financeiro.editar')
+@escrita_atomica
 def categoria_form(request, categoria_id=None):
     return _form_simples(request, Categoria, CategoriaForm, categoria_id, 'contas_financeiras', 'Nova categoria', 'contas')
 
@@ -218,6 +223,7 @@ def categoria_form(request, categoria_id=None):
 # ─── Extrato do banco e conciliação ──────────────────────────────────────────
 
 @requer('financeiro.ver')
+@escrita_atomica
 def extrato_banco(request):
     form = ImportarForm(request.POST or None, request.FILES or None)
     if request.method == 'POST':
@@ -251,6 +257,7 @@ def extrato_banco(request):
 
 
 @requer('financeiro.editar')
+@escrita_atomica
 def extrato_acao(request, linha_id, acao):
     if request.method != 'POST':
         raise Http404
@@ -280,6 +287,7 @@ def extrato_acao(request, linha_id, acao):
 
 
 @requer('financeiro.editar')
+@escrita_atomica
 def trazer_repasses(request):
     if request.method != 'POST':
         raise Http404
@@ -338,6 +346,7 @@ def _decimal(texto):
 
 
 @requer('financeiro.ver')
+@escrita_atomica
 def orcamento(request):
     ano = _ano(request)
     if request.method == 'POST':
@@ -352,7 +361,11 @@ def orcamento(request):
                 for chave, valor in request.POST.items():
                     if chave.startswith('o_'):
                         _, categoria, mes = chave.split('_')
-                        valores[(int(categoria), int(mes))] = _decimal(valor)
+                        if not Categoria.objects.filter(pk=int(categoria)).exists() or not 1<=int(mes)<=12:
+                            raise ValidationError('Categoria ou mês inválido no orçamento.')
+                        parsed=_decimal(valor)
+                        if not parsed.is_finite():raise ValidationError('Use valores finitos no orçamento.')
+                        valores[(int(categoria), int(mes))] = parsed
                 servicos.salvar_orcamento(ano, valores)
                 messages.success(request, f'Orçamento de {ano} salvo.')
         except (ValidationError, ValueError) as erro:
@@ -393,6 +406,7 @@ def projetos(request):
 
 
 @requer('financeiro.editar')
+@escrita_atomica
 def projeto_form(request, projeto_id=None):
     projeto = get_object_or_404(Projeto, pk=projeto_id) if projeto_id else None
     form = ProjetoForm(request.POST or None, instance=projeto)
@@ -461,6 +475,7 @@ def sobras(request):
 
 
 @requer('financeiro.editar')
+@escrita_atomica
 def sobras_acao(request, ano, acao):
     from assembleias.models import Encontro
     from . import sobras as servico

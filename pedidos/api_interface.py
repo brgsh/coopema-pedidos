@@ -37,7 +37,7 @@ class ContratoInterface:
         if request.path.startswith(PREFIX):
             if resposta.status_code >= 500:
                 resposta = erro('indisponivel', 'Não foi possível concluir. Tente novamente mais tarde.', 500)
-            documento=(request.path.startswith('/api/v1/fornecimentos/comprovantes/') or '.pdf' in request.path or request.path.endswith(('/pdf/','/imprimir/','/arquivo/')) or request.path.endswith('.xlsx'))
+            documento=(request.path.startswith('/api/v1/financeiro/documentos/') or request.path.endswith('/xml/') or request.path.startswith('/api/v1/fornecimentos/comprovantes/') or '.pdf' in request.path or request.path.endswith(('/pdf/','/imprimir/','/arquivo/')) or request.path.endswith('.xlsx'))
             if documento and request.method=='GET' and resposta.status_code>=400 and 'text/html' in request.headers.get('Accept',''):
                 try:detalhe=json.loads(resposta.content)['erro']
                 except (ValueError,KeyError):detalhe={'mensagem':'Não foi possível abrir o documento.','campos':{}}
@@ -131,8 +131,8 @@ def menu(user):
     ]
     saida = []
     for grupo, links in grupos:
-        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else '/app/fiscal/notas/' if nome=='fiscal_notas' else reverse(nome)),
-                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista','fiscal_notas') else 'atual'}
+        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else '/app/fiscal/notas/' if nome=='fiscal_notas' else '/app/financeiro/' if nome=='financeiro' else reverse(nome)),
+                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista','fiscal_notas','financeiro') else 'atual'}
                  for titulo, nome, perm in links if pode(user, perm)]
         if itens:
             saida.append({'titulo': grupo, 'itens': itens})

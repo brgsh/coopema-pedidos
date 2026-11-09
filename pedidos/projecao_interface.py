@@ -33,7 +33,7 @@ def publico(v,nivel=0):
     if nivel>7:return 'Detalhe disponível na tarefa de origem'
     if isinstance(v,models.Model):
         if v._meta.app_label not in PERMITIDOS:return str(v)
-        r={'id':v.pk,'rotulo':str(v)}
+        r={'id':v.pk,'rotulo':v.nome() if v._meta.label_lower=='fiscal.itemnota' else str(v)}
         routes={'fiscal.nota':'fiscal/notas/','fiscal.regrafiscal':'fiscal/notas/regras/','fiscal.participante':'fiscal/notas/destinatarios/','financeiro.movimento':'financeiro/consulta/','financeiro.conta':'financeiro/cadastros/contas/','financeiro.categoria':'financeiro/cadastros/categorias/','financeiro.projeto':'financeiro/viabilidade/'}
         if v._meta.label_lower in routes:r['url_tarefa']='/app/'+routes[v._meta.label_lower]+str(v.pk)+'/'
         if v._meta.label_lower=='fiscal.participante':r['url_tarefa']+='consulta/'
@@ -44,7 +44,7 @@ def publico(v,nivel=0):
                 if getattr(v,f.attname,None):r[f.name]=str(getattr(v,f.name));r[f.attname]=getattr(v,f.attname)
             else:
                 val=getattr(v,f.name);r[f.name]=val
-                if isinstance(f,models.DecimalField) and f.name in ('valor','valor_total','saldo_inicial','valor_unitario','investimento','receita_anual','custo_anual','valor_residual'):r[f.name+'_centavos']=int(val*100) if val is not None else None
+                if isinstance(f,models.DecimalField) and f.decimal_places<=2 and f.name in ('valor','valor_total','saldo_inicial','valor_unitario','investimento','receita_anual','custo_anual','valor_residual'):r[f.name+'_centavos']=int(val*100) if val is not None else None
         if v._meta.label_lower=='financeiro.movimento':
             from financeiro.servicos import situacao
             r['situacao_financeira']=situacao(v)

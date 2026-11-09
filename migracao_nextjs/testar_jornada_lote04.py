@@ -1,8 +1,18 @@
 """Live Chromium full journeys, all mutations through the actual Next forms."""
 from pathlib import Path
 import json,re,sqlite3,hashlib
+from decimal import Decimal as D
 from playwright.sync_api import sync_playwright,expect
 B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19500';F=json.loads((R/'fixture-lote04.json').read_text());Q='?entrega='+F['data']+'&programa='+str(F['programa'])
+def saldo_anterior_f05():
+ f=R/'fixture-lote05.json'
+ if not f.exists():return D(0)
+ extra=json.loads(f.read_text())
+ with sqlite3.connect('file:'+str(R/'temp/staging.sqlite3')+'?mode=ro',uri=True) as db:row=db.execute('select cooperado_id,tipo,valor from fornecimentos_lancamento where id=?',(extra['repasse'],)).fetchone()
+ if row and row[0]==F['cooperados']['a']['cooperado']:
+  assert row[1]=='repasse';return -D(str(row[2]))
+ return D(0)
+ANTERIOR=saldo_anterior_f05()
 file=R/'ensaio-lote04.json';S=json.loads(file.read_text()) if file.exists() else {'etapas':[]}
 def salvar():file.write_text(json.dumps(S,ensure_ascii=False,indent=2))
 def etapa(n,fn):
@@ -91,13 +101,13 @@ with sync_playwright() as pw:
  etapa('nota_produtor_arquivo_valido_invalido_e_vinculos_protegidos',nota_a)
  def conferir_lancar():
   login('equipe_demo');abrir('notas/'+str(S['nota_a'])+'/');agir('Registrar conferência da nota',{'Resultado':'aprovada','Parecer e fonte':'Conferência documental inteiramente fictícia, sem validação fiscal real'})
-  abrir('extrato/'+str(F['cooperados']['a']['cooperado'])+'/');antes=ler('extrato/'+str(F['cooperados']['a']['cooperado'])+'/')['blocos'][0]['dados'];assert antes['liquido']=='36.00' and antes['a_receber']=='36.00'
+  abrir('extrato/'+str(F['cooperados']['a']['cooperado'])+'/');antes=ler('extrato/'+str(F['cooperados']['a']['cooperado'])+'/')['blocos'][0]['dados'];assert D(antes['liquido'])==D('36') and D(antes['a_receber'])==D('36')+ANTERIOR
   agir('Registrar lançamento no extrato',{'Tipo':'repasse','Data':F['data'],'Valor':'10','Descrição':'Repasse PIX inteiramente fictício, sem transferência real'},{'Comprovante':'comprovante-A-FICTICIO.pdf'})
-  d=ler('extrato/'+str(F['cooperados']['a']['cooperado'])+'/');S['comprovante_a_url']=d['arquivos'][0]['url'];S['lancamento_a']=int(S['comprovante_a_url'].strip('/').split('/')[-1]);salvar();assert d['blocos'][0]['dados']['a_receber']=='26.00'
+  d=ler('extrato/'+str(F['cooperados']['a']['cooperado'])+'/');S['comprovante_a_url']=d['arquivos'][0]['url'];S['lancamento_a']=int(S['comprovante_a_url'].strip('/').split('/')[-1]);salvar();assert D(d['blocos'][0]['dados']['a_receber'])==D('26')+ANTERIOR
   a=c.request.get(O+S['comprovante_a_url']);old=c.request.get(O+'/fornecimentos/comprovantes/'+str(S['lancamento_a'])+'/');assert a.status==old.status==200 and a.body()==old.body();(B/'evidencias/comprovante-A-FICTICIO.pdf').write_bytes(a.body())
  etapa('equipe_conferencia_nota_extrato_repasse_simulado_autoria_documento',conferir_lancar)
  def documentos_isolamento():
-  login('produtor_a_f04');abrir('meu-extrato/');assert '26.00' in p.locator('body').inner_text() or '26,00' in p.locator('body').inner_text()
+  login('produtor_a_f04');abrir('meu-extrato/');esperado=f'{D(26)+ANTERIOR:.2f}';assert esperado in p.locator('body').inner_text() or esperado.replace('.',',') in p.locator('body').inner_text()
   login('produtor_b_f04');abrir('minhas-notas/?situacao=');assert 'NF-A-F04-FICTICIA' not in p.locator('body').inner_text()
   for path in ('notas/'+str(S['nota_a'])+'/arquivo/',S['comprovante_a_url'].replace('/api/v1/fornecimentos/','')):assert c.request.get(O+'/api/v1/fornecimentos/'+path).status==404
   r=c.request.post(O+'/api/v1/fornecimentos/detalhe/'+str(S['a'])+'/',form={'acao':'confirmar'},headers={'X-CSRFToken':csrf()});assert r.status==404
@@ -110,5 +120,5 @@ with sync_playwright() as pw:
   c.clear_cookies();p.reload();expect(p.get_by_label('Usuário',exact=True)).to_be_visible()
  etapa('conselho_consulta_sem_lancamento_operador_negado_sessao_expirada',consulta_negados)
  assert not erros,erros
- out={'dados':'EXCLUSIVAMENTE FICTÍCIOS','navegador':browser.version,'origem':O,'etapas':S['etapas'],'fornecimento_a':S['a'],'fornecimento_b':S['b'],'fornecimento_recusado':S['avulsa'],'entrega_parcial':True,'bruto_centavos':S['bruto'],'liquido_centavos':S['liquido'],'repasse_ficticio_centavos':1000,'saldo_centavos':2600,'nota_a_sha256':S['nota_a_sha256'],'arquivos_mesmos_bytes_Django':True,'isolamento_duas_contas':True,'erros_pagina':erros,'chamadas_fiscais_reais':0}
+ out={'dados':'EXCLUSIVAMENTE FICTÍCIOS','navegador':browser.version,'origem':O,'etapas':S['etapas'],'fornecimento_a':S['a'],'fornecimento_b':S['b'],'fornecimento_recusado':S['avulsa'],'entrega_parcial':True,'bruto_centavos':S['bruto'],'liquido_centavos':S['liquido'],'repasse_ficticio_centavos':1000,'saldo_centavos':2600+int(ANTERIOR*100),'saldo_preexistente_lote05_centavos':int(ANTERIOR*100),'nota_a_sha256':S['nota_a_sha256'],'arquivos_mesmos_bytes_Django':True,'isolamento_duas_contas':True,'erros_pagina':erros,'chamadas_fiscais_reais':0}
  (B/'evidencias/jornada-lote04.json').write_text(json.dumps(out,ensure_ascii=False,indent=2));print(json.dumps(out,ensure_ascii=False));c.close();browser.close()

@@ -28,6 +28,8 @@ def _decimal(texto):
         valor = Decimal(t)
     except InvalidOperation:
         raise ValidationError(f'Valor inválido no extrato: "{texto}".')
+    if not valor.is_finite() or valor!=valor.quantize(Decimal('0.01')):
+        raise ValidationError('Valor inválido no extrato: use número finito com até duas casas decimais.')
     return -abs(valor) if negativo else valor
 
 
@@ -90,12 +92,13 @@ def _linhas_de_tabela(linhas):
                               '(ou "Crédito" e "Débito").')
     resultado = []
     for linha in linhas[n + 1:]:
+        if any(str(c).strip() for c in linha) and colunas['data']>=len(linha):raise ValidationError('Linha incompleta no extrato; confira as colunas do arquivo.')
         if not any(str(c).strip() for c in linha) or colunas['data'] is None or not str(linha[colunas['data']]).strip():
             continue
         celula = lambda chave: linha[colunas[chave]] if colunas[chave] is not None and colunas[chave] < len(linha) else ''
         if colunas['valor'] is not None and str(celula('valor')).strip():
             valor = celula('valor') if isinstance(celula('valor'), (int, float, Decimal)) else _decimal(celula('valor'))
-            valor = Decimal(str(valor))
+            valor = _decimal(str(valor))
         else:
             credito = _decimal(celula('credito')) if str(celula('credito')).strip() else Decimal('0')
             debito = _decimal(celula('debito')) if str(celula('debito')).strip() else Decimal('0')
@@ -150,9 +153,11 @@ def importar(conta, nome_arquivo, conteudo):
                 base = f'{data:%Y%m%d}|{valor}|{descricao}'
                 contagem[base] = contagem.get(base, 0) + 1
                 identificador = hashlib.sha1(f'{base}|{contagem[base]}'.encode()).hexdigest()[:40]
-            _, criada = LinhaExtrato.objects.get_or_create(
+            existente, criada = LinhaExtrato.objects.get_or_create(
                 conta=conta, id_externo=identificador,
                 defaults={'data': data, 'descricao': descricao[:300], 'valor': valor})
+            if not criada and (existente.data!=data or existente.valor!=valor or existente.descricao!=descricao[:300]):
+                raise ValidationError('O identificador do banco já existe com data, valor ou descrição diferente. Confira a fonte; decisões anteriores foram preservadas e nada deste arquivo foi aplicado.')
             novas, repetidas = novas + criada, repetidas + (not criada)
     return novas, repetidas
 

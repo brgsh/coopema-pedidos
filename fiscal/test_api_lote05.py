@@ -65,9 +65,14 @@ class APIFiscalTests(Base):
   n.refresh_from_db();self.assertEqual(n.status,Nota.CANCELADA);self.assertEqual(n.xml_autorizado,raw);self.assertEqual(self.post(self.detail(n),{'acao':'carta','texto':'Nova correção proibida após cancelamento.'}).status_code,422)
  def test_papeis_configuracao_escrita_arquivos_csrf_expiracao(self):
   n=self.preparar(self.nota())
+  from cooperados.models import Cooperado
+  co=Cooperado.objects.create(nome='F05 SENHA PROVISORIA FICTICIA',cpf='12345678909',user=self.admin,trocar_senha=True)
+  provisoria=self.client.get(P+self.detail(n));self.assertEqual(provisoria.status_code,403);self.assertEqual(provisoria.json()['erro']['codigo'],'senha_provisoria')
+  co.trocar_senha=False;co.save();self.assertEqual(self.client.get(P+self.detail(n)).status_code,200)
   u=User.objects.create_user('consulta-f05',password='x',is_staff=True);MembroEquipe.objects.create(user=u,perfil='conselho_fiscal');self.client.force_login(u)
   d=self.client.get(P+self.detail(n));self.assertEqual(d.status_code,200);self.assertFalse(d.json()['acoes']);self.assertIn(self.post(self.detail(n),{'acao':'preparar'}).status_code,(403,404));self.assertFalse(self.client.get(P+'notas/configuracao/').json()['acoes'])
   MembroEquipe.objects.filter(user=u).update(perfil='operador');self.assertEqual(self.client.get(P+self.detail(n)+'xml/').status_code,403)
+  html=self.client.get(P+self.detail(n)+'xml/',HTTP_ACCEPT='text/html');self.assertEqual(html.status_code,403);self.assertIn(b'/app/fiscal/notas/',html.content);self.assertIn('text/html',html['Content-Type'])
   secure=Client(enforce_csrf_checks=True);secure.force_login(self.admin);self.assertEqual(secure.post(P+self.detail(n),{'acao':'preparar'}).status_code,403)
   self.client.logout();self.assertEqual(self.client.get(P+self.detail(n)).status_code,401)
  def test_inutilizacao_selecao_vazia_invalidos(self):
@@ -100,3 +105,11 @@ class APIFiscalTests(Base):
   with patch('fiscal.sefaz.conectar',return_value=Falsa(response)):
    self.assertEqual(self.post(self.detail(n),{'acao':'transmitir'}).status_code,422)
   n.refresh_from_db();self.assertEqual(n.status,Nota.PRONTA);self.assertEqual(n.xml_autorizado,'')
+
+ def test_preco_unitario_preserva_dez_casas_na_api(self):
+  n=self.nota();n.itens.all().delete()
+  r=self.post(self.detail(n),{'acao':'item','produto':self.alface.pk,'quantidade':'2','valor_unitario':'3.5001234567'})
+  self.assertEqual(r.status_code,200,r.content)
+  item=self.client.get(P+self.detail(n)).json()['dados']['itens'][0]
+  self.assertEqual(__import__('decimal').Decimal(item['valor_unitario']),__import__('decimal').Decimal('3.5001234567'));self.assertNotIn('valor_unitario_centavos',item)
+  self.assertEqual(n.itens.get().valor_total(),__import__('decimal').Decimal('7.00'))

@@ -10,7 +10,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from pedidos.projecao_interface import render, escrita_atomica
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -36,6 +37,7 @@ def _abrir(request, form, cooperado):
 
 # ─── Equipe: solicitações ────────────────────────────────────────────────────
 
+@escrita_atomica
 @requer('atendimento.ver')
 def solicitacoes(request):
     situacao = request.GET.get('situacao', 'andamento')
@@ -70,6 +72,7 @@ def solicitacoes(request):
     })
 
 
+@escrita_atomica
 @requer('atendimento.editar')
 def solicitacao_nova_equipe(request):
     form = NovaSolicitacaoForm(request.POST or None, request.FILES or None, pela_equipe=True)
@@ -88,6 +91,7 @@ def solicitacao_nova_equipe(request):
         **AREA, 'aba': 'solicitacoes', 'form': form, 'pela_equipe': True})
 
 
+@escrita_atomica
 @requer('atendimento.ver')
 def solicitacao_detalhe(request, solicitacao_id):
     solicitacao = get_object_or_404(Solicitacao.objects.select_related('cooperado', 'responsavel', 'aberta_por'),
@@ -123,6 +127,7 @@ def solicitacao_detalhe(request, solicitacao_id):
     })
 
 
+@escrita_atomica
 @login_required
 def mensagem_anexo(request, mensagem_id):
     mensagem = get_object_or_404(Mensagem.objects.select_related('solicitacao__cooperado'), pk=mensagem_id)
@@ -134,6 +139,7 @@ def mensagem_anexo(request, mensagem_id):
 
 # ─── Equipe: avisos ──────────────────────────────────────────────────────────
 
+@escrita_atomica
 @requer('atendimento.ver')
 def avisos(request):
     lista = Aviso.objects.select_related('grupo', 'publicado_por').annotate(n_ciencias=Count('ciencias'))
@@ -145,6 +151,7 @@ def avisos(request):
         **AREA, 'aba': 'avisos', 'vigentes': vigentes, 'retirados': retirados[:50]})
 
 
+@escrita_atomica
 @requer('atendimento.editar')
 def aviso_novo(request):
     form = AvisoForm(request.POST or None, request.FILES or None)
@@ -159,6 +166,7 @@ def aviso_novo(request):
     return render(request, 'atendimento/aviso_form.html', {**AREA, 'aba': 'avisos', 'form': form})
 
 
+@escrita_atomica
 @requer('atendimento.ver')
 def aviso_detalhe(request, aviso_id):
     aviso = get_object_or_404(Aviso.objects.select_related('grupo', 'publicado_por'), pk=aviso_id)
@@ -172,6 +180,7 @@ def aviso_detalhe(request, aviso_id):
     })
 
 
+@escrita_atomica
 @requer('atendimento.editar')
 @require_POST
 def aviso_acao(request, aviso_id):
@@ -191,6 +200,7 @@ def aviso_acao(request, aviso_id):
     return redirect('aviso_detalhe', aviso.pk)
 
 
+@escrita_atomica
 @login_required
 def aviso_anexo(request, aviso_id):
     aviso = get_object_or_404(Aviso, pk=aviso_id)
@@ -203,6 +213,7 @@ def aviso_anexo(request, aviso_id):
 
 # ─── Portal do Cooperado ─────────────────────────────────────────────────────
 
+@escrita_atomica
 @login_required
 def minhas_solicitacoes(request):
     cooperado = _cooperado_do_usuario(request)
@@ -224,6 +235,7 @@ def minhas_solicitacoes(request):
     })
 
 
+@escrita_atomica
 @login_required
 def minha_solicitacao(request, solicitacao_id):
     cooperado = _cooperado_do_usuario(request)
@@ -249,6 +261,7 @@ def minha_solicitacao(request, solicitacao_id):
     })
 
 
+@escrita_atomica
 @login_required
 def meus_avisos(request):
     cooperado = _cooperado_do_usuario(request)

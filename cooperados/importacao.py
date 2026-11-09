@@ -224,3 +224,17 @@ def planilha_modelo():
     saida = io.BytesIO()
     livro.save(saida)
     return saida.getvalue()
+
+
+def diagnosticar(arquivo):
+    """Read-only preview using the exact native parser; existing data never overwritten."""
+    registros=ler_planilha(arquivo);resultado=[]
+    for r in registros:
+        qs=Cooperado.objects.filter(cpf=r['cpf']) if r['cpf'] else Cooperado.objects.filter(nome__iexact=r['nome'])
+        antigo=qs.first();diff=[]
+        if antigo:
+            for campo in ('nome','cpf','matricula','codigo_ms2','telefone','email','nascimento','admissao','endereco','observacoes'):
+                atual=getattr(antigo,campo);novo=r[campo]
+                if novo not in ('',None) and novo!=atual:diff.append({'campo':campo,'cadastrado':str(atual or ''),'planilha':str(novo)})
+        resultado.append({'linha':r['linha'],'nome':r['nome'],'efeito':'manter existente' if antigo else 'criar cooperado','divergencias':diff})
+    return resultado

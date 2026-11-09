@@ -12,7 +12,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from pedidos.projecao_interface import render, escrita_atomica
 from django.utils import timezone
 
 from cooperados.views import _erros
@@ -29,6 +30,7 @@ from .models import Cooperativa, Encontro, ItemPauta, Livro, Modelo, ReuniaoPrep
 AREA = {'area': 'assembleias'}
 
 
+@escrita_atomica
 @requer('assembleias.ver')
 def encontros(request):
     tipo = request.GET.get('tipo', '')
@@ -47,6 +49,7 @@ def encontros(request):
     })
 
 
+@escrita_atomica
 @requer('assembleias.editar')
 def encontro_novo(request):
     form = NovoEncontroForm(request.POST or None, initial={'tipo': request.GET.get('tipo', Encontro.AGO)})
@@ -146,6 +149,7 @@ def _acao(request, encontro):
     raise Http404
 
 
+@escrita_atomica
 @requer('assembleias.ver')
 def encontro(request, encontro_id):
     encontro = get_object_or_404(Encontro.objects.select_related('planejamento', 'aviso'), pk=encontro_id)
@@ -191,16 +195,19 @@ def _documento(request, encontro_id, tipo):
         'rascunho': tipo == 'ata' and encontro.status != Encontro.ASSINADA})
 
 
+@escrita_atomica
 @requer('assembleias.ver')
 def imprimir_edital(request, encontro_id):
     return _documento(request, encontro_id, 'edital')
 
 
+@escrita_atomica
 @requer('assembleias.ver')
 def imprimir_ata(request, encontro_id):
     return _documento(request, encontro_id, 'ata')
 
 
+@escrita_atomica
 @requer('assembleias.ver')
 def imprimir_presenca(request, encontro_id):
     """Lista de presença para assinar: todos os cooperados em condições de votar, com campo de assinatura."""
@@ -211,6 +218,7 @@ def imprimir_presenca(request, encontro_id):
         'linhas_extras': range(8)})
 
 
+@escrita_atomica
 @login_required
 def ata_arquivo(request, encontro_id):
     if not pode(request.user, 'assembleias.ver'):
@@ -218,6 +226,7 @@ def ata_arquivo(request, encontro_id):
     return _arquivo(get_object_or_404(Encontro, pk=encontro_id).arquivo, f'ata_{encontro_id}')
 
 
+@escrita_atomica
 @requer('assembleias.configurar')
 def cooperativa(request):
     form = CooperativaForm(request.POST or None, instance=Cooperativa.atual())
@@ -230,12 +239,14 @@ def cooperativa(request):
     return render(request, 'assembleias/cooperativa.html', {**AREA, 'aba': 'cooperativa', 'form': form})
 
 
+@escrita_atomica
 @requer('assembleias.ver')
 def modelos(request):
     return render(request, 'assembleias/modelos.html', {
         **AREA, 'aba': 'modelos', 'modelos': Modelo.objects.filter(ativo=True), 'campos': servicos.CAMPOS})
 
 
+@escrita_atomica
 @requer('assembleias.configurar')
 def modelo_form(request, modelo_id):
     modelo = get_object_or_404(Modelo, pk=modelo_id)
@@ -250,6 +261,7 @@ def modelo_form(request, modelo_id):
         **AREA, 'aba': 'modelos', 'form': form, 'modelo': modelo, 'campos': servicos.CAMPOS})
 
 
+@escrita_atomica
 @requer('assembleias.ver')
 def livros(request):
     lista = list(Livro.objects.all())
@@ -260,6 +272,7 @@ def livros(request):
                          'encadernar; o sistema controla os termos e o que falta.'})
 
 
+@escrita_atomica
 @requer('assembleias.editar')
 def livro_form(request, livro_id=None):
     livro = get_object_or_404(Livro, pk=livro_id) if livro_id else None

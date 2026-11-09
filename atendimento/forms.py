@@ -47,6 +47,13 @@ class RespostaEquipeForm(MensagemForm):
         self.fields['responsavel'].label_from_instance = lambda u: u.get_full_name() or u.username
 
 
+    def clean(self):
+        dados=super().clean()
+        if dados.get('interna') and dados.get('status')!=self.initial.get('status'):
+            self.add_error('status','Uma nota interna não muda a situação. Salve a nota mantendo a situação atual e registre a mudança em uma resposta visível separada.')
+        return dados
+
+
 class AvisoForm(forms.ModelForm):
     class Meta:
         model = Aviso

@@ -12,17 +12,18 @@ def executar(request,modulo,caminho,construir):
     original=('/financeiro/' if modulo=='financeiro' else '/')+caminho
     try:match=resolve(original)
     except Resolver404:raise Http404
-    if match.func.__module__!=modulo+'.views':raise Http404
+    permitidos={'cooperados':{'cooperados.views','cooperados.views_associados','cooperados.views_capital'}}
+    if match.func.__module__ not in permitidos.get(modulo,{modulo+'.views'}):raise Http404
     if request.method=='POST' and request.content_type=='application/json':
         q=QueryDict(mutable=True)
         for k,v in corpo(request).items():
-            if isinstance(v,list) and k in ('entrega',):q.setlist(k,[str(x) for x in v])
+            if isinstance(v,list) and k in ('entrega','auxiliares','presente'):q.setlist(k,[str(x) for x in v])
             elif v is None:q[k]=''
             elif isinstance(v,bool):q[k]='on' if v else ''
             elif type(v) in (str,int,float):q[k]=str(v)
             else:raise ValidationError('Envie campos simples ou a seleção de entregas.')
         request.POST=q
-    request._projecao_interface_v1=True
+    request._projecao_interface_v1=match.url_name not in {'encontro_edital','encontro_ata','encontro_presenca'}
     def chamar():return match.func(request,**match.kwargs)
     # Native views acquire their rows inside these transactions. Errors caught by
     # native fiscal flows retain the pending/uncertain transmission evidence.
@@ -42,6 +43,6 @@ def executar(request,modulo,caminho,construir):
         destino=res.get('Location','').split('#')[0]
         prefix='/api/v1/'+modulo+'/'
         if destino.startswith(prefix):destino=('/financeiro/' if modulo=='financeiro' else '/')+destino[len(prefix):]
-        if destino.startswith('//') or not destino.startswith('/'):destino='/notas/' if modulo=='fiscal' else '/financeiro/'
+        if destino.startswith('//') or not destino.startswith('/'):destino='/notas/' if modulo=='fiscal' else '/financeiro/' if modulo=='financeiro' else '/'+modulo+'/'
         return JsonResponse({'versao':1,'mensagem':' '.join(m['texto'] for m in avisos) or 'Ação registrada.','destino':destino})
     return res

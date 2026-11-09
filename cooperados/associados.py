@@ -11,6 +11,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from .capital import _serializar
+
 from .models import AREA_DE_ACAO, Admissao, Cooperado, Desligamento, UnidadeProdutiva, VinculoUnidade
 
 IDADE_MINIMA = 16        # art. 3º, § 1º
@@ -66,6 +68,7 @@ def proposta(admissao, usuario):
     return _gravar(admissao, 'proposta de admissão')
 
 
+@_serializar('admissao')
 def referendar(admissao, usuario, *, coordenador_1, coordenador_2, data):
     """O setor referenda e dois membros da Coordenação assinam (art. 4º)."""
     if admissao.status != Admissao.PROPOSTA:
@@ -89,6 +92,7 @@ def proxima_matricula():
     return str(max(numeros, default=0) + 1)
 
 
+@_serializar('admissao','encontro')
 def aprovar(admissao, usuario, encontro):
     """A assembleia aprovou: a proposta vira associado (ativo, no setor, com a matrícula seguinte)."""
     if admissao.status != Admissao.REFERENDADA:
@@ -170,6 +174,7 @@ def registrar_recurso(desligamento, usuario, data):
     return _gravar(desligamento, f'recurso em {data:%d/%m/%Y}: suspende o efeito até a assembleia')
 
 
+@_serializar('desligamento')
 def concluir(desligamento, usuario, *, data, encontro=None):
     """
     Efetiva o desligamento. Demissão: depois de levada ao Conselho de Administração, com a averbação no Livro de

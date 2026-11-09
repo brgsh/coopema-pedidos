@@ -6,6 +6,9 @@ from django.utils import timezone
 
 from pedidos.servicos import PALAVRAS_LIGACAO, sem_acento, usuario_livre
 
+from .capital import _serializar
+from django.core.exceptions import ValidationError
+
 from .models import DocumentoCooperado, UnidadeProdutiva, VinculoUnidade
 
 
@@ -19,8 +22,10 @@ def sugerir_usuario(nome):
     return usuario_livre(base[:150])
 
 
+@_serializar('cooperado')
 def criar_acesso(cooperado, senha):
     """Cria o login do cooperado com senha provisória (troca obrigatória no primeiro acesso)."""
+    if cooperado.user_id:raise ValidationError('Este cooperado já tem acesso.')
     with transaction.atomic():
         partes = cooperado.nome.split(' ', 1)
         user = User(username=sugerir_usuario(cooperado.nome), email=cooperado.email,

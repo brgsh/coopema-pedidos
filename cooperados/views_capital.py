@@ -10,7 +10,8 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from pedidos.projecao_interface import render, escrita_atomica
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -50,6 +51,7 @@ def _assembleias(*tipos):
                                    status__in=(Encontro.REALIZADA, Encontro.ASSINADA)).order_by('-data')
 
 
+@escrita_atomica
 @requer('cooperados.ver')
 def painel(request):
     return render(request, 'cooperados/capital.html', {
@@ -58,6 +60,7 @@ def painel(request):
     })
 
 
+@escrita_atomica
 @requer('cooperados.ver')
 def socio(request, cooperado_id):
     cooperado = get_object_or_404(Cooperado, pk=cooperado_id)
@@ -73,6 +76,7 @@ def socio(request, cooperado_id):
     })
 
 
+@escrita_atomica
 @requer('capital.editar')
 @require_POST
 def receber(request, parcela_id):
@@ -83,6 +87,7 @@ def receber(request, parcela_id):
     return redirect('capital_socio', parcela.cooperado_id)
 
 
+@escrita_atomica
 @requer('capital.editar')
 @require_POST
 def subscrever(request, cooperado_id):
@@ -98,6 +103,7 @@ def subscrever(request, cooperado_id):
     return redirect('capital_socio', cooperado.pk)
 
 
+@escrita_atomica
 @requer('capital.editar')
 @require_POST
 def transferir(request, cooperado_id):
@@ -115,6 +121,7 @@ def transferir(request, cooperado_id):
     return redirect('capital_socio', cedente.pk)
 
 
+@escrita_atomica
 @requer('capital.editar')
 @require_POST
 def restituir(request, cooperado_id):
@@ -126,6 +133,7 @@ def restituir(request, cooperado_id):
     return redirect('capital_socio', cooperado.pk)
 
 
+@escrita_atomica
 @requer('capital.editar')
 @require_POST
 def programar(request, cooperado_id):
@@ -137,6 +145,7 @@ def programar(request, cooperado_id):
     return redirect('capital_socio', cooperado.pk)
 
 
+@escrita_atomica
 @requer('capital.editar')
 @require_POST
 def pagar_restituicao(request, parcela_id):
@@ -147,6 +156,7 @@ def pagar_restituicao(request, parcela_id):
     return redirect('capital_socio', parcela.cooperado_id)
 
 
+@escrita_atomica
 @requer('capital.editar')
 @require_POST
 def chamada(request):
@@ -163,6 +173,7 @@ def chamada(request):
     return redirect('capital_painel')
 
 
+@escrita_atomica
 @requer('cooperados.ver')
 def livro(request):
     cooperados = Cooperado.objects.exclude(matricula='').order_by('nome')

@@ -59,7 +59,14 @@ def publico(v,nivel=0):
 def esquema(form):
     campos=campos_nativos(form)
     for c in campos:
-        f=form.fields[c['nome']];b=form[c['nome']];c['label']=str(b.label)
+        if c['nome'] not in form.fields:
+            c['nome']=form.add_prefix(c['nome']);continue
+        f=form.fields[c['nome']];b=form[c['nome']];c['label']=str(b.label);c['nome']=b.html_name
+        if isinstance(f,forms.DateTimeField):
+            from django.utils import timezone
+            valor=b.value();c['tipo']='datetime-local'
+            if isinstance(valor,datetime):c['valor']=(timezone.localtime(valor) if timezone.is_aware(valor) else valor).strftime('%Y-%m-%dT%H:%M')
+        elif isinstance(f,forms.TimeField):c['tipo']='time'
         if isinstance(f,(forms.ModelMultipleChoiceField,forms.MultipleChoiceField)):c.update(multiplo=True,valor=[str(x) for x in (b.value() or [])])
         if isinstance(f,forms.FileField):c['aceita']=f.widget.attrs.get('accept','')
     return campos

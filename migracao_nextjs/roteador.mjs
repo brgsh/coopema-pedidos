@@ -2,18 +2,19 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-const FRONT = 19502, BACK = 19501, EDGE = 19500;
+const FRONT = 19602, BACK = 19601, EDGE = 19600;
 const configPath=fileURLToPath(new URL('../../runtime/rotas.json',import.meta.url));
 const server = http.createServer((req, res) => {
-  if (!['127.0.0.1:19500', 'localhost:19500'].includes(req.headers.host || '')) {
+  if (!['127.0.0.1:19600', 'localhost:19600'].includes(req.headers.host || '')) {
     res.writeHead(400); return res.end('Origem inválida.');
   }
   if (!req.url?.startsWith('/') || req.url.startsWith('//') || /%2f|%5c|\\/i.test(req.url.split('?')[0])) {
     res.writeHead(400); return res.end('Caminho inválido.');
   }
   const path = req.url.split('?')[0];
+  let novos={};
   let cutover=false, pedidosNext=false, fornecimentosNext=false, fiscalNext=false, financeiroNext=false;
-  try {const config=JSON.parse(readFileSync(configPath,'utf8'));if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual') || !['atual','next'].includes(config.fornecimentos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';fornecimentosNext=config.fornecimentos==='next';for(const k of ['fiscal','financeiro'])if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');fiscalNext=config.fiscal==='next';financeiroNext=config.financeiro==='next';}
+  try {const config=JSON.parse(readFileSync(configPath,'utf8'));for(const k of ['cooperados','capital','assembleias','atendimento']){if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');novos[k]=config[k]==='next';}if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual') || !['atual','next'].includes(config.fornecimentos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';fornecimentosNext=config.fornecimentos==='next';for(const k of ['fiscal','financeiro'])if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');fiscalNext=config.fiscal==='next';financeiroNext=config.financeiro==='next';}
   catch(e){if(e.code!=='ENOENT'){res.writeHead(503,{'Cache-Control':'no-store'});return res.end('Configuração de rotas pendente de revisão.');}}
   const caminhos={
     '/recibos/':'/app/recibos/', '/recibos/importar/':'/app/recibos/importacoes/',
@@ -52,10 +53,19 @@ const server = http.createServer((req, res) => {
   const financeiroPagina=path.startsWith('/financeiro/')&&!/\/(baixar|estornar|cancelar|conciliar|criar|ignorar|restaurar|desfazer|apurar|aprovar)\/$/.test(path)&&path!=='/financeiro/repasses/'&&!(path==='/financeiro/exportar/'&&['csv','xlsx'].includes(new URL(req.url,'http://localhost').searchParams.get('formato')));
   if(fiscalNext&&fiscalPagina)nova='/app/fiscal'+path;
   if(financeiroNext&&financeiroPagina)nova='/app'+path;
-  const substituir = ((cutover && path.startsWith('/recibos/')) || (pedidosNext && pedidoNova) || (fornecimentosNext && fornNova) || (fiscalNext&&fiscalPagina) || (financeiroNext&&financeiroPagina)) && nova && ['GET','HEAD'].includes(req.method);
-  const front = substituir || path === '/app' || path.startsWith('/app/') || path.startsWith('/_next/');
+  const novoModulo=path.startsWith('/capital/')?'capital':/^\/(cooperados|unidades|propriedades|talhoes|setores|admissoes|desligamentos|meu-cadastro)(\/|$)/.test(path)?'cooperados':path.startsWith('/assembleias/')?'assembleias':/^\/(atendimento|minhas-solicitacoes|avisos)(\/|$)/.test(path)?'atendimento':null;
+  const arquivoNovo=/\/(arquivo|anexo|edital|ata|presenca|ata-assinada)\/$/.test(path)||path.endsWith('.xlsx');
+  const acaoNova=/\/(criar-acesso|nova-senha|acesso|unidade|representantes|documentos|remover|propriedades|talhoes|ativo|referendar|aprovar|recusar|levar-ao-ca|notificar|recurso|concluir|cancelar|chamada|receber|subscrever|transferir|pagar-restituicao|programar|restituir|acao|ciente)\/$/.test(path);
+  const novaRota=novoModulo&&novos[novoModulo]&&!arquivoNovo&&!acaoNova&&!fornNova;
+  if(novaRota)nova='/app/'+(novoModulo==='capital'?'cooperados':novoModulo)+path;
+  const substituir = (novaRota || (cutover && path.startsWith('/recibos/')) || (pedidosNext && pedidoNova) || (fornecimentosNext && fornNova) || (fiscalNext&&fiscalPagina) || (financeiroNext&&financeiroPagina)) && nova && ['GET','HEAD'].includes(req.method);
+  const appNova=path.match(/^\/app\/(cooperados|assembleias|atendimento)\/(.*)$/);
+  const grupoApp=appNova?(appNova[1]==='cooperados'&&appNova[2].startsWith('capital/')?'capital':appNova[1]):null;
+  const retornarApp=appNova&&grupoApp&&!novos[grupoApp];
+  const front = !retornarApp && (substituir || path === '/app' || path.startsWith('/app/') || path.startsWith('/_next/'));
   let destino=req.url;
   if(substituir){destino=nova+req.url.slice(path.length);if(novoCadastro){const u=new URL(destino,'http://localhost');u.searchParams.set('novo','1');destino=u.pathname+u.search;}}
+  if(retornarApp){const raiz=appNova[1]==='cooperados'?'cooperados/':appNova[1]+'/';const nativo=appNova[2]||raiz;destino='/'+nativo+req.url.slice(path.length);if(nativo==='acesso-gerado/')destino='/cadastros/acesso-criado/';}
   if(path.startsWith('/legado/'))destino=req.url.replace('/legado/','/');
   const headers = {...req.headers};
   for (const name of Object.keys(headers)) {

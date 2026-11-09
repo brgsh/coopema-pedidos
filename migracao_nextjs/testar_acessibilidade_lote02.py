@@ -2,7 +2,7 @@
 from pathlib import Path
 import json
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];O='http://127.0.0.1:19500';R=B/'runtime'
+B=Path(__file__).resolve().parents[2];O='http://127.0.0.1:19600';R=B/'runtime'
 F=json.loads((R/'fixture-lote02.json').read_text());S=json.loads((R/'ensaio-lote02.json').read_text());Q='?rede='+F['rede']+'&data='+F['data']
 with sync_playwright() as pw:
  b=pw.chromium.launch();c=b.new_context(locale='pt-BR',timezone_id='America/Sao_Paulo');p=c.new_page();p.goto(O+'/app/')

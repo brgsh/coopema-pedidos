@@ -9,7 +9,8 @@ from datetime import date
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from pedidos.projecao_interface import render, escrita_atomica
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -52,6 +53,7 @@ def _assembleias():
 
 # ─── Setores ─────────────────────────────────────────────────────────────────
 
+@escrita_atomica
 @requer('cooperados.ver')
 def setores_lista(request):
     setores = Setor.objects.select_related('coordenador').prefetch_related('auxiliares')
@@ -62,6 +64,7 @@ def setores_lista(request):
     })
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 def setor_form(request, setor_id=None):
     setor = get_object_or_404(Setor, pk=setor_id) if setor_id else None
@@ -78,6 +81,7 @@ def setor_form(request, setor_id=None):
 
 # ─── Admissões ───────────────────────────────────────────────────────────────
 
+@escrita_atomica
 @requer('cooperados.ver')
 def admissoes_lista(request):
     return render(request, 'cooperados/admissoes.html', {
@@ -87,6 +91,7 @@ def admissoes_lista(request):
     })
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 def admissao_nova(request):
     form = AdmissaoForm(request.POST or None, initial={'proposta_em': timezone.localdate()})
@@ -100,6 +105,7 @@ def admissao_nova(request):
     return render(request, 'cooperados/admissao_form.html', {'form': form, 'aba': 'admissoes', 'area': 'cooperados'})
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def admissao_acao(request, admissao_id, acao):
@@ -129,6 +135,7 @@ def admissao_acao(request, admissao_id, acao):
 
 # ─── Desligamentos ───────────────────────────────────────────────────────────
 
+@escrita_atomica
 @requer('cooperados.ver')
 def desligamentos_lista(request):
     return render(request, 'cooperados/desligamentos.html', {
@@ -137,6 +144,7 @@ def desligamentos_lista(request):
     })
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 def desligamento_novo(request):
     inicial = {'pedido_em': timezone.localdate(), 'cooperado': request.GET.get('cooperado')}
@@ -153,6 +161,7 @@ def desligamento_novo(request):
                                                                   'area': 'cooperados'})
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def desligamento_acao(request, desligamento_id, acao):

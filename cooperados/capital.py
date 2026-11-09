@@ -7,6 +7,8 @@ O capital entra e sai do caixa pelas categorias patrimoniais do financeiro, sem 
 """
 
 from calendar import monthrange
+from functools import wraps
+from inspect import signature
 from datetime import date
 from decimal import Decimal as D
 
@@ -26,7 +28,30 @@ PARCELAS_APOS_A_ENTRADA = 9
 CAPITAL_MINIMO = D('3000.00')  # art. 16, caput (a redação do estatuto é ambígua: confirmar com a assessoria)
 LIMITE_POR_SOCIO = D(1) / D(3)  # art. 16, § 3º
 ZERO = D('0.00')
+ORIGEM_CHAMADA = 'Aumento de capital (chamada extraordinária)'
 
+
+def _serializar(*nomes):
+    def decorar(fn):
+        sig=signature(fn)
+        @wraps(fn)
+        def executar(*args,**kwargs):
+            with transaction.atomic():
+                bound=sig.bind(*args,**kwargs)
+                for nome in nomes:
+                    obj=bound.arguments.get(nome)
+                    if obj is not None:
+                        type(obj).objects.select_for_update().get(pk=obj.pk)
+                        obj.refresh_from_db()
+                return fn(*args,**kwargs)
+        return executar
+    return decorar
+
+def _dinheiro(valor):
+    valor=D(valor)
+    if not valor.is_finite() or valor!=valor.quantize(D('0.01')):
+        raise ValidationError('Informe um valor finito com no máximo duas casas decimais.')
+    return valor
 
 def _gravar(objeto, motivo):
     objeto._change_reason = motivo[:100]
@@ -71,9 +96,11 @@ def capital_realizado():
 
 # ─── Subscrição e parcelas ───────────────────────────────────────────────────
 
+@_serializar('cooperado')
 def subscrever(cooperado, usuario, *, data, quotas=1, parcelas=PARCELAS_APOS_A_ENTRADA, entrada=ENTRADA,
                encontro=None, descricao='Quota-parte'):
     """Subscreve quotas e gera a entrada e as parcelas seguintes (uma por mês, a partir do mês seguinte)."""
+    entrada=_dinheiro(entrada)
     if quotas < 1:
         raise ValidationError('Subscreva ao menos uma quota.')
     total = quotas * VALOR_DA_QUOTA
@@ -108,6 +135,7 @@ def _movimento(usuario, *, tipo, chave, descricao, valor, data, conta, cooperado
     return financeiro.lancar_de_origem(movimento, usuario, descricao)
 
 
+@_serializar('parcela')
 def receber_parcela(parcela, usuario, *, data, conta):
     """Registra o pagamento de uma parcela no livro e no caixa (conta onde o dinheiro entrou)."""
     if parcela.devolucao:
@@ -133,6 +161,7 @@ def receber_parcela(parcela, usuario, *, data, conta):
 
 # ─── Transferência entre associados ──────────────────────────────────────────
 
+@_serializar('cedente','cessionario')
 def transferir(cedente, cessionario, usuario, *, quotas, data, termo):
     """Termo assinado por cedente, cessionário e Presidente; nenhum sócio passa de 1/3 das quotas (art. 16, § 3º)."""
     if cedente == cessionario:
@@ -179,8 +208,15 @@ def restituicao_liberada(cooperado, encontro):
                               'e a restituição espera a assembleia das contas desse exercício (art. 13, § 1º).')
 
 
-def restituir(cooperado, usuario, *, valor, data, encontro, conta):
+@_serializar('cooperado')
+def restituir(cooperado, usuario, *, valor, data, encontro, conta, _parcela=None):
+    valor=_dinheiro(valor)
     restituicao_liberada(cooperado, encontro)
+    reservadas=cooperado.parcelas_capital.filter(devolucao=True,pago_em__isnull=True)
+    if _parcela is not None:reservadas=reservadas.exclude(pk=_parcela.pk)
+    reservado=reservadas.aggregate(t=Sum('valor'))['t'] or ZERO
+    if reservado and valor > integralizado(cooperado)-reservado:
+        raise ValidationError('Há saldo reservado em parcelas de restituição. Pague a parcela programada.')
     if valor <= ZERO or valor > integralizado(cooperado):
         raise ValidationError(f'O valor deve ficar entre R$ 0,01 e o capital a restituir (R$ {integralizado(cooperado):.2f}).')
     if conta is None:
@@ -198,6 +234,7 @@ def restituir(cooperado, usuario, *, valor, data, encontro, conta):
     return lancamento
 
 
+@_serializar('cooperado')
 def programar_restituicao(cooperado, usuario, *, encontro, parcelas, primeiro_vencimento):
     """
     Restituição em parcelas iguais e mensais, a partir do exercício financeiro seguinte ao do desligamento (art. 13, § 2º).
@@ -225,19 +262,21 @@ def programar_restituicao(cooperado, usuario, *, encontro, parcelas, primeiro_ve
     return parcelas
 
 
+@_serializar('parcela')
 def pagar_restituicao(parcela, usuario, *, data, conta):
     if not parcela.devolucao:
         raise ValidationError('Esta não é parcela de restituição.')
     if parcela.pago_em:
         raise ValidationError('Esta parcela já foi paga.')
     lancamento = restituir(parcela.cooperado, usuario, valor=parcela.valor, data=data, encontro=parcela.encontro,
-                           conta=conta)
+                           conta=conta,_parcela=parcela)
     parcela.pago_em, parcela.lancamento = data, lancamento
     return _gravar(parcela, f'paga em {data:%d/%m/%Y}')
 
 
 # ─── Aumento de capital por chamada extraordinária ───────────────────────────
 
+@_serializar('encontro')
 def chamada_extraordinaria(encontro, usuario, *, quotas, parcelas, primeiro_vencimento):
     """Deliberada pela assembleia, vale para todos os associados ativos (art. 16, § 7º)."""
     if not encontro.assembleia() or encontro.status not in (Encontro.REALIZADA, Encontro.ASSINADA):
@@ -246,14 +285,14 @@ def chamada_extraordinaria(encontro, usuario, *, quotas, parcelas, primeiro_venc
         raise ValidationError('Informe a quantidade de quotas e de parcelas.')
     if primeiro_vencimento < encontro.data:
         raise ValidationError('O primeiro vencimento não pode ser anterior à assembleia.')
-    if L.objects.filter(encontro=encontro, tipo=L.SUBSCRICAO).exists():
+    if L.objects.filter(encontro=encontro, tipo=L.SUBSCRICAO,observacoes=ORIGEM_CHAMADA).exists():
         raise ValidationError('Já há uma chamada de capital registrada para esta assembleia.')
     ativos = list(Cooperado.objects.exclude(situacao=Cooperado.DESLIGADO))
     with transaction.atomic():
         for socio in ativos:
             _gravar(L(cooperado=socio, tipo=L.SUBSCRICAO, data=encontro.data, quotas=quotas,
                       valor=quotas * VALOR_DA_QUOTA, encontro=encontro, criado_por=usuario,
-                      observacoes='Aumento de capital (chamada extraordinária)'), 'chamada extraordinária')
+                      observacoes=ORIGEM_CHAMADA), 'chamada extraordinária')
             total = quotas * VALOR_DA_QUOTA
             valores = [(total / parcelas).quantize(D('0.01'))] * parcelas
             valores[-1] += total - sum(valores)

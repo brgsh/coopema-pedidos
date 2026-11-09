@@ -15,7 +15,7 @@ function limparContextoOffline() {
   localStorage.setItem('coopema-owner-atual-v2', owner);
 }
 
-export default function Workspace({ recibos = false, login = false, senha = false, tarefa = false, pedidos = false, fornecimentos = false, dominio }: {recibos?: boolean; login?: boolean; senha?: boolean; tarefa?: boolean; pedidos?: boolean; fornecimentos?: boolean; dominio?: 'fiscal'|'financeiro'}) {
+export default function Workspace({ recibos = false, login = false, senha = false, tarefa = false, pedidos = false, fornecimentos = false, dominio }: {recibos?: boolean; login?: boolean; senha?: boolean; tarefa?: boolean; pedidos?: boolean; fornecimentos?: boolean; dominio?: 'fiscal'|'financeiro'|'cooperados'|'assembleias'|'atendimento'}) {
   const [ctx, setCtx] = useState<Contexto|null>(null);
   const [esperando, setEsperando] = useState(true);
   const [anonimo, setAnonimo] = useState(false);

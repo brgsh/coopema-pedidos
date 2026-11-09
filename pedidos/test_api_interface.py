@@ -185,5 +185,5 @@ class InterfaceTests(Base):
             c=self.client.get(reverse('api_contexto')).json()
             self.assertIn(link,[i['href'] for g in c['menu'] for i in g['itens']])
             if model is Cooperado:
-                self.assertIn(reverse('minhas_solicitacoes'),[i['href'] for g in c['menu'] for i in g['itens']])
+                self.assertIn('/app/atendimento/minhas-solicitacoes/',[i['href'] for g in c['menu'] for i in g['itens']])
             self.assertEqual(self.client.get(reverse('api_recibos')+self.q).status_code,403)

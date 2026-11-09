@@ -10,7 +10,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Prefetch, Q
 from django.http import Http404, HttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from pedidos.projecao_interface import render, escrita_atomica
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -59,6 +60,7 @@ def _com_relacionados(qs):
         'documentos', queryset=DocumentoCooperado.objects.filter(substituido_em__isnull=True)))
 
 
+@escrita_atomica
 @requer('cooperados.ver')
 def cooperados_lista(request):
     busca = request.GET.get('q', '').strip()
@@ -83,6 +85,7 @@ def cooperados_lista(request):
     })
 
 
+@escrita_atomica
 @requer('cooperados.ver')
 def cooperado_form(request, cooperado_id=None):
     if cooperado_id is None and not pode(request.user, 'cooperados.editar'):
@@ -114,6 +117,7 @@ def cooperado_form(request, cooperado_id=None):
     return render(request, 'cooperados/cooperado_form.html', contexto)
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def cooperado_criar_acesso(request, cooperado_id):
@@ -129,6 +133,7 @@ def cooperado_criar_acesso(request, cooperado_id):
     return redirect('credenciais')
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def cooperado_nova_senha(request, cooperado_id):
@@ -141,6 +146,7 @@ def cooperado_nova_senha(request, cooperado_id):
     return redirect('credenciais')
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def cooperado_acesso(request, cooperado_id):
@@ -152,6 +158,7 @@ def cooperado_acesso(request, cooperado_id):
     return redirect('cooperado_editar', cooperado_id=cooperado.pk)
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def cooperado_vincular(request, cooperado_id):
@@ -168,6 +175,7 @@ def cooperado_vincular(request, cooperado_id):
     return redirect('cooperado_editar', cooperado_id=cooperado.pk)
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def vinculo_remover(request, vinculo_id):
@@ -179,6 +187,7 @@ def vinculo_remover(request, vinculo_id):
     return redirect('cooperado_editar', cooperado_id=vinculo.cooperado_id)
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def representante_novo(request, cooperado_id):
@@ -192,6 +201,7 @@ def representante_novo(request, cooperado_id):
     return redirect(reverse('cooperado_editar', args=[cooperado.pk]) + '#representantes')
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def representante_remover(request, representante_id):
@@ -201,6 +211,7 @@ def representante_remover(request, representante_id):
     return redirect(reverse('cooperado_editar', args=[representante.cooperado_id]) + '#representantes')
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def documento_novo(request, cooperado_id):
@@ -214,6 +225,7 @@ def documento_novo(request, cooperado_id):
     return redirect(reverse('cooperado_editar', args=[cooperado.pk]) + '#documentos')
 
 
+@escrita_atomica
 @login_required
 def documento_arquivo(request, documento_id):
     """A equipe com permissão ou o próprio cooperado. Para os outros, o documento 'não existe'."""
@@ -226,6 +238,7 @@ def documento_arquivo(request, documento_id):
 
 # ─── Unidades produtivas, propriedades e talhões ────────────────────────────
 
+@escrita_atomica
 @requer('cooperados.ver')
 def unidades_lista(request):
     busca = request.GET.get('q', '').strip()
@@ -237,6 +250,7 @@ def unidades_lista(request):
     return render(request, 'cooperados/unidades.html', {'unidades': unidades, 'busca': busca, 'aba': 'unidades', 'area': 'cooperados'})
 
 
+@escrita_atomica
 @requer('cooperados.ver')
 def unidade_form(request, unidade_id):
     unidade = get_object_or_404(UnidadeProdutiva, pk=unidade_id)
@@ -255,6 +269,7 @@ def unidade_form(request, unidade_id):
     })
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def propriedade_nova(request, unidade_id):
@@ -268,6 +283,7 @@ def propriedade_nova(request, unidade_id):
     return redirect(reverse('unidade_editar', args=[unidade.pk]) + '#propriedades')
 
 
+@escrita_atomica
 @requer('cooperados.ver')
 def propriedade_form(request, propriedade_id):
     propriedade = get_object_or_404(Propriedade.objects.select_related('unidade'), pk=propriedade_id)
@@ -283,6 +299,7 @@ def propriedade_form(request, propriedade_id):
     })
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def talhao_novo(request, propriedade_id):
@@ -296,6 +313,7 @@ def talhao_novo(request, propriedade_id):
     return redirect(reverse('propriedade_editar', args=[propriedade.pk]) + '#talhoes')
 
 
+@escrita_atomica
 @requer('cooperados.editar')
 @require_POST
 def talhao_ativo(request, talhao_id):
@@ -308,6 +326,7 @@ def talhao_ativo(request, talhao_id):
 
 # ─── Importação ──────────────────────────────────────────────────────────────
 
+@escrita_atomica
 @requer('cooperados.editar')
 def importar(request):
     resultado = None
@@ -317,6 +336,9 @@ def importar(request):
             messages.error(request, 'Escolha o arquivo da planilha.')
         else:
             try:
+                if request.POST.get('acao')=='diagnosticar':
+                    resultado={'diagnostico':importacao.diagnosticar(arquivo),'gravacoes':0}
+                    return render(request,'cooperados/importar.html',{'resultado':resultado,'colunas':importacao.COLUNAS,'aba':'importar','area':'cooperados'})
                 criados, ignorados, unidades = importacao.importar(arquivo)
             except ValidationError as erro:
                 messages.error(request, 'A planilha não foi aplicada (nada foi gravado). Corrija e envie de novo:')
@@ -333,6 +355,7 @@ def importar(request):
     })
 
 
+@escrita_atomica
 @requer('cooperados.ver')
 def planilha_modelo(request):
     resposta = HttpResponse(importacao.planilha_modelo(), content_type=XLSX)
@@ -342,6 +365,7 @@ def planilha_modelo(request):
 
 # ─── Portal do Cooperado ─────────────────────────────────────────────────────
 
+@escrita_atomica
 @login_required
 def meu_cadastro(request):
     try:

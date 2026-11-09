@@ -1,7 +1,7 @@
 """All 35 entrypoints, own DB snapshots and private bytes across route rollback."""
 from pathlib import Path
 import csv,json,re,sqlite3,hashlib,urllib.request,urllib.error,http.cookiejar
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19500';F=json.loads((R/'fixture-lote04.json').read_text());S=json.loads((R/'ensaio-lote04.json').read_text());cfg=R/'rotas.json'
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19600';F=json.loads((R/'fixture-lote04.json').read_text());S=json.loads((R/'ensaio-lote04.json').read_text());cfg=R/'rotas.json'
 jar=http.cookiejar.CookieJar();op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 def get(path,html=False):
  try:return op.open(urllib.request.Request(O+path,headers={'Accept':'text/html' if html else '*/*'}),timeout=30)

@@ -3,7 +3,7 @@ from pathlib import Path
 import json,re,sqlite3,hashlib
 from decimal import Decimal as D
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19500';F=json.loads((R/'fixture-lote04.json').read_text());Q='?entrega='+F['data']+'&programa='+str(F['programa'])
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19600';F=json.loads((R/'fixture-lote04.json').read_text());Q='?entrega='+F['data']+'&programa='+str(F['programa'])
 def saldo_anterior_f05():
  f=R/'fixture-lote05.json'
  if not f.exists():return D(0)
@@ -63,7 +63,7 @@ with sync_playwright() as pw:
  def equipe_previa_rateio():
   login('equipe_demo');before=quantidade_snapshot();abrir('distribuir/',Q);d=ler('distribuir/'+Q);linha=d['tabelas'][0]['linhas'][0]
   assert linha['pedido']=='12.00' and linha['unidade']=='kg' and linha['fontes_escolas'][0]['pedido_id']==F['pedido'] and linha['fontes_empenhos'][0]['empenho__numero']=='EMP-F04-FICTICIO'
-  old=c.request.get(O+'/fornecimentos/distribuir/'+Q);assert old.status==200 and b'LEGUME F04 FICTICIO' in old.body();assert quantidade_snapshot()==before
+  old=c.request.get(O+'/legado/fornecimentos/distribuir/'+Q);assert old.status==200 and b'LEGUME F04 FICTICIO' in old.body();assert quantidade_snapshot()==before
   t=d['acoes'][0]['campos'][0]['valor'];agir('Aplicar rateio revisado')
   S['a']=row_fornecedor(F['cooperados']['a']['cooperado'])['id'];S['b']=row_fornecedor(F['cooperados']['b']['cooperado'])['id'];salvar()
   again=c.request.post(O+'/api/v1/fornecimentos/distribuir/'+Q,form={'acao':'aplicar','preparacao':t,f'q_{F["produto"]}_{F["cooperados"]["a"]["cooperado"]}':'6',f'q_{F["produto"]}_{F["cooperados"]["b"]["cooperado"]}':'6'},headers={'X-CSRFToken':csrf()});assert again.status==422

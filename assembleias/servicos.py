@@ -365,6 +365,8 @@ def criar_encontro(*, usuario, tipo, data, hora=None, local='', titulo='', plane
 def registrar_presencas(encontro, ids_presentes, convidados=(), justificativas=None):
     """Marca quem está presente (ids de Presenca), anota a justificativa de quem faltou e acrescenta convidados."""
     ids = {int(i) for i in ids_presentes}
+    if ids-set(encontro.presencas.values_list('pk',flat=True)):
+        raise ValidationError('Há presença de outra reunião na seleção. Atualize a lista antes de registrar.')
     justificativas = justificativas or {}
     with transaction.atomic():
         for presenca in encontro.presencas.all():

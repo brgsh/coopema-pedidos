@@ -50,6 +50,11 @@ def dados(v,portal=False,nivel=0):
  if isinstance(v,models.Model):
   if v._meta.app_label not in {'caderno','trator'}:
    if v._meta.label_lower=='cooperados.cooperado':return {'id':v.pk,'rotulo':v.nome,'nome':v.nome,'matricula':v.matricula}
+   if v._meta.label_lower in {'cooperados.unidadeprodutiva','cooperados.propriedade','cooperados.talhao'}:
+    campos={'cooperados.unidadeprodutiva':('nome','caf_numero','caf_validade','municipio','localidade'),'cooperados.propriedade':('nome','municipio','localidade','area_ha','latitude','longitude','ccir','car'),'cooperados.talhao':('nome','area_ha','ativo')}[v._meta.label_lower]
+    r={'id':v.pk,'rotulo':str(v),**{k:getattr(v,k) for k in campos}}
+    if v._meta.label_lower=='cooperados.unidadeprodutiva':r['propriedades']=dados(list(v.propriedades.all()),portal,nivel+1)
+    return r
    return {'id':v.pk,'rotulo':str(v)}
   r={'id':v.pk,'rotulo':str(v)}
   for f in v._meta.fields:

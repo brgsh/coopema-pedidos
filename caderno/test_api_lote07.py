@@ -17,6 +17,7 @@ class CadernoAPI(Base):
   for p in ('admin/','financeiro/','trator/','portal/caderno/campo/enviar/'):self.assertEqual(self.client.get(self.url(p)).status_code,404)
  def test_tecnico_nao_recebe_cpf_nem_arquivos_do_cadastro(self):
   ci,_=self.compromisso();self.ana.cpf='52998224725';self.ana.save();r=self.client.get(self.url(f'caderno/ciclos/{ci.pk}/'));self.assertEqual(r.status_code,200);self.assertNotIn('52998224725',r.content.decode());self.assertEqual(self.client.get('/api/v1/trator/trator/').status_code,403)
+  unidade=self.ana.unidades.get();unidade.caf_numero='CAF-F07-FICTICIA';unidade.save();r=self.client.get(self.url(f'caderno/cooperados/{self.ana.pk}/'));self.assertEqual(r.json()['dados']['unidades'][0]['caf_numero'],'CAF-F07-FICTICIA');self.assertTrue(r.json()['dados']['unidades'][0]['propriedades']);self.assertNotIn('52998224725',r.content.decode())
  def test_cooperado_proprio_registro_sem_alterar_planejamento_alheio(self):
   ci,_=self.compromisso();self.client.force_login(self.beto.user);self.assertEqual(self.client.get(self.url(f'portal/caderno/ciclos/{ci.pk}/')).status_code,404);self.client.force_login(self.ana.user);self.assertEqual(self.client.get(self.url(f'portal/caderno/ciclos/{ci.pk}/')).status_code,200);self.assertEqual(self.post(f'portal/caderno/ciclos/{ci.pk}/',{'acao':'cancelar','motivo':'X'}).status_code,403);self.assertEqual(self.client.get(self.url('caderno/')).status_code,403)
  def test_plantio_data_futura_area_invalida_e_versao_antiga(self):

@@ -3,7 +3,7 @@ from pathlib import Path
 import json,re,sqlite3,hashlib,time
 from playwright.sync_api import sync_playwright,expect
 
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19400'
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19500'
 F=json.loads((R/'fixture-lote02.json').read_text());Q='?rede='+F['rede']+'&data='+F['data']
 ledger=R/'ensaio-lote02.json';S=json.loads(ledger.read_text()) if ledger.exists() else {'etapas':[]}
 def salvar():ledger.write_text(json.dumps(S,ensure_ascii=False,indent=2))

@@ -45,6 +45,8 @@ class ContratoInterface:
                 voltar='/app/recibos/controle-fiscal/' if 'controle-fiscal/' in request.path else ('/app/recibos/modelos/' if request.GET.get('modelo') else '/app/recibos/')
                 if request.path.startswith('/api/v1/pedidos/'):voltar='/app/pedidos/'
                 if request.path.startswith('/api/v1/fornecimentos/'):voltar='/app/fornecimentos/'
+                if request.path.startswith('/api/v1/fiscal/'):voltar='/app/fiscal/notas/'
+                if request.path.startswith('/api/v1/financeiro/'):voltar='/app/financeiro/'
                 conteudo=format_html('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Documento indisponível — COOPEMA</title><main><h1>Não foi possível abrir o documento</h1><p>{}</p><ul>{}</ul><a href="{}">Voltar à conferência</a></main></html>',
                     detalhe['mensagem'],format_html_join('', '<li>{}</li>',((m,) for m in campos)),voltar+('?' + request.GET.urlencode() if request.GET else ''))
                 resposta=HttpResponse(conteudo,status=resposta.status_code,content_type='text/html; charset=utf-8')
@@ -129,8 +131,8 @@ def menu(user):
     ]
     saida = []
     for grupo, links in grupos:
-        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else reverse(nome)),
-                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista') else 'atual'}
+        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else '/app/fiscal/notas/' if nome=='fiscal_notas' else reverse(nome)),
+                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista','fiscal_notas') else 'atual'}
                  for titulo, nome, perm in links if pode(user, perm)]
         if itens:
             saida.append({'titulo': grupo, 'itens': itens})

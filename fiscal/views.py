@@ -12,7 +12,8 @@ from django.core.paginator import Paginator
 from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from pedidos.projecao_interface import render, escrita_atomica
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -74,6 +75,7 @@ def notas(request):
 
 
 @requer('fiscal.emitir')
+@escrita_atomica
 def nota_nova(request):
     """Nova nota: primeiro o tipo (saída ou entrada); a operação e o destinatário seguem o tipo."""
     pendente = servicos.pendente()
@@ -106,6 +108,7 @@ def nota_nova(request):
 
 @requer('fiscal.emitir')
 @require_POST
+@escrita_atomica
 def gerar(request, origem):
     regra = RegraFiscal.objects.filter(pk=request.POST.get('regra') or 0).first()
     try:
@@ -134,6 +137,7 @@ def entrada(request, cooperado_id):
 
 
 @requer('fiscal.ver')
+@escrita_atomica
 def nota(request, nota_id):
     n = get_object_or_404(Nota.objects.select_related('participante', 'regra', 'pedido', 'movimento'), pk=nota_id)
     if request.method == 'POST':
@@ -274,6 +278,7 @@ def testar_conexao(request):
 
 
 @requer('fiscal.ver')
+@escrita_atomica
 def inutilizacoes(request):
     if request.method == 'POST':
         if not pode(request.user, 'fiscal.emitir'):
@@ -301,6 +306,7 @@ def xml_inutilizacao(request, inutilizacao_id):
 
 
 @requer('fiscal.ver')
+@escrita_atomica
 def configuracao(request):
     cfg = Configuracao.atual()
     editar = pode(request.user, 'fiscal.configurar')
@@ -333,6 +339,7 @@ def regras(request):
 
 
 @requer('fiscal.ver')
+@escrita_atomica
 def regra_form(request, regra_id=None):
     regra = get_object_or_404(RegraFiscal, pk=regra_id) if regra_id else None
     editar = pode(request.user, 'fiscal.configurar')
@@ -354,6 +361,7 @@ def regra_form(request, regra_id=None):
 
 
 @requer('fiscal.ver')
+@escrita_atomica
 def produtos(request):
     if request.method == 'POST':
         if not pode(request.user, 'fiscal.emitir'):
@@ -382,6 +390,7 @@ def participantes(request):
 
 
 @requer('fiscal.emitir')
+@escrita_atomica
 def participante_form(request, participante_id=None):
     participante = get_object_or_404(Participante, pk=participante_id) if participante_id else None
     inicial, dono = {}, {}
@@ -417,6 +426,7 @@ def cadastros(request):
 
 
 @requer('fiscal.emitir')
+@escrita_atomica
 def nota_do_empenho(request):
     """Nota de venda de um empenho (SMED, GHC, CONAB): as entregas do período, o programa e os recibos."""
     from fornecimentos.models import Empenho
@@ -452,6 +462,7 @@ def nota_do_empenho(request):
 
 
 @requer('fiscal.ver')
+@escrita_atomica
 def programas(request):
     form = ProgramaEntregaForm(request.POST or None)
     if request.method == 'POST':

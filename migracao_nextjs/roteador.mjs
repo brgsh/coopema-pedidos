@@ -2,18 +2,18 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-const FRONT = 19402, BACK = 19401, EDGE = 19400;
+const FRONT = 19502, BACK = 19501, EDGE = 19500;
 const configPath=fileURLToPath(new URL('../../runtime/rotas.json',import.meta.url));
 const server = http.createServer((req, res) => {
-  if (!['127.0.0.1:19400', 'localhost:19400'].includes(req.headers.host || '')) {
+  if (!['127.0.0.1:19500', 'localhost:19500'].includes(req.headers.host || '')) {
     res.writeHead(400); return res.end('Origem inválida.');
   }
   if (!req.url?.startsWith('/') || req.url.startsWith('//') || /%2f|%5c|\\/i.test(req.url.split('?')[0])) {
     res.writeHead(400); return res.end('Caminho inválido.');
   }
   const path = req.url.split('?')[0];
-  let cutover=false, pedidosNext=false, fornecimentosNext=false;
-  try {const config=JSON.parse(readFileSync(configPath,'utf8'));if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual') || !['atual','next'].includes(config.fornecimentos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';fornecimentosNext=config.fornecimentos==='next';}
+  let cutover=false, pedidosNext=false, fornecimentosNext=false, fiscalNext=false, financeiroNext=false;
+  try {const config=JSON.parse(readFileSync(configPath,'utf8'));if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual') || !['atual','next'].includes(config.fornecimentos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';fornecimentosNext=config.fornecimentos==='next';for(const k of ['fiscal','financeiro'])if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');fiscalNext=config.fiscal==='next';financeiroNext=config.financeiro==='next';}
   catch(e){if(e.code!=='ENOENT'){res.writeHead(503,{'Cache-Control':'no-store'});return res.end('Configuração de rotas pendente de revisão.');}}
   const caminhos={
     '/recibos/':'/app/recibos/', '/recibos/importar/':'/app/recibos/importacoes/',
@@ -48,7 +48,11 @@ const server = http.createServer((req, res) => {
   m=path.match(/^\/fornecimentos\/(compradores|empenhos|tabelas|grupos|limites)\/(\d+|novo|nova)\/(?:editar\/)?$/);
   if(m){novoCadastro=['novo','nova'].includes(m[2]);fornNova='cadastros/'+m[1]+'/'+(novoCadastro?'':m[2]+'/');}
   if(fornecimentosNext&&fornNova)nova='/app/fornecimentos/'+fornNova;
-  const substituir = ((cutover && path.startsWith('/recibos/')) || (pedidosNext && pedidoNova) || (fornecimentosNext && fornNova)) && nova && ['GET','HEAD'].includes(req.method);
+  const fiscalPagina=path.startsWith('/notas/')&&!path.includes('/xml/')&&!path.endsWith('danfe.pdf')&&!path.includes('/gerar/')&&!path.includes('/testar-conexao/');
+  const financeiroPagina=path.startsWith('/financeiro/')&&!/\/(baixar|estornar|cancelar|conciliar|criar|ignorar|restaurar|desfazer|apurar|aprovar)\/$/.test(path)&&path!=='/financeiro/repasses/'&&!(path==='/financeiro/exportar/'&&['csv','xlsx'].includes(new URL(req.url,'http://localhost').searchParams.get('formato')));
+  if(fiscalNext&&fiscalPagina)nova='/app/fiscal'+path;
+  if(financeiroNext&&financeiroPagina)nova='/app'+path;
+  const substituir = ((cutover && path.startsWith('/recibos/')) || (pedidosNext && pedidoNova) || (fornecimentosNext && fornNova) || (fiscalNext&&fiscalPagina) || (financeiroNext&&financeiroPagina)) && nova && ['GET','HEAD'].includes(req.method);
   const front = substituir || path === '/app' || path.startsWith('/app/') || path.startsWith('/_next/');
   let destino=req.url;
   if(substituir){destino=nova+req.url.slice(path.length);if(novoCadastro){const u=new URL(destino,'http://localhost');u.searchParams.set('novo','1');destino=u.pathname+u.search;}}

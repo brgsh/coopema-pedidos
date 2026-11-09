@@ -9,6 +9,7 @@ admin.site.site_title = 'COOPEMA'
 
 urlpatterns = [
     path('api/v1/fornecimentos/', include('fornecimentos.api_urls')),
+    path('api/v1/fiscal/', include('fiscal.api_interface')),
     path('api/v1/pedidos/', include('pedidos.api_pedidos_urls')),
     path('api/v1/recibos/', include('recibos.api_urls')),
     path('api/v1/', include('pedidos.api_urls')),

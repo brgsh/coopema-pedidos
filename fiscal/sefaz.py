@@ -225,9 +225,13 @@ def _processo(nota, protocolo):
 def _aplicar_protocolo(nota, protocolo, conexao=None):
     inf = protocolo.find(f'{{{NS}}}infProt')
     codigo, mensagem = _texto(inf, 'cStat'), _texto(inf, 'xMotivo')
+    if _texto(inf,'tpAmb') and _texto(inf,'tpAmb')!=str(nota.ambiente):
+        raise ValidationError('O protocolo pertence a outro ambiente fiscal; nada foi autorizado localmente.')
     if _texto(inf, 'chNFe') and _texto(inf, 'chNFe') != nota.chave:
         raise ValidationError('A SEFAZ devolveu protocolo de outra chave de acesso.')
     nota.motivo = f'{codigo} — {mensagem}'
+    if codigo in AUTORIZADA+DENEGADA and (not _texto(inf,'tpAmb') or not _texto(inf,'chNFe') or not _texto(inf,'nProt')):
+        raise ValidationError('Protocolo incompleto: faltam ambiente, chave ou número do protocolo. Consulte e reconcilie antes de continuar.')
     if codigo in AUTORIZADA:
         nota.status, nota.protocolo = Nota.AUTORIZADA, _texto(inf, 'nProt')
         nota.autorizada_em, nota.xml_autorizado = _data(_texto(inf, 'dhRecbto')), _processo(nota, protocolo)
@@ -252,6 +256,11 @@ def transmitir(nota, usuario=None, conexao=None):
     if nota.status != Nota.PRONTA:
         raise ValidationError('Só se transmite nota assinada e ainda não autorizada.')
     conexao = conexao or conectar(nota.ambiente)
+    if nota.transmitida_em is not None:
+        consultar(nota,conexao)
+        if nota.status!=Nota.PRONTA:return nota
+        if not nota.motivo.startswith('217 —'):
+            raise ValidationError('Resposta ainda pendente. Consulte e reconcilie antes de retransmitir.')
     nota.transmitida_em = timezone.now()
     _gravar(nota, 'transmitida à SEFAZ')
     try:
@@ -264,6 +273,7 @@ def transmitir(nota, usuario=None, conexao=None):
     from .consultas import registrar_recepcao
     registrar_recepcao(nota, conexao, 'autorizacao')
     codigo, mensagem = _texto(ret, 'cStat'), _texto(ret, 'xMotivo')
+    if _texto(ret,'tpAmb') and _texto(ret,'tpAmb')!=str(nota.ambiente):raise ValidationError('O retorno da transmissão pertence a outro ambiente fiscal.')
     if codigo == '103':
         nota.recibo = _texto(ret, 'infRec/nRec') or ''
         nota.motivo = f'{codigo} — {mensagem}: em processamento, consulte em instantes.'
@@ -285,6 +295,8 @@ def consultar(nota, conexao=None):
     except ConnectionError as erro:
         raise ValidationError(f'Não foi possível consultar a SEFAZ: {erro}')
     codigo, mensagem = _texto(ret, 'cStat'), _texto(ret, 'xMotivo')
+    if _texto(ret,'tpAmb') and _texto(ret,'tpAmb')!=str(nota.ambiente):raise ValidationError('A consulta pertence a outro ambiente fiscal.')
+    if _texto(ret,'chNFe') and _texto(ret,'chNFe')!=nota.chave:raise ValidationError('A consulta pertence a outra chave fiscal.')
     protocolo = _achar(ret, 'protNFe')
     from .consultas import registrar_recepcao
     registrar_recepcao(nota, conexao, 'consulta')
@@ -316,8 +328,13 @@ def _registrar_evento(evento, ambiente, conexao):
     retorno = _achar(lote, 'retEvento')
     inf = retorno.find(f'{{{NS}}}infEvento')
     codigo = _texto(inf, 'cStat')
+    enviado=evento.find(f'{{{NS}}}infEvento')
+    for campo in ('tpAmb','chNFe','tpEvento','nSeqEvento'):
+        if _texto(inf,campo)!=_texto(enviado,campo):
+            raise ValidationError('O retorno do evento diverge do documento selecionado: '+campo)
     if codigo not in EVENTO_REGISTRADO:
         raise ValidationError(f'SEFAZ não registrou o evento: {codigo} — {_texto(inf, "xMotivo")}')
+    if not _texto(inf,'nProt'):raise ValidationError('Retorno do evento sem protocolo; concilie antes de repetir.')
     processo = f'<procEventoNFe xmlns="{NS}" versao="1.00">{nfe.para_texto(evento)}{_xml(retorno)}</procEventoNFe>'
     return _texto(inf, 'nProt'), _data(_texto(inf, 'dhRegEvento')), processo
 
@@ -370,6 +387,8 @@ def inutilizar(*, serie, inicio, fim, justificativa, usuario, cnpj=None, certifi
         raise ValidationError('Faixa inválida (do número deve ser até o número; no máximo 10 mil por vez).')
     if not 15 <= len(justificativa) <= 255:
         raise ValidationError('A justificativa tem de 15 a 255 caracteres.')
+    if Inutilizacao.objects.filter(ambiente=cfg.ambiente,serie=serie,inicio__lte=fim,fim__gte=inicio).exists():
+        raise ValidationError('Já existe pedido de inutilização que cobre esta faixa. Confira o registro e recupere o protocolo antes de tentar novamente.')
     na_faixa = Nota.objects.filter(ambiente=cfg.ambiente, serie=serie, numero__range=(inicio, fim))
     impedidas = [n for n in na_faixa if n.status not in (Nota.REJEITADA, Nota.PRONTA)
                  or (n.status == Nota.PRONTA and n.transmitida_em is not None)]
@@ -399,6 +418,12 @@ def inutilizar(*, serie, inicio, fim, justificativa, usuario, cnpj=None, certifi
     if codigo != '102':
         _gravar(registro, 'recusada')
         raise ValidationError(f'SEFAZ não homologou a inutilização: {registro.motivo}')
+    for campo,esperado in [('tpAmb',cfg.ambiente),('serie',serie),('nNFIni',inicio),('nNFFin',fim)]:
+        try:confere=int(_texto(inf,campo))==esperado
+        except (TypeError,ValueError):confere=False
+        if not confere:raise ValidationError('O retorno da inutilização diverge da faixa ou ambiente selecionado: '+campo)
+    if _texto(inf,'CNPJ')!=nfe.digitos(cnpj or Cooperativa.atual().cnpj) or not _texto(inf,'nProt'):
+        raise ValidationError('O retorno da inutilização tem emitente divergente ou protocolo ausente.')
     registro.protocolo, registro.homologada_em = _texto(inf, 'nProt'), _data(_texto(inf, 'dhRecbto'))
     registro.xml = f'<procInutNFe xmlns="{NS}" versao="{nfe.VERSAO}">{nfe.para_texto(pedido)}{_xml(ret)}</procInutNFe>'
     with transaction.atomic():

@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 --port 19402",
+    "dev": "next dev --hostname 127.0.0.1 --port 19502",
     "build": "next build --webpack",
-    "start": "next start --hostname 127.0.0.1 --port 19402",
+    "start": "next start --hostname 127.0.0.1 --port 19502",
     "typecheck": "tsc --noEmit"
   },
   "engines": {

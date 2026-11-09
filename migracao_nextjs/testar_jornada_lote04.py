@@ -2,7 +2,7 @@
 from pathlib import Path
 import json,re,sqlite3,hashlib
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19400';F=json.loads((R/'fixture-lote04.json').read_text());Q='?entrega='+F['data']+'&programa='+str(F['programa'])
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19500';F=json.loads((R/'fixture-lote04.json').read_text());Q='?entrega='+F['data']+'&programa='+str(F['programa'])
 file=R/'ensaio-lote04.json';S=json.loads(file.read_text()) if file.exists() else {'etapas':[]}
 def salvar():file.write_text(json.dumps(S,ensure_ascii=False,indent=2))
 def etapa(n,fn):

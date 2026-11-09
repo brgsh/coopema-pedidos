@@ -4,6 +4,7 @@ import { api, Contexto, ErroAPI } from '../lib/contracts';
 import Recibos from './recibos';
 import Pedidos from './pedidos';
 import Fornecimentos from './fornecimentos';
+import Dominios from './dominios';
 import TarefasRecibos from './recibos-tarefas';
 import {NavegacaoRecibos} from './recibos-comum';
 
@@ -14,7 +15,7 @@ function limparContextoOffline() {
   localStorage.setItem('coopema-owner-atual-v2', owner);
 }
 
-export default function Workspace({ recibos = false, login = false, senha = false, tarefa = false, pedidos = false, fornecimentos = false }: {recibos?: boolean; login?: boolean; senha?: boolean; tarefa?: boolean; pedidos?: boolean; fornecimentos?: boolean}) {
+export default function Workspace({ recibos = false, login = false, senha = false, tarefa = false, pedidos = false, fornecimentos = false, dominio }: {recibos?: boolean; login?: boolean; senha?: boolean; tarefa?: boolean; pedidos?: boolean; fornecimentos?: boolean; dominio?: 'fiscal'|'financeiro'}) {
   const [ctx, setCtx] = useState<Contexto|null>(null);
   const [esperando, setEsperando] = useState(true);
   const [anonimo, setAnonimo] = useState(false);
@@ -101,7 +102,7 @@ export default function Workspace({ recibos = false, login = false, senha = fals
       <span className="env-dot">Validação · dados fictícios</span><div className="account"><strong>{ctx.usuario.nome}</strong><span>{ctx.usuario.perfil_nome}</span></div><button disabled={ocupado} onClick={sair}>Sair</button>
     </header><main id="conteudo" className="main" tabIndex={-1}>{aviso}
       {(recibos||tarefa)&&<NavegacaoRecibos contexto={ctx}/>}
-      {fornecimentos ? <Fornecimentos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : pedidos ? <Pedidos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : tarefa ? <TarefasRecibos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : recibos ? <Recibos contexto={ctx} sessaoExpirada={() => {setCtx(null); setAnonimo(true); carregar();}} /> : <>
+      {dominio ? <Dominios modulo={dominio} contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : fornecimentos ? <Fornecimentos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : pedidos ? <Pedidos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : tarefa ? <TarefasRecibos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : recibos ? <Recibos contexto={ctx} sessaoExpirada={() => {setCtx(null); setAnonimo(true); carregar();}} /> : <>
         <span className="eyebrow">Meu trabalho</span><h1>Bom trabalho, {ctx.usuario.nome.split(' ')[0]}.</h1><p className="lead">Escolha uma tarefa para começar.</p>
         <div className="home-grid">{ctx.menu.flatMap(g => g.itens).map(i => <a className="card task" key={i.href} href={i.href}><span>{i.interface==='next'?'Consulta e conferência':'Acessar tarefa'}</span><h2>{i.titulo}</h2><span aria-hidden="true">↗</span></a>)}</div>
       </>}

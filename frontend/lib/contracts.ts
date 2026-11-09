@@ -1,6 +1,6 @@
 export type Contexto = {
   versao: 1; csrf: string; trocar_senha: boolean;
-  usuario: { nome: string; perfil: string; perfil_nome: string };
+  usuario: { nome: string; perfil: string; perfil_nome: string; cooperado?: boolean };
   permissoes: string[];
   menu: { titulo: string; itens: { titulo: string; href: string; interface: 'next'|'atual' }[] }[];
 };

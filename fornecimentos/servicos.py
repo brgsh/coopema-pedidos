@@ -202,6 +202,7 @@ def alterar_quantidade(fornecimento, quantidade, motivo):
     return avisos
 
 
+@transaction.atomic
 def registrar_entrega(fornecimento, quantidade, observacao=''):
     _exigir(fornecimento, Fornecimento.CONFIRMADO, Fornecimento.ENTREGUE)
     if quantidade <= 0:
@@ -213,9 +214,11 @@ def registrar_entrega(fornecimento, quantidade, observacao=''):
         motivo = f'Entrega parcial: {quantidade:g} de {fornecimento.quantidade_confirmada:g}'
     if observacao.strip():
         fornecimento.observacoes = _anotar(fornecimento.observacoes, f'Entrega: {observacao.strip()}')
+    conferir_limite(fornecimento)
     return _salvar(fornecimento, motivo)
 
 
+@transaction.atomic
 def conferir(fornecimento, quantidade, motivo=''):
     """Quantidade aceita na conferência. Se for menor que a entregue, exige o motivo (divergência)."""
     _exigir(fornecimento, Fornecimento.ENTREGUE)
@@ -229,6 +232,7 @@ def conferir(fornecimento, quantidade, motivo=''):
                                            f'Divergência: aceitos {quantidade:g} de {fornecimento.quantidade_entregue:g}: {motivo}')
     fornecimento.quantidade_aceita = quantidade
     fornecimento.status = Fornecimento.CONFERIDO
+    conferir_limite(fornecimento)
     return _salvar(fornecimento, texto)
 
 
@@ -360,6 +364,13 @@ def aplicar_rateio(entrega, programa, quantidades, usuario):
     """
     criados, avisos, erros = [], [], []
     with transaction.atomic():
+        faltas={r['produto_id']:r['falta'] for r in demanda_da_entrega(entrega,programa)}
+        somas=defaultdict(lambda:ZERO)
+        for (produto,cooperado),q in quantidades.items():
+            if q>0:somas[produto.pk]+=q
+        for produto,q in somas.items():
+            if q>max(ZERO,faltas.get(produto,ZERO)):
+                raise ValidationError('O rateio ultrapassa a demanda atual. Reabra a prévia; nada foi aplicado.')
         for (produto, cooperado), quantidade in quantidades.items():
             if quantidade <= 0:
                 continue

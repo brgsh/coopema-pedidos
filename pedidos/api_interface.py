@@ -37,13 +37,14 @@ class ContratoInterface:
         if request.path.startswith(PREFIX):
             if resposta.status_code >= 500:
                 resposta = erro('indisponivel', 'Não foi possível concluir. Tente novamente mais tarde.', 500)
-            documento=('.pdf' in request.path or request.path.endswith(('/pdf/','/imprimir/','/arquivo/')) or request.path.endswith('.xlsx'))
+            documento=(request.path.startswith('/api/v1/fornecimentos/comprovantes/') or '.pdf' in request.path or request.path.endswith(('/pdf/','/imprimir/','/arquivo/')) or request.path.endswith('.xlsx'))
             if documento and request.method=='GET' and resposta.status_code>=400 and 'text/html' in request.headers.get('Accept',''):
                 try:detalhe=json.loads(resposta.content)['erro']
                 except (ValueError,KeyError):detalhe={'mensagem':'Não foi possível abrir o documento.','campos':{}}
                 campos=[m for v in detalhe.get('campos',{}).values() for m in v]
                 voltar='/app/recibos/controle-fiscal/' if 'controle-fiscal/' in request.path else ('/app/recibos/modelos/' if request.GET.get('modelo') else '/app/recibos/')
                 if request.path.startswith('/api/v1/pedidos/'):voltar='/app/pedidos/'
+                if request.path.startswith('/api/v1/fornecimentos/'):voltar='/app/fornecimentos/'
                 conteudo=format_html('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Documento indisponível — COOPEMA</title><main><h1>Não foi possível abrir o documento</h1><p>{}</p><ul>{}</ul><a href="{}">Voltar à conferência</a></main></html>',
                     detalhe['mensagem'],format_html_join('', '<li>{}</li>',((m,) for m in campos)),voltar+('?' + request.GET.urlencode() if request.GET else ''))
                 resposta=HttpResponse(conteudo,status=resposta.status_code,content_type='text/html; charset=utf-8')
@@ -128,14 +129,15 @@ def menu(user):
     ]
     saida = []
     for grupo, links in grupos:
-        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else reverse(nome)),
-                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria') else 'atual'}
+        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else reverse(nome)),
+                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista') else 'atual'}
                  for titulo, nome, perm in links if pode(user, perm)]
         if itens:
             saida.append({'titulo': grupo, 'itens': itens})
+    novos_fornecimentos={'portal':'portal/','meus_fornecimentos':'meus/','minhas_notas':'minhas-notas/','meu_extrato':'meu-extrato/'}
     if perfil(user) == 'cooperado':
         saida = [{'titulo': 'Meu trabalho', 'itens': [
-            {'titulo': titulo, 'href': reverse(nome), 'interface': 'atual'}
+            {'titulo': titulo, 'href': '/app/fornecimentos/'+novos_fornecimentos[nome] if nome in novos_fornecimentos else reverse(nome), 'interface': 'next' if nome in novos_fornecimentos else 'atual'}
             for titulo, nome in [('Início', 'portal'), ('Fornecimentos', 'meus_fornecimentos'),
                                 ('Notas do produtor', 'minhas_notas'), ('Extrato', 'meu_extrato'),
                                 ('Solicitações', 'minhas_solicitacoes'),
@@ -158,7 +160,7 @@ def contexto(request):
         return r
     cadastro = cadastro_com_senha(request.user)
     return JsonResponse({'versao': 1, 'usuario': {'nome': request.user.get_full_name() or request.user.username,
-                         'perfil': perfil(request.user), 'perfil_nome': NOMES.get(perfil(request.user), '')},
+                         'perfil': perfil(request.user), 'perfil_nome': NOMES.get(perfil(request.user), ''),'cooperado':hasattr(request.user,'cooperado')},
                          'csrf': token, 'trocar_senha': bool(cadastro and cadastro.trocar_senha),
                          'permissoes': [p for p in PERMISSOES if pode(request.user, p)],
                          'menu': menu(request.user)})

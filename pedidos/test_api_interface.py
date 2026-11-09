@@ -178,7 +178,7 @@ class InterfaceTests(Base):
     def test_cooperado_e_cliente_preservam_portais_sem_acesso_a_recibos(self):
         from pedidos.models import Cliente
         from cooperados.models import Cooperado
-        for model, name, link in [(Cliente,'cliente_ficticio','/app/pedidos/escola/'),(Cooperado,'cooperado_ficticio','/portal/')]:
+        for model, name, link in [(Cliente,'cliente_ficticio','/app/pedidos/escola/'),(Cooperado,'cooperado_ficticio','/app/fornecimentos/portal/')]:
             u=User.objects.create_user(name,password='x')
             model.objects.create(user=u,nome='FICTÍCIO')
             self.client.force_login(u)

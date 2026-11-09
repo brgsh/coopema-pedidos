@@ -15,6 +15,7 @@
 {% if proposta %}
 <form method="post">
   {% csrf_token %}
+  <input type="hidden" name="preparacao" value="{{ preparacao }}">
   <input type="hidden" name="data_entrega" value="{{ entrega|date:'Y-m-d' }}">
   <input type="hidden" name="programa_pagina" value="{{ programa.pk }}">
   {% for linha in proposta %}

@@ -29,7 +29,7 @@ from pedidos.perfis import pode, requer
 from pedidos.servicos import ler_quantidade
 from pedidos.views import _arquivo
 
-from . import servicos
+from . import servicos, preparacao
 from .forms import (AtribuirForm, CompradorForm, EmpenhoForm, GrupoForm, LancamentoForm, NotaFiscalForm, ProgramaForm,
                     RegraForm, TabelaForm)
 from .models import (Comprador, Empenho, Fornecimento, ItemProgramado, Lancamento, NotaFiscal, PrecoProduto, Programa,
@@ -72,6 +72,7 @@ def _programa_escolhido(request):
     if not programas:
         raise Http404('Nenhum programa cadastrado.')
     escolhido = request.GET.get('programa') or request.POST.get('programa_pagina') or ''
+    if escolhido and escolhido not in {str(p.pk) for p in programas}:raise Http404('Programa não encontrado neste contexto.')
     return next((p for p in programas if str(p.pk) == escolhido), programas[0]), programas
 
 
@@ -144,7 +145,9 @@ def rateio(request):
                 messages.error(request, texto)
         else:
             try:
-                criados, avisos = servicos.aplicar_rateio(entrega, programa, quantidades, request.user)
+                with transaction.atomic():
+                    preparacao.conferir(request.POST.get('preparacao'),entrega,programa,request.user)
+                    criados, avisos = servicos.aplicar_rateio(entrega, programa, quantidades, request.user)
             except ValidationError as erro:
                 messages.error(request, 'Nada foi enviado. Resolva antes:')
                 _mensagens(request, erro)
@@ -158,7 +161,7 @@ def rateio(request):
         for r in linha['rateio']:
             r.setdefault('digitado', None)
     return render(request, 'fornecimentos/rateio.html', {
-        **AREA, 'aba': 'distribuir', 'entrega': entrega, 'programa': programa, 'proposta': proposta,
+        **AREA, 'aba': 'distribuir', 'entrega': entrega, 'programa': programa, 'proposta': proposta, 'preparacao':preparacao.emitir(entrega,programa,request.user),
     })
 
 

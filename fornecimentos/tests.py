@@ -412,6 +412,7 @@ class RateioTests(Base):
         dados = {f'q_{self.alface.pk}_{c.pk}': '3' for c in (self.ana, self.beto, self.carla)}
         dados[f'q_{self.alface.pk}_{self.carla.pk}'] = '0'
         dados[f'q_{self.alface.pk}_{self.ana.pk}'] = '6'
+        dados['preparacao']=tela.context['preparacao']
         resposta = self.client.post(url, dados)
         self.assertRedirects(resposta, f"{reverse('distribuir')}?entrega=2026-10-26&programa={self.municipal.pk}")
         self.assertEqual({f.cooperado.nome: f.quantidade_solicitada for f in Fornecimento.objects.all()},

@@ -2,7 +2,7 @@
 import {FormEvent,useEffect,useRef,useState} from 'react';
 import {api,Contexto,ErroAPI} from '../lib/contracts';
 import {Registro,registro,lista,texto} from './recibos-comum';
-export type CampoPedido={nome:string;label:string;tipo?:string;valor?:string|boolean;obrigatorio?:boolean;desabilitado?:boolean;ajuda?:string;opcoes?:Registro[];multiplo?:boolean;aceita?:string;tem_atual?:boolean};
+export type CampoPedido={nome:string;label:string;tipo?:string;valor?:string|boolean|string[];obrigatorio?:boolean;desabilitado?:boolean;ajuda?:string;opcoes?:Registro[];multiplo?:boolean;aceita?:string;tem_atual?:boolean};
 export function campos(v:unknown):CampoPedido[]{return lista(v) as unknown as CampoPedido[];}
 export default function PedidosFormulario({titulo,url,acao,campos:fields,ctx,confirmacao,concluiu,expirou,botao='Salvar'}:{titulo:string;url:string;acao:string;campos:CampoPedido[];ctx:Contexto;confirmacao?:string;concluiu:(r:Registro)=>void;expirou:()=>void;botao?:string}){
  const [ocupado,setOcupado]=useState(false),[erro,setErro]=useState(''),[pendente,setPendente]=useState<FormData|null>(null);
@@ -18,7 +18,7 @@ export default function PedidosFormulario({titulo,url,acao,campos:fields,ctx,con
  return <section className="card pedidos-form"><h2>{titulo}</h2>{erro&&<div ref={alert} tabIndex={-1} className="alert erro" role="alert">{erro}</div>}
  <form onSubmit={submeter} encType="multipart/form-data" className="task-form">
  {fields.map(f=>f.tipo==='hidden'?<input key={f.nome} type="hidden" name={f.nome} value={String(f.valor||'')}/>:<label className={f.tipo==='checkbox'?'pedido-check':undefined} key={f.nome}>{f.label}
- {f.tipo==='select'?<select aria-label={f.label} name={f.nome} defaultValue={f.multiplo?[]:String(f.valor??'')} multiple={f.multiplo} required={f.obrigatorio} disabled={f.desabilitado}><option value="">Escolha…</option>{(f.opcoes||[]).map(o=><option key={String(o.id)} value={String(o.id)}>{texto(o.rotulo||o.nome)}</option>)}</select>:
+ {f.tipo==='select'?<select aria-label={f.label} name={f.nome} defaultValue={f.multiplo?(Array.isArray(f.valor)?f.valor:[]):String(f.valor??'')} multiple={f.multiplo} required={f.obrigatorio} disabled={f.desabilitado}><option value="">Escolha…</option>{(f.opcoes||[]).map(o=><option key={String(o.id)} value={String(o.id)}>{texto(o.rotulo||o.nome)}</option>)}</select>:
  f.tipo==='checkbox'?<input aria-label={f.label} type="checkbox" name={f.nome} defaultChecked={Boolean(f.valor)} disabled={f.desabilitado}/>:
  f.tipo==='textarea'?<textarea aria-label={f.label} name={f.nome} defaultValue={String(f.valor||'')} required={f.obrigatorio} disabled={f.desabilitado} rows={3}/>:
  f.tipo==='file'?<input aria-label={f.label} type="file" name={f.nome} accept={f.aceita} required={f.obrigatorio&&!f.tem_atual} disabled={f.desabilitado}/>:

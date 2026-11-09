@@ -2,18 +2,18 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-const FRONT = 19302, BACK = 19301, EDGE = 19300;
+const FRONT = 19402, BACK = 19401, EDGE = 19400;
 const configPath=fileURLToPath(new URL('../../runtime/rotas.json',import.meta.url));
 const server = http.createServer((req, res) => {
-  if (!['127.0.0.1:19300', 'localhost:19300'].includes(req.headers.host || '')) {
+  if (!['127.0.0.1:19400', 'localhost:19400'].includes(req.headers.host || '')) {
     res.writeHead(400); return res.end('Origem inválida.');
   }
   if (!req.url?.startsWith('/') || req.url.startsWith('//') || /%2f|%5c|\\/i.test(req.url.split('?')[0])) {
     res.writeHead(400); return res.end('Caminho inválido.');
   }
   const path = req.url.split('?')[0];
-  let cutover=false, pedidosNext=false;
-  try {const config=JSON.parse(readFileSync(configPath,'utf8'));if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';}
+  let cutover=false, pedidosNext=false, fornecimentosNext=false;
+  try {const config=JSON.parse(readFileSync(configPath,'utf8'));if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual') || !['atual','next'].includes(config.fornecimentos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';fornecimentosNext=config.fornecimentos==='next';}
   catch(e){if(e.code!=='ENOENT'){res.writeHead(503,{'Cache-Control':'no-store'});return res.end('Configuração de rotas pendente de revisão.');}}
   const caminhos={
     '/recibos/':'/app/recibos/', '/recibos/importar/':'/app/recibos/importacoes/',
@@ -40,7 +40,15 @@ const server = http.createServer((req, res) => {
   m=path.match(/^\/cadastros\/(clientes|produtos|contratos|equipe|chamadas)\/(\d+|novo|nova)\/(?:editar\/)?$/);
   if(m){novoCadastro=['novo','nova'].includes(m[2]);pedidoNova='cadastros/'+m[1]+'/'+(novoCadastro?'':m[2]+'/');}
   if(pedidosNext && pedidoNova)nova='/app/pedidos/'+pedidoNova;
-  const substituir = ((cutover && path.startsWith('/recibos/')) || (pedidosNext && pedidoNova)) && nova && ['GET','HEAD'].includes(req.method);
+  const forncaminhos={'/fornecimentos/':'lista/','/fornecimentos/distribuir/':'distribuir/','/fornecimentos/rateio/':'distribuir/','/fornecimentos/notas/':'notas/','/fornecimentos/compradores/':'cadastros/compradores/','/fornecimentos/tabelas/':'cadastros/tabelas/','/fornecimentos/limites/':'cadastros/limites/','/fornecimentos/limites/programa/':'cadastros/programas/','/fornecimentos/cotas/':'cotas/','/portal/':'portal/','/portal/pedidos/':'meus/','/portal/notas/':'minhas-notas/','/portal/extrato/':'meu-extrato/'};
+  let fornNova=forncaminhos[path];
+  m=path.match(/^\/fornecimentos\/(\d+)\/$/);if(m)fornNova='detalhe/'+m[1]+'/';
+  m=path.match(/^\/fornecimentos\/(notas|extrato)\/(\d+)\/$/);if(m)fornNova=m[1]+'/'+m[2]+'/';
+  m=path.match(/^\/cooperados\/(\d+)\/compromissos\/$/);if(m)fornNova='compromissos/'+m[1]+'/';
+  m=path.match(/^\/fornecimentos\/(compradores|empenhos|tabelas|grupos|limites)\/(\d+|novo|nova)\/(?:editar\/)?$/);
+  if(m){novoCadastro=['novo','nova'].includes(m[2]);fornNova='cadastros/'+m[1]+'/'+(novoCadastro?'':m[2]+'/');}
+  if(fornecimentosNext&&fornNova)nova='/app/fornecimentos/'+fornNova;
+  const substituir = ((cutover && path.startsWith('/recibos/')) || (pedidosNext && pedidoNova) || (fornecimentosNext && fornNova)) && nova && ['GET','HEAD'].includes(req.method);
   const front = substituir || path === '/app' || path.startsWith('/app/') || path.startsWith('/_next/');
   let destino=req.url;
   if(substituir){destino=nova+req.url.slice(path.length);if(novoCadastro){const u=new URL(destino,'http://localhost');u.searchParams.set('novo','1');destino=u.pathname+u.search;}}

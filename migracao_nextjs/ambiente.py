@@ -7,14 +7,14 @@ import sys
 BASE = Path(__file__).resolve().parents[2]
 CODE = BASE / 'backend'
 RUNTIME = BASE / 'runtime'
-PORT = 19301
+PORT = 19401
 os.umask(0o077)
 sys.dont_write_bytecode = True
 for k in list(os.environ):
     if k.startswith(('DJANGO_', 'FISCAL_', 'COOPEMA_', 'RECIBOS_', 'SEFAZ_', 'AWS_')):
         del os.environ[k]
 os.environ.update(DJANGO_SETTINGS_MODULE='config.settings', DJANGO_DEBUG='1',
-                  DJANGO_SECRET_KEY='FICTICIO-EXCLUSIVO-NEXTJS-LOTE03-20261108',
+                  DJANGO_SECRET_KEY='FICTICIO-EXCLUSIVO-NEXTJS-LOTE04-20261108',
                   DJANGO_DB_PATH=str(RUNTIME / 'temp/staging.sqlite3'),
                   DJANGO_MEDIA_ROOT=str(RUNTIME / 'midia'), TMPDIR=str(RUNTIME / 'temp'),
                   DJANGO_ALLOWED_HOSTS='127.0.0.1,localhost,testserver', COOPEMA_CONSULTAS_OFICIAIS='0')
@@ -68,7 +68,7 @@ from django.conf import settings
 settings.STORAGES['staticfiles']['BACKEND'] = 'django.contrib.staticfiles.storage.StaticFilesStorage'
 settings.STATIC_ROOT = RUNTIME/'temp/static'
 settings.PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
-settings.SESSION_COOKIE_NAME = 'coopema_lote03_session'
+settings.SESSION_COOKIE_NAME = 'coopema_lote04_session'
 settings.DATABASES['default'].setdefault('TEST', {})['NAME'] = str(RUNTIME/'temp/teste.sqlite3')
 class PausaFicticia:
     def __init__(self, get_response): self.get_response = get_response
@@ -124,6 +124,9 @@ if __name__ == '__main__':
         preparar(RUNTIME)
     elif modo == 'preparar-lote03':
         from migracao_nextjs.fixture_lote03 import preparar
+        preparar(RUNTIME)
+    elif modo == 'preparar-lote04':
+        from migracao_nextjs.fixture_lote04 import preparar
         preparar(RUNTIME)
     elif modo == 'servir':
         from migracao_nextjs.fixture_lote03 import instalar_calendario

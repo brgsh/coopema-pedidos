@@ -1,7 +1,7 @@
 from pathlib import Path
 import json,uuid,sqlite3
 from playwright.sync_api import sync_playwright
-B=Path(__file__).resolve().parents[2];S=B/'runtime';F=json.loads((S/'fixture.json').read_text());O='http://127.0.0.1:19200'
+B=Path(__file__).resolve().parents[2];S=B/'runtime';F=json.loads((S/'fixture.json').read_text());O='http://127.0.0.1:19300'
 F.update(url_caderno='/portal/caderno/campo/',url_caderno_enviar='/portal/caderno/campo/enviar/',url_trator='/trator/servicos/'+str(F['servico'])+'/executar/',url_trator_enviar='/trator/servicos/'+str(F['servico'])+'/executar/enviar/',usuario_A=F['usuario_a'])
 def login(page,who):
  page.goto(O+'/app/')
@@ -41,6 +41,10 @@ with sync_playwright() as pw:
  ctx.set_offline(True);page.goto(O+F['url_trator']);page.wait_for_load_state();cache_cruzado='Família Ana' in page.locator('body').inner_text() or 'Sítio Ana' in page.locator('body').inner_text();assert not cache_cruzado
  (S/'pausar-envios').touch();ctx.set_offline(False);login(page,'A')
  orig=page.evaluate('CoopemaFila.itens()');ras_A=page.evaluate('CoopemaFila.rascunho.ler("r09-segredo")');assert len(orig)==2 and not any(x.get('erro') for x in orig) and ras_A['valor']['texto']==marker
+ # Complete the automatic paused send before releasing the fake server. This
+ # deliberately exercises a 503 followed by retry on the same original queue.
+ pausado=page.evaluate('CoopemaFila.enviarTudo()');assert pausado['problema']
+ assert len(page.evaluate('CoopemaFila.itens()'))==2
  (S/'pausar-envios').unlink();resultado_A=page.evaluate('CoopemaFila.enviarTudo()');assert not resultado_A['problema'],resultado_A
  assert not page.evaluate('CoopemaFila.itens()')
  # Reenvio das mesmas chaves: servidor deve responder sem duplicar registros.
@@ -52,6 +56,6 @@ with sync_playwright() as pw:
  page.evaluate('''()=>new Promise(ok=>{let r=indexedDB.open('coopema',1);r.onupgradeneeded=()=>{r.result.createObjectStore('fila',{keyPath:'chave'});r.result.createObjectStore('rascunhos',{keyPath:'id'});};r.onsuccess=()=>{let db=r.result,t=db.transaction('fila','readwrite');t.objectStore('fila').put({chave:'legado-ficticio-sem-dono',rotulo:'LEGADO_FICTICIO'});t.oncomplete=()=>{db.close();ok();};};})''')
  legado=page.evaluate('CoopemaNucleo.legadoPendente()');assert legado
  bloqueou=page.evaluate('''async i=>{try{await CoopemaFila.guardar(i);return false;}catch(e){return true;}}''',caderno);assert bloqueou
- result={'navegador':browser.version,'mesma_origem':O,'dados_ficticios':True,'caminhos':['caderno de campo','execucao trator'],'leitura_cruzada_fila':bool(itens_B),'leitura_cruzada_rascunho':ras_B is not None,'leitura_cruzada_cache':cache_cruzado,'chave_A_retida_no_sessionStorage_de_B':segredo_A_retido,'IndexedDB_sem_conteudo_A_em_claro':marker not in bruto,'envio_forcado_A_sob_B_HTTP':forcado['HTTP'],'recuperacao_fila_e_rascunho_originais_A':True,'recarregamento_offline_A_funcionou':recarrega_A,'autoria_correta_A_ambos_fluxos':True,'ausencia_perda_duplicacao':True,'registros_caderno':len(r1),'registros_trator':len(r2),'legado_sem_dono_preservado_e_bloqueado':True,'migracao_automatica_legado':False,'erros_pagina':errors}
+ result={'navegador':browser.version,'mesma_origem':O,'dados_ficticios':True,'caminhos':['caderno de campo','execucao trator'],'leitura_cruzada_fila':bool(itens_B),'leitura_cruzada_rascunho':ras_B is not None,'leitura_cruzada_cache':cache_cruzado,'chave_A_retida_no_sessionStorage_de_B':segredo_A_retido,'IndexedDB_sem_conteudo_A_em_claro':marker not in bruto,'envio_forcado_A_sob_B_HTTP':forcado['HTTP'],'recuperacao_fila_e_rascunho_originais_A':True,'recarregamento_offline_A_funcionou':recarrega_A,'autoria_correta_A_ambos_fluxos':True,'ausencia_perda_duplicacao':True,'registros_caderno':len(r1),'registros_trator':len(r2),'legado_sem_dono_preservado_e_bloqueado':True,'migracao_automatica_legado':False,'retry_apos_503_sem_perda':True,'erros_pagina':errors}
  assert not any([result['leitura_cruzada_fila'],result['leitura_cruzada_rascunho'],result['leitura_cruzada_cache'],segredo_A_retido])
  (B/'evidencias/r09-convivencia-next.json').write_text(json.dumps(result,ensure_ascii=False,indent=2));page.screenshot(path=str(B/'evidencias/r09-convivencia-next.png'),full_page=True);print(json.dumps(result,ensure_ascii=False));ctx.close();browser.close()

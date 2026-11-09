@@ -2,18 +2,18 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-const FRONT = 19202, BACK = 19201, EDGE = 19200;
+const FRONT = 19302, BACK = 19301, EDGE = 19300;
 const configPath=fileURLToPath(new URL('../../runtime/rotas.json',import.meta.url));
 const server = http.createServer((req, res) => {
-  if (!['127.0.0.1:19200', 'localhost:19200'].includes(req.headers.host || '')) {
+  if (!['127.0.0.1:19300', 'localhost:19300'].includes(req.headers.host || '')) {
     res.writeHead(400); return res.end('Origem inválida.');
   }
   if (!req.url?.startsWith('/') || req.url.startsWith('//') || /%2f|%5c|\\/i.test(req.url.split('?')[0])) {
     res.writeHead(400); return res.end('Caminho inválido.');
   }
   const path = req.url.split('?')[0];
-  let cutover=false;
-  try {const config=JSON.parse(readFileSync(configPath,'utf8'));if(!['atual','next'].includes(config.recibos))throw new Error('Configuração inválida');cutover=config.recibos==='next';}
+  let cutover=false, pedidosNext=false;
+  try {const config=JSON.parse(readFileSync(configPath,'utf8'));if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';}
   catch(e){if(e.code!=='ENOENT'){res.writeHead(503,{'Cache-Control':'no-store'});return res.end('Configuração de rotas pendente de revisão.');}}
   const caminhos={
     '/recibos/':'/app/recibos/', '/recibos/importar/':'/app/recibos/importacoes/',
@@ -28,11 +28,23 @@ const server = http.createServer((req, res) => {
   }
   // Explicit exports/actions must stay in Django even while the page is Next.js.
   if(path==='/recibos/trilha/' && new URL(req.url,'http://localhost').searchParams.get('formato')==='csv')nova=undefined;
-  const substituir = cutover && nova && ['GET','HEAD'].includes(req.method);
+  const pedidosCaminhos={
+    '/painel/':'escola/','/historico/':'escola/historico/','/admin-painel/':'equipe/',
+    '/admin-auditoria/':'auditoria/','/cadastros/':'cadastros/clientes/','/cadastros/acesso-criado/':'credenciais/',
+    '/cadastros/clientes/':'cadastros/clientes/','/cadastros/produtos/':'cadastros/produtos/',
+    '/cadastros/contratos/':'cadastros/contratos/','/cadastros/equipe/':'cadastros/equipe/'
+  };
+  let pedidoNova=pedidosCaminhos[path],novoCadastro=false;
+  let m=path.match(/^\/(?:admin-)?cancelar\/(\d+)\/$/);if(m)pedidoNova='pedidos/'+m[1]+'/';
+  m=path.match(/^\/admin-clientes\/(\d+)\/(pedidos|novo-pedido)\/$/);if(m)pedidoNova='equipe/clientes/'+m[1]+'/'+(m[2]==='novo-pedido'?'pedido/':'');
+  m=path.match(/^\/cadastros\/(clientes|produtos|contratos|equipe|chamadas)\/(\d+|novo|nova)\/(?:editar\/)?$/);
+  if(m){novoCadastro=['novo','nova'].includes(m[2]);pedidoNova='cadastros/'+m[1]+'/'+(novoCadastro?'':m[2]+'/');}
+  if(pedidosNext && pedidoNova)nova='/app/pedidos/'+pedidoNova;
+  const substituir = ((cutover && path.startsWith('/recibos/')) || (pedidosNext && pedidoNova)) && nova && ['GET','HEAD'].includes(req.method);
   const front = substituir || path === '/app' || path.startsWith('/app/') || path.startsWith('/_next/');
   let destino=req.url;
-  if(substituir)destino=nova+req.url.slice(path.length);
-  if(path.startsWith('/legado/recibos/'))destino=req.url.replace('/legado/recibos/','/recibos/');
+  if(substituir){destino=nova+req.url.slice(path.length);if(novoCadastro){const u=new URL(destino,'http://localhost');u.searchParams.set('novo','1');destino=u.pathname+u.search;}}
+  if(path.startsWith('/legado/'))destino=req.url.replace('/legado/','/');
   const headers = {...req.headers};
   for (const name of Object.keys(headers)) {
     if (name.startsWith('x-forwarded-') || name === 'forwarded' || name === 'x-middleware-subrequest' || name === 'proxy-authorization') delete headers[name];

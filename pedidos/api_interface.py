@@ -37,12 +37,13 @@ class ContratoInterface:
         if request.path.startswith(PREFIX):
             if resposta.status_code >= 500:
                 resposta = erro('indisponivel', 'Não foi possível concluir. Tente novamente mais tarde.', 500)
-            documento=('.pdf' in request.path or request.path.endswith(('/pdf/','/imprimir/')))
+            documento=('.pdf' in request.path or request.path.endswith(('/pdf/','/imprimir/','/arquivo/')) or request.path.endswith('.xlsx'))
             if documento and request.method=='GET' and resposta.status_code>=400 and 'text/html' in request.headers.get('Accept',''):
                 try:detalhe=json.loads(resposta.content)['erro']
                 except (ValueError,KeyError):detalhe={'mensagem':'Não foi possível abrir o documento.','campos':{}}
                 campos=[m for v in detalhe.get('campos',{}).values() for m in v]
                 voltar='/app/recibos/controle-fiscal/' if 'controle-fiscal/' in request.path else ('/app/recibos/modelos/' if request.GET.get('modelo') else '/app/recibos/')
+                if request.path.startswith('/api/v1/pedidos/'):voltar='/app/pedidos/'
                 conteudo=format_html('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Documento indisponível — COOPEMA</title><main><h1>Não foi possível abrir o documento</h1><p>{}</p><ul>{}</ul><a href="{}">Voltar à conferência</a></main></html>',
                     detalhe['mensagem'],format_html_join('', '<li>{}</li>',((m,) for m in campos)),voltar+('?' + request.GET.urlencode() if request.GET else ''))
                 resposta=HttpResponse(conteudo,status=resposta.status_code,content_type='text/html; charset=utf-8')
@@ -127,8 +128,8 @@ def menu(user):
     ]
     saida = []
     for grupo, links in grupos:
-        itens = [{'titulo': titulo, 'href': '/app/recibos/' if nome == 'recibos' else reverse(nome),
-                  'interface': 'next' if nome == 'recibos' else 'atual'}
+        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else reverse(nome)),
+                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria') else 'atual'}
                  for titulo, nome, perm in links if pode(user, perm)]
         if itens:
             saida.append({'titulo': grupo, 'itens': itens})
@@ -142,7 +143,7 @@ def menu(user):
                                 ('Avisos', 'meus_avisos'), ('Meu cadastro', 'meu_cadastro')]]}]
     elif perfil(user) == 'cliente':
         saida = [{'titulo': 'Pedidos das escolas', 'itens': [
-            {'titulo': titulo, 'href': reverse(nome), 'interface': 'atual'}
+            {'titulo': titulo, 'href': '/app/pedidos/'+('escola/' if nome=='painel' else 'escola/historico/'), 'interface': 'next'}
             for titulo, nome in [('Fazer pedido', 'painel'), ('Meus pedidos', 'historico')]]}]
     return saida
 

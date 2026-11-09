@@ -1,3 +1,4 @@
+import {leituraOffline} from './offline';
 export type Contexto = {
   versao: 1; csrf: string; trocar_senha: boolean;
   usuario: { nome: string; perfil: string; perfil_nome: string; cooperado?: boolean };
@@ -27,7 +28,10 @@ export class ErroAPI extends Error {
   constructor(public status: number, public codigo: string, mensagem: string, public campos: Record<string, string[]> = {}) { super(mensagem); }
 }
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...init, credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
+  let response:Response;
+  try{response=await fetch(url,{...init,credentials:'same-origin',cache:'no-store',redirect:'error'});}
+  catch(e){if(!init?.method||init.method==='GET'){try{return await leituraOffline(url) as T;}catch{throw new ErroAPI(401,'offline_indisponivel','Sem conexão ou credencial offline nesta aba. Os registros guardados continuam no aparelho; entre na conta de origem com internet.');}}throw e;}
+  if(response.headers.get('X-Coopema-Offline-Fallback')==='1'&&(!init?.method||init.method==='GET'))return await leituraOffline(url) as T;
   const owner = document.cookie.split('; ').find(c=>c.startsWith('coopema_offline_owner='))?.split('=')[1];
   if (response.headers.get('X-Coopema-Offline-Owner') && response.headers.get('X-Coopema-Offline-Owner') !== owner) {
     throw new ErroAPI(401, 'conta_alterada', 'A conta mudou. Atualize a página para continuar.');

@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
+from cooperados.capital import _serializar
 from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -77,6 +78,7 @@ def solicitar(*, cooperado, usuario, tipo, data_desejada, hora_desejada, proprie
     raise ValidationError('Não foi possível gerar o protocolo. Tente de novo.')
 
 
+@_serializar('servico','trator')
 def agendar(servico, usuario, *, data, hora, trator, implemento=None, operador=None):
     """Agenda (ou reagenda). Devolve avisos de conflito, que não impedem o agendamento."""
     _exigir(servico, Servico.SOLICITADO, Servico.AGENDADO)
@@ -118,6 +120,7 @@ def _pedido(servico):
     return texto + (f' às {servico.hora_desejada:%H:%M}' if servico.hora_desejada else '')
 
 
+@_serializar('servico')
 def recusar(servico, usuario, motivo):
     _exigir(servico, Servico.SOLICITADO, Servico.AGENDADO)
     motivo = (motivo or '').strip()
@@ -127,6 +130,7 @@ def recusar(servico, usuario, motivo):
     return _gravar(servico, f'recusado: {motivo}')
 
 
+@_serializar('servico')
 def cancelar(servico, usuario, motivo):
     """Cancelamento pelo cooperado (ou pela equipe a pedido dele) antes da execução."""
     _exigir(servico, Servico.SOLICITADO, Servico.AGENDADO)
@@ -208,6 +212,7 @@ def conferir_vistorias(equipamentos, dia):
             raise ValidationError(f'{equipamento} foi reprovado na vistoria de hoje. A COOPEMA precisa liberar.')
 
 
+@_serializar('equipamento')
 def registrar_vistoria(equipamento, usuario, *, latitude, longitude, foto, horimetro=None, precisao=None,
                        foto_horimetro=None, respostas=None, observacoes='', chave=None, capturado_em=None):
     """
@@ -216,6 +221,7 @@ def registrar_vistoria(equipamento, usuario, *, latitude, longitude, foto, horim
     """
     ja = Vistoria.objects.filter(chave=chave).first() if chave else None
     if ja is not None:
+        if ja.usuario_id!=usuario.pk or ja.equipamento_id!=equipamento.pk:raise ValidationError('A chave de envio não pertence a este registro.')
         return ja, []
     capturado_em = _momento(capturado_em)
     dia = _dia(capturado_em)
@@ -294,6 +300,7 @@ def _momento(capturado_em):
     return capturado_em
 
 
+@_serializar('ordem')
 def registrar_etapa(ordem, usuario, *, horimetro, latitude, longitude, foto_trator, precisao=None,
                     foto_horimetro=None, respostas=None, observacoes='', combustivel_litros=None,
                     combustivel_valor=None, continua=False, area_atendida=None, etapa=None, chave=None,
@@ -306,8 +313,9 @@ def registrar_etapa(ordem, usuario, *, horimetro, latitude, longitude, foto_trat
     """
     ja = registro_ja_recebido(chave)
     if ja is not None:
+        if ja.usuario_id!=usuario.pk or ja.ordem_id!=ordem.pk:raise ValidationError('A chave de envio não pertence a este registro.')
         return ja, []
-    servico = ordem.servico
+    servico = Servico.objects.get(pk=ordem.servico_id)
     _exigir(servico, Servico.AGENDADO, Servico.ANDAMENTO)
     if etapa is not None and etapa != ordem.proxima_etapa():
         esperada = dict(Registro.ETAPAS).get(ordem.proxima_etapa(), 'nenhuma')
@@ -411,6 +419,7 @@ def _concluir(servico, usuario, area_atendida):
     lancar_servico_trator(servico)
 
 
+@_serializar('servico')
 def responder_cooperado(servico, acao, texto=''):
     _exigir(servico, Servico.EXECUTADO)
     texto = (texto or '').strip()
@@ -428,6 +437,7 @@ def responder_cooperado(servico, acao, texto=''):
     return _gravar(servico, motivo)
 
 
+@_serializar('servico')
 def conferir(servico, usuario, *, horas_cobradas, taxa_deslocamento, cobranca, motivo=''):
     """
     Fecha o valor. Exige motivo se mudar horas ou taxa, se houver divergência ou se o cooperado não confirmou.
@@ -464,6 +474,7 @@ def conferir(servico, usuario, *, horas_cobradas, taxa_deslocamento, cobranca, m
     return servico
 
 
+@_serializar('servico')
 def marcar_pago(servico, usuario):
     if servico.cobranca != Servico.A_PARTE:
         raise ValidationError('Só serviço "a pagar à COOPEMA" pode ser marcado como pago.')

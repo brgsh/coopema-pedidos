@@ -2,7 +2,7 @@
 from pathlib import Path
 import json,hashlib,re,sqlite3
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19600';F=json.loads((R/'fixture-lote06.json').read_text());S=json.loads((R/'ensaio-lote06.json').read_text());N=json.loads((R/'ensaio-lote05.json').read_text());proof={}
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19700';F=json.loads((R/'fixture-lote06.json').read_text());S=json.loads((R/'ensaio-lote06.json').read_text());N=json.loads((R/'ensaio-lote05.json').read_text());proof={}
 with sync_playwright() as w:
  b=w.chromium.launch();c=b.new_context(locale='pt-BR',timezone_id='America/Sao_Paulo');c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(O+'/') else r.abort());p=c.new_page()
  def login(u):

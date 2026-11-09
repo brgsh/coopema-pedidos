@@ -5,6 +5,7 @@ import Recibos from './recibos';
 import Pedidos from './pedidos';
 import Fornecimentos from './fornecimentos';
 import Dominios from './dominios';
+import {prepararOffline,ativarFila} from '../lib/offline';
 import TarefasRecibos from './recibos-tarefas';
 import {NavegacaoRecibos} from './recibos-comum';
 
@@ -15,7 +16,7 @@ function limparContextoOffline() {
   localStorage.setItem('coopema-owner-atual-v2', owner);
 }
 
-export default function Workspace({ recibos = false, login = false, senha = false, tarefa = false, pedidos = false, fornecimentos = false, dominio }: {recibos?: boolean; login?: boolean; senha?: boolean; tarefa?: boolean; pedidos?: boolean; fornecimentos?: boolean; dominio?: 'fiscal'|'financeiro'|'cooperados'|'assembleias'|'atendimento'}) {
+export default function Workspace({ recibos = false, login = false, senha = false, tarefa = false, pedidos = false, fornecimentos = false, dominio }: {recibos?: boolean; login?: boolean; senha?: boolean; tarefa?: boolean; pedidos?: boolean; fornecimentos?: boolean; dominio?: 'fiscal'|'financeiro'|'cooperados'|'assembleias'|'atendimento'|'caderno'|'trator'}) {
   const [ctx, setCtx] = useState<Contexto|null>(null);
   const [esperando, setEsperando] = useState(true);
   const [anonimo, setAnonimo] = useState(false);
@@ -27,7 +28,9 @@ export default function Workspace({ recibos = false, login = false, senha = fals
   const mensagem = useRef<HTMLDivElement>(null);
   const carregar = useCallback(async () => {
     try {
+      await prepararOffline();
       const c = await api<Contexto>('/api/v1/contexto/');
+      await ativarFila(c.csrf);
       setCtx(c); setCsrf(c.csrf); setAnonimo(false);
       if (c.trocar_senha && !senha) location.replace('/app/senha/');
       else if (login) location.replace('/app/');

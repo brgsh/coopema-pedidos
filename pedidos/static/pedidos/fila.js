@@ -73,7 +73,7 @@
       }).then(avisar);
     },
     enviarTudo: enviarTudo,
-    aoMudar: function (f) { ouvintes.push(f); },
+    aoMudar: function (f) { ouvintes.push(f); return function(){ouvintes=ouvintes.filter(function(x){return x!==f;});}; },
     rascunho: {
       ler: function (id) { return N.operar('rascunhos', 'readonly', function (s) { return s.get(id); }); },
       gravar: function (id, valor) { return N.operar('rascunhos', 'readwrite', function (s) { s.put({id: id, valor: valor}); }); },

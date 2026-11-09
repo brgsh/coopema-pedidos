@@ -10,7 +10,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from pedidos.projecao_interface import render, escrita_atomica
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
@@ -61,6 +62,7 @@ def _solicitar(request, form, cooperado):
 
 # ─── Equipe: agenda e serviços ───────────────────────────────────────────────
 
+@escrita_atomica
 @requer('trator.ver')
 def agenda(request):
     base = Servico.objects.select_related('cooperado', 'tipo', 'trator', 'implemento', 'operador', 'propriedade',
@@ -83,6 +85,7 @@ def agenda(request):
     })
 
 
+@escrita_atomica
 @requer('trator.ver')
 def servicos_lista(request):
     lista = Servico.objects.select_related('cooperado', 'tipo', 'trator')
@@ -104,6 +107,7 @@ def servicos_lista(request):
     })
 
 
+@escrita_atomica
 @requer('trator.gerir')
 def servico_novo_equipe(request):
     form = SolicitarForm(request.POST or None)
@@ -144,6 +148,7 @@ def _executar_acao(request, servico, acao, forms):
     raise Http404
 
 
+@escrita_atomica
 @requer('trator.ver')
 def servico_detalhe(request, servico_id):
     servico = get_object_or_404(Servico.objects.select_related(
@@ -187,6 +192,7 @@ def _estado_vistorias():
             'estados': {str(v['equipamento'].pk): v['estado'] for v in servicos.vistorias_do_dia(hoje)}}
 
 
+@escrita_atomica
 @requer('trator.operar')
 def vistoria(request):
     """Vistoria da manhã no celular: um bloco por equipamento ativo. Funciona sem internet (trator/vistoria.js)."""
@@ -202,6 +208,7 @@ def vistoria(request):
     })
 
 
+@escrita_atomica
 @requer('trator.operar')
 @require_POST
 def vistoria_enviar(request, equipamento_id):
@@ -211,7 +218,9 @@ def vistoria_enviar(request, equipamento_id):
     try:
         form = VistoriaForm(request.POST, request.FILES, equipamento=equipamento,
                             perguntas=PerguntaChecklist.da_vistoria(equipamento))
-        if Vistoria.objects.filter(chave=chave).exists():
+        anterior=Vistoria.objects.filter(chave=chave).first() if chave else None
+        if anterior and (anterior.usuario_id!=request.user.pk or anterior.equipamento_id!=equipamento.pk):raise ValidationError('A chave de envio não pertence a este registro.')
+        if anterior:
             return JsonResponse({'ok': True, 'mensagens': ['Já tinha sido recebida.'], 'avisos': []})
         d = _validar(form)
         feita, avisos = servicos.registrar_vistoria(
@@ -224,6 +233,7 @@ def vistoria_enviar(request, equipamento_id):
     return JsonResponse({'ok': True, 'mensagens': [f'Vistoria do {equipamento} recebida.'], 'avisos': avisos})
 
 
+@escrita_atomica
 @requer('trator.ver')
 def vistoria_foto(request, vistoria_id, qual):
     feita = get_object_or_404(Vistoria, pk=vistoria_id)
@@ -237,12 +247,14 @@ def _pode_registrar(user, servico):
     return pode(user, 'trator.operar') and (pode(user, 'trator.gerir') or servico.operador_id == user.pk)
 
 
+@escrita_atomica
 @requer('trator.operar')
 def ordem_do_dia(request, servico_id):
     """Botão "Iniciar/Continuar" da agenda."""
     return redirect('executar', servico_id)
 
 
+@escrita_atomica
 @requer('trator.operar')
 def executar(request, servico_id):
     """
@@ -277,13 +289,19 @@ def executar(request, servico_id):
     })
 
 
+@escrita_atomica
 @requer('trator.operar')
 @require_POST
 def executar_enviar(request, servico_id):
     """Recebe um registro da fila do celular. Responde JSON; reenviar o mesmo registro (mesma chave) não duplica."""
     servico = get_object_or_404(Servico, pk=servico_id)
     chave = request.POST.get('chave', '')[:40]
-    if servicos.registro_ja_recebido(chave):
+    anterior=servicos.registro_ja_recebido(chave)
+    if not _pode_registrar(request.user,servico):
+        return JsonResponse({'ok':False,'erros':['Este serviço está com outro operador.']},status=403)
+    if anterior and (anterior.usuario_id!=request.user.pk or anterior.ordem.servico_id!=servico.pk):
+        return JsonResponse({'ok':False,'erros':['A chave de envio não pertence a este registro.']},status=400)
+    if anterior:
         return JsonResponse({'ok': True, 'mensagens': ['Já tinha sido recebido.'], 'avisos': []})
     etapa = request.POST.get('etapa')
     ordem = servicos.ordem_atual(servico)
@@ -331,6 +349,7 @@ def offline(request):
     return render(request, 'trator/offline.html')
 
 
+@escrita_atomica
 @requer('trator.ver')
 def ordem_servico(request, ordem_id):
     ordem = get_object_or_404(OrdemServico.objects.select_related(
@@ -345,6 +364,7 @@ def ordem_servico(request, ordem_id):
     })
 
 
+@escrita_atomica
 @login_required
 def ordem_imprimir(request, ordem_id):
     ordem = get_object_or_404(OrdemServico.objects.select_related(
@@ -356,6 +376,7 @@ def ordem_imprimir(request, ordem_id):
         'ordem': ordem, 'servico': ordem.servico, 'registros': ordem.registros.select_related('usuario')})
 
 
+@escrita_atomica
 @login_required
 def registro_foto(request, registro_id, qual):
     registro = get_object_or_404(Registro.objects.select_related('ordem__servico__cooperado'), pk=registro_id)
@@ -365,6 +386,7 @@ def registro_foto(request, registro_id, qual):
     return _arquivo(campo, f'OS_{registro.ordem.numero().replace("/", "-")}_{registro.etapa}_{qual}')
 
 
+@escrita_atomica
 @requer('trator.gerir')
 def checklist(request, pergunta_id=None):
     pergunta = get_object_or_404(PerguntaChecklist, pk=pergunta_id) if pergunta_id else None
@@ -385,6 +407,7 @@ def _pode_ver(user, servico):
     return servico.cooperado.user_id == user.pk or pode(user, 'trator.ver')
 
 
+@escrita_atomica
 @login_required
 def servico_foto(request, servico_id):
     servico = get_object_or_404(Servico.objects.select_related('cooperado'), pk=servico_id)
@@ -393,6 +416,7 @@ def servico_foto(request, servico_id):
     return _arquivo(servico.foto, f'trator_{servico.numero:04d}-{servico.ano}')
 
 
+@escrita_atomica
 @login_required
 def comprovante(request, servico_id):
     servico = get_object_or_404(Servico.objects.select_related(
@@ -405,6 +429,7 @@ def comprovante(request, servico_id):
 
 # ─── Equipe: equipamentos e preços ───────────────────────────────────────────
 
+@escrita_atomica
 @requer('trator.ver')
 def equipamentos(request):
     lista = list(Equipamento.objects.all())
@@ -413,6 +438,7 @@ def equipamentos(request):
     return render(request, 'trator/equipamentos.html', {**AREA, 'aba': 'equipamentos', 'equipamentos': lista})
 
 
+@escrita_atomica
 @requer('trator.gerir')
 def equipamento_form(request, equipamento_id=None):
     equipamento = get_object_or_404(Equipamento, pk=equipamento_id) if equipamento_id else None
@@ -427,6 +453,7 @@ def equipamento_form(request, equipamento_id=None):
         **AREA, 'aba': 'equipamentos', 'form': form, 'equipamento': equipamento})
 
 
+@escrita_atomica
 @requer('trator.ver')
 def equipamento_detalhe(request, equipamento_id):
     equipamento = get_object_or_404(Equipamento, pk=equipamento_id)
@@ -465,6 +492,7 @@ def equipamento_detalhe(request, equipamento_id):
     })
 
 
+@escrita_atomica
 @requer('configuracao')
 def precos(request, tipo_id=None):
     tipo = get_object_or_404(TipoServico, pk=tipo_id) if tipo_id else None
@@ -486,6 +514,7 @@ def precos(request, tipo_id=None):
 
 # ─── Portal do Cooperado ─────────────────────────────────────────────────────
 
+@escrita_atomica
 @login_required
 def meus_servicos(request):
     cooperado = _cooperado_do_usuario(request)
@@ -510,6 +539,7 @@ def meus_servicos(request):
     })
 
 
+@escrita_atomica
 @login_required
 def meu_servico(request, servico_id):
     cooperado = _cooperado_do_usuario(request)

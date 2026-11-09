@@ -5,6 +5,9 @@
  */
 (function () {
   'use strict';
+  var host=document.getElementById('estado-campo');if(!host||host.dataset.iniciado==='1')return;host.dataset.iniciado='1';
+  var remover=[];function observar(f){var r=F.aoMudar(f);if(r)remover.push(r);}
+  window.addEventListener('coopema-captura-sair',function(){remover.forEach(function(r){r();});},{once:true});
   var F = window.CoopemaFila, C = window.TratorComum;
   var estado = JSON.parse(document.getElementById('estado-campo').textContent);
   var NOMES = {plantio: 'Plantio', aplicacao: 'Aplicação de insumo', operacao: 'Trato cultural', colheita: 'Colheita',
@@ -155,6 +158,6 @@
     form.addEventListener('input', function () { if (form.dataset.acao === aberto) C.guardarCampos(form, prefixo() + 'campos'); });
     form.addEventListener('change', function () { if (form.dataset.acao === aberto) C.guardarCampos(form, prefixo() + 'campos'); });
   });
-  F.aoMudar(desenharFila);
+  observar(desenharFila);
   F.itens().then(desenharFila);
 })();

@@ -16,7 +16,10 @@ async function contexto(forcar){
   if(salvo && salvo.owner===atual){memoria=salvo;return salvo;}
   throw new Error('Abra esta conta com internet antes de usar offline nesta aba.');
  }
- const r=await fetch('/_offline/contexto/',{credentials:'same-origin',cache:'no-store',redirect:'error'});
+ let r;try{r=await fetch('/_offline/contexto/',{credentials:'same-origin',cache:'no-store',redirect:'error'});}catch(e){
+  if(typeof document!=='undefined'&&!forcar){const salvo=JSON.parse(sessionStorage.getItem(CHAVE)||'null');if(salvo&&salvo.owner===atual){memoria=salvo;return salvo;}}
+  throw e;
+ }
  if(!r.ok)throw new Error('Entre na conta que criou os registros para enviá-los.');
  const c=await r.json();if(!c.owner||!c.segredo||!c.prova)throw new Error('Identidade offline indisponível.');
  conferir(c);memoria=c;
@@ -80,6 +83,7 @@ function enviarTudo(csrf){
    for(const item of itens){
     if(item.erro||travados[item.servico]){travados[item.servico]=true;continue;}
     let resp;try{resp=await enviarItem(item,c,token);}catch(e){out.problema=e.message||'Sem internet agora.';break;}
+    if(resp.status>=500||resp.status===401||resp.status===403&&resp.corpo.erro==='csrf'){out.problema='Servidor indisponível ou sessão encerrada; registros preservados. Entre novamente na conta de origem e tente reenviar.';break;}
     if(resp.corpo.ok){out.mensagens=out.mensagens.concat(resp.corpo.mensagens||[]);out.avisos=out.avisos.concat(resp.corpo.avisos||[]);await operar('fila','readwrite',s=>s.delete(item.chave));}
     else{item.erro=(resp.corpo.erros||['Registro não aceito.']).join(' ');travados[item.servico]=true;await operar('fila','readwrite',s=>s.put(item));}
    }

@@ -15,7 +15,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404, JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from pedidos.projecao_interface import render, escrita_atomica
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -74,6 +75,8 @@ def _form(acao, ciclo, *args, **kwargs):
 
 def _gravar_registro(request, ciclo, acao, chave=None, capturado_em=None):
     """Grava o registro `acao` do formulário enviado (prefixo = acao). Devolve o objeto; erro vira ValidationError."""
+    if acao == 'colheita' and request.POST.get('colheita-unidade', ciclo.cultura.unidade()) != ciclo.cultura.unidade():
+        raise ValidationError('A unidade da colheita vem do produto da cultura; confira a cultura e a quantidade.')
     form = _form(acao, ciclo, request.POST, request.FILES)
     d = _validar(form)
     if acao == 'plantio':
@@ -147,6 +150,7 @@ def _tela_ciclo(request, ciclo, como_equipe):
 
 # ─── Equipe e responsável técnico ────────────────────────────────────────────
 
+@escrita_atomica
 @requer('caderno.ver')
 def caderno(request):
     situacao = request.GET.get('situacao', 'ativos')
@@ -178,6 +182,7 @@ def caderno(request):
     })
 
 
+@escrita_atomica
 @requer('caderno.editar')
 def ciclo_novo(request):
     """
@@ -225,6 +230,7 @@ def ciclo_novo(request):
     return render(request, 'caderno/ciclo_novo.html', {**contexto, 'formset': formset, 'tem_locais': bool(locais)})
 
 
+@escrita_atomica
 @requer('caderno.ver')
 def ciclo(request, ciclo_id):
     ciclo = get_object_or_404(Ciclo.objects.select_related('cooperado', 'cultura', 'propriedade', 'talhao', 'reuniao',
@@ -234,12 +240,14 @@ def ciclo(request, ciclo_id):
     return _tela_ciclo(request, ciclo, como_equipe=True)
 
 
+@escrita_atomica
 @requer('caderno.ver')
 def reunioes(request):
     lista = Reuniao.objects.annotate(n=Count('ciclos'), produtores=Count('ciclos__cooperado', distinct=True))
     return render(request, 'caderno/reunioes.html', {**AREA, 'aba': 'reunioes', 'reunioes': lista})
 
 
+@escrita_atomica
 @requer('caderno.editar')
 def reuniao_form(request, reuniao_id=None):
     reuniao = get_object_or_404(Reuniao, pk=reuniao_id) if reuniao_id else None
@@ -254,6 +262,7 @@ def reuniao_form(request, reuniao_id=None):
     return render(request, 'caderno/reuniao_form.html', {**AREA, 'aba': 'reunioes', 'form': form, 'reuniao': reuniao})
 
 
+@escrita_atomica
 @requer('caderno.ver')
 def reuniao(request, reuniao_id):
     reuniao = get_object_or_404(Reuniao, pk=reuniao_id)
@@ -271,6 +280,7 @@ def reuniao(request, reuniao_id):
     })
 
 
+@escrita_atomica
 @requer('caderno.ver')
 def culturas(request):
     return render(request, 'caderno/culturas.html', {
@@ -278,6 +288,7 @@ def culturas(request):
             'operacoes__servico')})
 
 
+@escrita_atomica
 @requer('caderno.configurar')
 def cultura_form(request, cultura_id=None):
     cultura = get_object_or_404(Cultura, pk=cultura_id) if cultura_id else None
@@ -308,6 +319,7 @@ def cultura_form(request, cultura_id=None):
         'operacoes': cultura.operacoes.select_related('servico') if cultura else []})
 
 
+@escrita_atomica
 @requer('caderno.ver')
 def responsaveis(request):
     return render(request, 'caderno/responsaveis.html', {
@@ -315,6 +327,7 @@ def responsaveis(request):
         'responsaveis': ResponsavelTecnico.objects.select_related('user').prefetch_related('cooperados')})
 
 
+@escrita_atomica
 @requer('caderno.configurar')
 def responsavel_form(request, responsavel_id=None):
     responsavel = get_object_or_404(ResponsavelTecnico, pk=responsavel_id) if responsavel_id else None
@@ -329,6 +342,7 @@ def responsavel_form(request, responsavel_id=None):
         **AREA, 'aba': 'responsaveis', 'form': form, 'responsavel': responsavel})
 
 
+@escrita_atomica
 @requer('caderno.ver')
 def previsao(request):
     try:
@@ -359,6 +373,7 @@ def _caderno_do_cooperado(request, cooperado, como_equipe):
     })
 
 
+@escrita_atomica
 @requer('caderno.ver')
 def caderno_cooperado(request, cooperado_id):
     cooperado = get_object_or_404(Cooperado, pk=cooperado_id)
@@ -386,6 +401,7 @@ def _imprimir(request, cooperado):
     })
 
 
+@escrita_atomica
 @requer('caderno.ver')
 def imprimir(request, cooperado_id):
     return _imprimir(request, get_object_or_404(Cooperado, pk=cooperado_id))
@@ -397,6 +413,7 @@ def _pode_ver(user, cooperado):
     return cooperado.user_id == user.pk or pode(user, 'caderno.ver')
 
 
+@escrita_atomica
 @login_required
 def arquivo(request, tipo, objeto_id):
     if tipo == 'receituario':
@@ -422,11 +439,13 @@ def arquivo(request, tipo, objeto_id):
 
 # ─── Portal do Cooperado ─────────────────────────────────────────────────────
 
+@escrita_atomica
 @login_required
 def meu_caderno(request):
     return _caderno_do_cooperado(request, _cooperado_do_usuario(request), como_equipe=False)
 
 
+@escrita_atomica
 @login_required
 def meu_ciclo(request, ciclo_id):
     cooperado = _cooperado_do_usuario(request)
@@ -435,6 +454,7 @@ def meu_ciclo(request, ciclo_id):
     return _tela_ciclo(request, ciclo, como_equipe=False)
 
 
+@escrita_atomica
 @login_required
 def meu_caderno_imprimir(request):
     return _imprimir(request, _cooperado_do_usuario(request))
@@ -443,12 +463,16 @@ def meu_caderno_imprimir(request):
 # ─── Lotes das entregas ──────────────────────────────────────────────────────
 
 def _ler_lotes(request, fornecimento):
-    ids = [i for i in request.POST.getlist('lotes') if i.isdigit()]
+    entrada=request.POST.getlist('lotes')
+    if any(not i.isascii() or not i.isdigit() for i in entrada):raise ValidationError('Seleção de lote inválida.')
+    ids=set(int(i) for i in entrada)
     colheitas = list(Colheita.objects.filter(pk__in=ids))
+    if len(colheitas)!=len(ids):raise ValidationError('Há lote não encontrado na seleção; nenhum vínculo foi alterado.')
     servicos.informar_lotes(fornecimento, colheitas, request.user)
     return colheitas
 
 
+@escrita_atomica
 @requer('fornecimentos.editar')
 def lotes_entrega(request, fornecimento_id):
     """Equipe: de quais lotes saiu a entrega (formulário na tela da entrega)."""
@@ -464,6 +488,7 @@ def lotes_entrega(request, fornecimento_id):
     return redirect('fornecimento_detalhe', fornecimento.pk)
 
 
+@escrita_atomica
 @login_required
 def meus_lotes(request, fornecimento_id):
     """Cooperado: informa de quais colheitas (lotes) saiu o que entregou."""
@@ -487,6 +512,7 @@ def meus_lotes(request, fornecimento_id):
 
 # ─── Sem internet (produtor no campo) ────────────────────────────────────────
 
+@escrita_atomica
 @login_required
 def caderno_campo(request):
     """
@@ -507,20 +533,24 @@ def caderno_campo(request):
     return render(request, 'caderno/campo.html', {'forms': forms, 'estado': estado, 'tem_ciclos': bool(estado['ciclos'])})
 
 
+@escrita_atomica
 @login_required
 @require_POST
 def caderno_enviar(request):
     """Recebe um registro da fila do celular do produtor (JSON). Mesma chave não grava de novo."""
     cooperado = _cooperado_do_usuario(request)
     chave = request.POST.get('chave', '')[:40]
-    if servicos.registro_ja_recebido(chave):
-        return JsonResponse({'ok': True, 'mensagens': ['Já tinha sido recebido.'], 'avisos': []})
     acao = request.POST.get('acao')
     ciclo = Ciclo.objects.filter(pk=request.POST.get('ciclo') or 0, cooperado=cooperado).select_related(
         'cultura', 'talhao').first()
     try:
         if acao not in REGISTROS or ciclo is None:
             raise ValidationError('Registro sem ciclo válido.')
+        anterior=servicos.registro_ja_recebido(chave)
+        tipos={'aplicacao':Aplicacao,'operacao':__import__('caderno.models',fromlist=['Operacao']).Operacao,'colheita':Colheita,'ocorrencia':Ocorrencia}
+        if anterior:
+            if acao not in tipos or not isinstance(anterior,tipos[acao]) or anterior.ciclo_id!=ciclo.pk or anterior.registrado_por_id!=request.user.pk:raise ValidationError('A chave de envio não pertence a este registro.')
+            return JsonResponse({'ok':True,'mensagens':['Já tinha sido recebido.'],'avisos':[]})
         if acao == 'plantio' and ciclo.plantio:
             return JsonResponse({'ok': True, 'mensagens': [f'Plantio de {ciclo.cultura} já estava registrado.'],
                                  'avisos': []})

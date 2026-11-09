@@ -10,6 +10,9 @@
  */
 (function () {
   'use strict';
+  var host=document.getElementById('estado-execucao');if(!host||host.dataset.iniciado==='1')return;host.dataset.iniciado='1';
+  var remover=[];function observar(f){var r=F.aoMudar(f);if(r)remover.push(r);}
+  window.addEventListener('coopema-captura-sair',function(){remover.forEach(function(r){r();});},{once:true});
   var F = window.CoopemaFila, C = window.TratorComum;
   var servidor = JSON.parse(document.getElementById('estado-execucao').textContent);
   var chaveProgresso = 'progresso:' + servidor.servico;
@@ -184,7 +187,7 @@
     form.addEventListener('change', function () { if (form === formAtual) C.guardarCampos(form, prefixo() + 'campos'); });
     form.querySelector('.gps-status').addEventListener('click', function () { C.pegarLocalizacao(form); });
   });
-  F.aoMudar(desenharFila);
+  observar(desenharFila);
 
   F.rascunho.ler(chaveProgresso).then(function (r) {
     var local = r && r.valor;

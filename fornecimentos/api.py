@@ -172,7 +172,7 @@ def detalhe(request,pk):
     from caderno.servicos import lotes_possiveis
     return resposta('Fornecimento e histórico',blocos=[bloco('Fornecimento',f),bloco('Histórico de quantidades e decisões',historico(f)),bloco('Consumo e limites da unidade',s.cotas_da_unidade(f.unidade,f.data_entrega.year))],
         tabelas=[tabela('Notas vinculadas',f.notas.all()),tabela('Lotes rastreados', [{'lote':str(l),'origem':str(l.colheita)} for l in f.lotes.select_related('colheita')])],acoes=actions,
-        continuidade=[{'titulo':'Rastreabilidade no caderno (interface Django)','url':f'/legado/fornecimentos/{f.pk}/'}] if pode(request.user,'fornecimentos.ver') else [],mensagem='Ação registrada.' if request.method=='POST' else '')
+        continuidade=[{'titulo':'Vincular lotes no caderno','url':f'/app/caderno/caderno/entregas/{f.pk}/lotes/'}] if pode(request.user,'fornecimentos.editar') else [{'titulo':'Informar lotes da minha entrega','url':f'/app/caderno/portal/pedidos/{f.pk}/lotes/'}] if getattr(request.user,'cooperado',None) and request.user.cooperado.pk==f.cooperado_id and f.status in ('confirmado','entregue','conferido') else [],mensagem='Ação registrada.' if request.method=='POST' else '')
 
 @contrato(metodo=('GET','POST'))
 def notas(request,meus=False):

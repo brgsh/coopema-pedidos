@@ -8,23 +8,26 @@ from django.urls import resolve,Resolver404
 from pedidos.api_interface import contrato,corpo,erro
 from pedidos.projecao_interface import Projecao
 
-def executar(request,modulo,caminho,construir):
+def executar(request,modulo,caminho,construir,antes=None):
     original=('/financeiro/' if modulo=='financeiro' else '/')+caminho
     try:match=resolve(original)
     except Resolver404:raise Http404
     permitidos={'cooperados':{'cooperados.views','cooperados.views_associados','cooperados.views_capital'}}
+    if match.url_name in {'caderno_enviar','executar_enviar','vistoria_enviar'}:raise Http404
     if match.func.__module__ not in permitidos.get(modulo,{modulo+'.views'}):raise Http404
     if request.method=='POST' and request.content_type=='application/json':
         q=QueryDict(mutable=True)
         for k,v in corpo(request).items():
-            if isinstance(v,list) and k in ('entrega','auxiliares','presente'):q.setlist(k,[str(x) for x in v])
+            if isinstance(v,list) and k in ('entrega','auxiliares','presente','lotes','cooperados','servicos','equipamentos'):q.setlist(k,[str(x) for x in v])
             elif v is None:q[k]=''
             elif isinstance(v,bool):q[k]='on' if v else ''
             elif type(v) in (str,int,float):q[k]=str(v)
             else:raise ValidationError('Envie campos simples ou a seleção de entregas.')
         request.POST=q
-    request._projecao_interface_v1=match.url_name not in {'encontro_edital','encontro_ata','encontro_presenca'}
-    def chamar():return match.func(request,**match.kwargs)
+    request._projecao_interface_v1=match.url_name not in {'encontro_edital','encontro_ata','encontro_presenca','caderno_imprimir','meu_caderno_imprimir','ordem_imprimir','servico_trator_comprovante'}
+    def chamar():
+        if antes:antes(match)
+        return match.func(request,**match.kwargs)
     # Native views acquire their rows inside these transactions. Errors caught by
     # native fiscal flows retain the pending/uncertain transmission evidence.
     if request.method=='POST':
@@ -34,7 +37,13 @@ def executar(request,modulo,caminho,construir):
     if isinstance(res,Projecao):
         if res.contexto.get('duplicados'):
             return erro('duplicidade','Há lançamentos semelhantes. Confira os candidatos; somente o papel autorizado pode justificar nova inclusão.',422,{'geral':[str(x['movimento'])+': '+', '.join(x['motivos']) for x in res.contexto['duplicados']]})
-        invalidos=[str(e) for f in res.contexto.values() if hasattr(f,'errors') for es in f.errors.values() for e in es]
+        invalidos=[]
+        for f in res.contexto.values():
+            errors=getattr(f,'errors',None)
+            if isinstance(errors,list):
+                invalidos.extend(str(e) for linha in errors for es in linha.values() for e in es)
+                invalidos.extend(str(e) for e in f.non_form_errors())
+            elif hasattr(errors,'values'):invalidos.extend(str(e) for es in errors.values() for e in es)
         if invalidos or any(m['nivel']>=messages.ERROR for m in avisos):return erro('validacao','Confira as pendências antes de continuar.',422,{'geral':invalidos+[m['texto'] for m in avisos if m['nivel']>=messages.ERROR]})
         return JsonResponse(construir(request,match,res.contexto),json_dumps_params={'ensure_ascii':False})
     if res.status_code in (301,302,303):

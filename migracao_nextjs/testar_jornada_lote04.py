@@ -3,7 +3,7 @@ from pathlib import Path
 import json,re,sqlite3,hashlib
 from decimal import Decimal as D
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19600';F=json.loads((R/'fixture-lote04.json').read_text());Q='?entrega='+F['data']+'&programa='+str(F['programa'])
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19700';F=json.loads((R/'fixture-lote04.json').read_text());Q='?entrega='+F['data']+'&programa='+str(F['programa'])
 def saldo_anterior_f05():
  f=R/'fixture-lote05.json'
  if not f.exists():return D(0)
@@ -13,6 +13,12 @@ def saldo_anterior_f05():
   assert row[1]=='repasse';return -D(str(row[2]))
  return D(0)
 ANTERIOR=saldo_anterior_f05()
+f07=R/'ensaio-lote07.json'
+if f07.exists():
+ extra=json.loads(f07.read_text())
+ if extra.get('lancamento'):
+  with sqlite3.connect('file:'+str(R/'temp/staging.sqlite3')+'?mode=ro',uri=True) as db:row=db.execute('select tipo,valor from fornecimentos_lancamento where id=?',(extra['lancamento'],)).fetchone()
+  assert row[0]=='desconto';ANTERIOR-=D(str(row[1]))
 file=R/'ensaio-lote04.json';S=json.loads(file.read_text()) if file.exists() else {'etapas':[]}
 def salvar():file.write_text(json.dumps(S,ensure_ascii=False,indent=2))
 def etapa(n,fn):
@@ -120,5 +126,5 @@ with sync_playwright() as pw:
   c.clear_cookies();p.reload();expect(p.get_by_label('Usuário',exact=True)).to_be_visible()
  etapa('conselho_consulta_sem_lancamento_operador_negado_sessao_expirada',consulta_negados)
  assert not erros,erros
- out={'dados':'EXCLUSIVAMENTE FICTÍCIOS','navegador':browser.version,'origem':O,'etapas':S['etapas'],'fornecimento_a':S['a'],'fornecimento_b':S['b'],'fornecimento_recusado':S['avulsa'],'entrega_parcial':True,'bruto_centavos':S['bruto'],'liquido_centavos':S['liquido'],'repasse_ficticio_centavos':1000,'saldo_centavos':2600+int(ANTERIOR*100),'saldo_preexistente_lote05_centavos':int(ANTERIOR*100),'nota_a_sha256':S['nota_a_sha256'],'arquivos_mesmos_bytes_Django':True,'isolamento_duas_contas':True,'erros_pagina':erros,'chamadas_fiscais_reais':0}
+ out={'dados':'EXCLUSIVAMENTE FICTÍCIOS','navegador':browser.version,'origem':O,'etapas':S['etapas'],'fornecimento_a':S['a'],'fornecimento_b':S['b'],'fornecimento_recusado':S['avulsa'],'entrega_parcial':True,'bruto_centavos':S['bruto'],'liquido_centavos':S['liquido'],'repasse_ficticio_centavos':1000,'saldo_centavos':2600+int(ANTERIOR*100),'saldo_preexistente_composicao_lote07_centavos':int(ANTERIOR*100),'nota_a_sha256':S['nota_a_sha256'],'arquivos_mesmos_bytes_Django':True,'isolamento_duas_contas':True,'erros_pagina':erros,'chamadas_fiscais_reais':0}
  (B/'evidencias/jornada-lote04.json').write_text(json.dumps(out,ensure_ascii=False,indent=2));print(json.dumps(out,ensure_ascii=False));c.close();browser.close()

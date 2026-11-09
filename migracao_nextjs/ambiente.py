@@ -5,16 +5,16 @@ from pathlib import Path
 import sys
 
 BASE = Path(__file__).resolve().parents[2]
-CODE = BASE / 'backend'
+CODE = Path(__file__).resolve().parents[1]
 RUNTIME = BASE / 'runtime'
-PORT = 19601
+PORT = 19701
 os.umask(0o077)
 sys.dont_write_bytecode = True
 for k in list(os.environ):
     if k.startswith(('DJANGO_', 'FISCAL_', 'COOPEMA_', 'RECIBOS_', 'SEFAZ_', 'AWS_')):
         del os.environ[k]
 os.environ.update(DJANGO_SETTINGS_MODULE='config.settings', DJANGO_DEBUG='1',
-                  DJANGO_SECRET_KEY='FICTICIO-EXCLUSIVO-NEXTJS-LOTE06-20261109',
+                  DJANGO_SECRET_KEY='FICTICIO-EXCLUSIVO-NEXTJS-LOTE07-20261109',
                   DJANGO_DB_PATH=str(RUNTIME / 'temp/staging.sqlite3'),
                   DJANGO_MEDIA_ROOT=str(RUNTIME / 'midia'), TMPDIR=str(RUNTIME / 'temp'),
                   DJANGO_ALLOWED_HOSTS='127.0.0.1,localhost,testserver', COOPEMA_CONSULTAS_OFICIAIS='0')
@@ -68,12 +68,12 @@ from django.conf import settings
 settings.STORAGES['staticfiles']['BACKEND'] = 'django.contrib.staticfiles.storage.StaticFilesStorage'
 settings.STATIC_ROOT = RUNTIME/'temp/static'
 settings.PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
-settings.SESSION_COOKIE_NAME = 'coopema_lote06_session'
+settings.SESSION_COOKIE_NAME = 'coopema_lote07_session'
 settings.DATABASES['default'].setdefault('TEST', {})['NAME'] = str(RUNTIME/'temp/teste.sqlite3')
 class PausaFicticia:
     def __init__(self, get_response): self.get_response = get_response
     def __call__(self, request):
-        if request.method == 'POST' and '/enviar/' in request.path and (RUNTIME/'pausar-envios').exists():
+        if 'testar' not in sys.argv and request.method == 'POST' and '/enviar/' in request.path and (RUNTIME/'pausar-envios').exists() and request.headers.get('X-Coopema-Ensaio')!='F07-ENVIO-CONTROLADO':
             from django.http import HttpResponse
             return HttpResponse('Envios suspensos somente no ensaio fictício.', status=503)
         return self.get_response(request)
@@ -89,6 +89,8 @@ if __name__ == '__main__':
     if modo == 'migrar':
         call_command('migrate', interactive=False, verbosity=1)
     elif modo == 'testar':
+        settings.MEDIA_ROOT=RUNTIME/'midia-testes'
+        settings.MEDIA_ROOT.mkdir(exist_ok=True)
         # TransactionTestCase flushes data-migration seeds at teardown. Restore
         # a pristine migrated template for each retained-file test run.
         import sqlite3
@@ -127,6 +129,15 @@ if __name__ == '__main__':
         preparar(RUNTIME)
     elif modo == 'preparar-lote04':
         from migracao_nextjs.fixture_lote04 import preparar
+        preparar(RUNTIME)
+    elif modo == 'regressao-final-lote07':
+        from migracao_nextjs.fixture_lote07 import regressao_final
+        regressao_final(RUNTIME)
+    elif modo == 'complementar-lote07':
+        from migracao_nextjs.fixture_lote07 import complementar
+        complementar(RUNTIME)
+    elif modo == 'preparar-lote07':
+        from migracao_nextjs.fixture_lote07 import preparar
         preparar(RUNTIME)
     elif modo == 'preparar-lote06':
         from migracao_nextjs.fixture_lote06 import preparar

@@ -5,6 +5,9 @@
  */
 (function () {
   'use strict';
+  var host=document.getElementById('estado-vistoria');if(!host||host.dataset.iniciado==='1')return;host.dataset.iniciado='1';
+  var remover=[];function observar(f){var r=F.aoMudar(f);if(r)remover.push(r);}
+  window.addEventListener('coopema-captura-sair',function(){remover.forEach(function(r){r();});},{once:true});
   var F = window.CoopemaFila, C = window.TratorComum;
   var servidor = JSON.parse(document.getElementById('estado-vistoria').textContent);
   var dia = C.hoje();

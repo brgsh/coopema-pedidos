@@ -1,7 +1,7 @@
 from pathlib import Path
-import json,uuid,sqlite3
+import json,uuid,sqlite3,sys
 from playwright.sync_api import sync_playwright
-B=Path(__file__).resolve().parents[2];S=B/'runtime';F=json.loads((S/'fixture.json').read_text());O='http://127.0.0.1:19600'
+B=Path(__file__).resolve().parents[2];S=B/'runtime';F=json.loads((S/('fixture-r09-final-lote07.json' if '--lote07-final' in sys.argv else 'fixture.json')).read_text());O='http://127.0.0.1:19700'
 F.update(url_caderno='/portal/caderno/campo/',url_caderno_enviar='/portal/caderno/campo/enviar/',url_trator='/trator/servicos/'+str(F['servico'])+'/executar/',url_trator_enviar='/trator/servicos/'+str(F['servico'])+'/executar/enviar/',usuario_A=F['usuario_a'])
 def login(page,who):
  page.goto(O+'/app/')
@@ -19,7 +19,7 @@ with sync_playwright() as pw:
  browser=pw.chromium.launch();ctx=browser.new_context();page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
  login(page,'A');a=page.evaluate('CoopemaNucleo.contexto()')
  page.goto(O+F['url_trator']);page.evaluate('navigator.serviceWorker.ready');page.reload();page.wait_for_function('navigator.serviceWorker.controller !== null');page.wait_for_function('window.CoopemaFila !== undefined');page.evaluate('CoopemaNucleo.contexto()')
- page.goto(O+F['url_caderno']);page.evaluate('CoopemaNucleo.contexto()');ctx.set_offline(True)
+ page.goto(O+F['url_caderno']);page.wait_for_function('window.CoopemaFila !== undefined');page.locator('.captura').wait_for();page.evaluate('CoopemaNucleo.contexto()');ctx.set_offline(True)
  stamp=uuid.uuid4().hex[:14];k1='r09-c-'+stamp;k2='r09-t-'+stamp;marker='PRIVADO_A_'+stamp
  caderno={'chave':k1,'servico':'caderno-'+str(F['ciclo_A']),'url':F['url_caderno_enviar'],'rotulo':marker,'campos':campos({'acao':'aplicacao','ciclo':str(F['ciclo_A']),'chave':k1,'aplicacao-data':F['hoje'],'aplicacao-tipo':'biologico','aplicacao-produto':marker,'aplicacao-dose':'1 L/ha','aplicacao-area':'0.5'})}
  trator={'chave':k2,'servico':F['servico'],'url':F['url_trator_enviar'],'rotulo':marker+'_TRATOR','campos':campos({'chave':k2,'etapa':'saida','dia':'1','horimetro':'1200.0','latitude':'-29.88','longitude':'-50.99','precisao':'8','observacoes':marker})}

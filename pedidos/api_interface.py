@@ -133,12 +133,12 @@ def menu(user):
     ]
     saida = []
     for grupo, links in grupos:
-        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else '/app/fiscal/notas/' if nome=='fiscal_notas' else '/app/financeiro/' if nome=='financeiro' else '/app/cooperados/cooperados/' if nome=='cooperados_lista' else '/app/assembleias/assembleias/' if nome=='encontros' else '/app/atendimento/atendimento/' if nome=='solicitacoes' else reverse(nome)),
-                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista','fiscal_notas','financeiro','cooperados_lista','encontros','solicitacoes') else 'atual'}
+        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else '/app/fiscal/notas/' if nome=='fiscal_notas' else '/app/financeiro/' if nome=='financeiro' else '/app/cooperados/cooperados/' if nome=='cooperados_lista' else '/app/assembleias/assembleias/' if nome=='encontros' else '/app/atendimento/atendimento/' if nome=='solicitacoes' else '/app/caderno/caderno/' if nome=='caderno' else '/app/trator/trator/' if nome=='trator' else reverse(nome)),
+                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista','fiscal_notas','financeiro','cooperados_lista','encontros','solicitacoes','caderno','trator') else 'atual'}
                  for titulo, nome, perm in links if pode(user, perm)]
         if itens:
             saida.append({'titulo': grupo, 'itens': itens})
-    novos_portal={'meu_cadastro':'/app/cooperados/meu-cadastro/','minhas_solicitacoes':'/app/atendimento/minhas-solicitacoes/','meus_avisos':'/app/atendimento/avisos/'}
+    novos_portal={'meu_caderno':'/app/caderno/portal/caderno/','meus_servicos':'/app/trator/portal/trator/','meu_cadastro':'/app/cooperados/meu-cadastro/','minhas_solicitacoes':'/app/atendimento/minhas-solicitacoes/','meus_avisos':'/app/atendimento/avisos/'}
     novos_fornecimentos={'portal':'portal/','meus_fornecimentos':'meus/','minhas_notas':'minhas-notas/','meu_extrato':'meu-extrato/'}
     if perfil(user) == 'cooperado':
         saida = [{'titulo': 'Meu trabalho', 'itens': [

@@ -6,6 +6,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from cooperados.capital import _serializar
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -97,6 +98,7 @@ def gerar_pedidos_trator(ciclo, usuario):
     return avisos
 
 
+@_serializar('ciclo')
 def reprogramar(ciclo, usuario, nova_data, motivo):
     """Muda o plantio previsto e leva junto os pedidos de trator ainda não agendados. Devolve avisos."""
     _aberto(ciclo)
@@ -125,6 +127,7 @@ def reprogramar(ciclo, usuario, nova_data, motivo):
     return avisos
 
 
+@_serializar('ciclo')
 def cancelar_ciclo(ciclo, usuario, motivo):
     """Desistência do compromisso: cancela também os pedidos de trator que ainda não começaram."""
     _aberto(ciclo)
@@ -139,6 +142,7 @@ def cancelar_ciclo(ciclo, usuario, motivo):
     return ciclo
 
 
+@_serializar('ciclo')
 def encerrar_ciclo(ciclo, usuario):
     _aberto(ciclo)
     ciclo.status = Ciclo.ENCERRADO
@@ -152,6 +156,7 @@ def _nao_no_futuro(data):
         raise ValidationError('A data não pode ser no futuro.')
 
 
+@_serializar('ciclo')
 def registrar_plantio(ciclo, usuario, *, data, forma, origem_material, material_organico=False, variedade='',
                       area=None, talhao=None):
     """Plantio. Compromisso feito na propriedade toda: é aqui que se diz em qual talhão foi."""
@@ -172,6 +177,7 @@ def registrar_plantio(ciclo, usuario, *, data, forma, origem_material, material_
     return _gravar(ciclo, f'plantado em {data:%d/%m/%Y}')
 
 
+@_serializar('ciclo')
 def registrar_aplicacao(ciclo, usuario, aplicacao):
     """`aplicacao` vem do formulário, ainda não gravada. Agrotóxico exige o receituário (número ou arquivo)."""
     _aberto(ciclo)
@@ -183,6 +189,7 @@ def registrar_aplicacao(ciclo, usuario, aplicacao):
     return aplicacao
 
 
+@_serializar('ciclo')
 def registrar_operacao(ciclo, usuario, operacao):
     _aberto(ciclo)
     _nao_no_futuro(operacao.data)
@@ -191,6 +198,7 @@ def registrar_operacao(ciclo, usuario, operacao):
     return operacao
 
 
+@_serializar('ciclo')
 def registrar_ocorrencia(ciclo, usuario, ocorrencia):
     _aberto(ciclo)
     _nao_no_futuro(ocorrencia.data)
@@ -209,6 +217,7 @@ def codigo_do_lote(ciclo, data):
     return codigo
 
 
+@_serializar('ciclo')
 def registrar_colheita(ciclo, usuario, colheita, lote_sugerido=''):
     """
     Grava a colheita com o código do lote. Sem internet, o celular já mostrou um código ao produtor (para anotar
@@ -302,6 +311,7 @@ def lotes_possiveis(fornecimento):
             .select_related('ciclo__cultura', 'ciclo__talhao', 'ciclo__propriedade').distinct().order_by('-data'))
 
 
+@_serializar('fornecimento')
 def informar_lotes(fornecimento, colheitas, usuario):
     """Define de quais lotes saiu a entrega (substitui a escolha anterior; o histórico guarda tudo)."""
     possiveis = set(lotes_possiveis(fornecimento).values_list('pk', flat=True))

@@ -167,7 +167,7 @@ def rateio(request):
 
 @requer('fornecimentos.ver')
 def fornecimentos_lista(request):
-    situacao = request.GET.get('situacao', 'andamento')
+    situacao = request.GET.get('situacao', 'andamento') if not request.GET.get('estados') else ''
     busca = request.GET.get('q', '').strip()
     fornecimentos = Fornecimento.objects.select_related('cooperado', 'produto', 'programa').annotate(
         n_notas=Count('notas'))
@@ -177,6 +177,9 @@ def fornecimentos_lista(request):
         fornecimentos = fornecimentos.filter(status=situacao)
     if busca:
         fornecimentos = fornecimentos.filter(Q(cooperado__nome__icontains=busca) | Q(produto__nome__icontains=busca))
+    from pedidos.filtros_origem import fornecimentos as filtro_origem
+    try:fornecimentos=filtro_origem(request,fornecimentos)
+    except ValidationError:raise Http404
     return render(request, 'fornecimentos/lista.html', {
         **AREA, 'aba': 'fornecimentos', 'fornecimentos': fornecimentos[:300], 'situacao': situacao, 'busca': busca,
         'status': Fornecimento.STATUS,

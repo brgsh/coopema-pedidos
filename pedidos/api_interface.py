@@ -133,8 +133,8 @@ def menu(user):
     ]
     saida = []
     for grupo, links in grupos:
-        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/pedidos/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else '/app/fiscal/notas/' if nome=='fiscal_notas' else '/app/financeiro/' if nome=='financeiro' else '/app/cooperados/cooperados/' if nome=='cooperados_lista' else '/app/assembleias/assembleias/' if nome=='encontros' else '/app/atendimento/atendimento/' if nome=='solicitacoes' else '/app/caderno/caderno/' if nome=='caderno' else '/app/trator/trator/' if nome=='trator' else reverse(nome)),
-                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista','fiscal_notas','financeiro','cooperados_lista','encontros','solicitacoes','caderno','trator') else 'atual'}
+        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else '/app/fiscal/notas/' if nome=='fiscal_notas' else '/app/financeiro/' if nome=='financeiro' else '/app/cooperados/cooperados/' if nome=='cooperados_lista' else '/app/assembleias/assembleias/' if nome=='encontros' else '/app/atendimento/atendimento/' if nome=='solicitacoes' else '/app/caderno/caderno/' if nome=='caderno' else '/app/trator/trator/' if nome=='trator' else '/app/gestao/' if nome=='visao_geral' else reverse(nome)),
+                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista','fiscal_notas','financeiro','cooperados_lista','encontros','solicitacoes','caderno','trator','visao_geral') else 'atual'}
                  for titulo, nome, perm in links if pode(user, perm)]
         if itens:
             saida.append({'titulo': grupo, 'itens': itens})
@@ -152,6 +152,9 @@ def menu(user):
         saida = [{'titulo': 'Pedidos das escolas', 'itens': [
             {'titulo': titulo, 'href': '/app/pedidos/'+('escola/' if nome=='painel' else 'escola/historico/'), 'interface': 'next'}
             for titulo, nome in [('Fazer pedido', 'painel'), ('Meus pedidos', 'historico')]]}]
+    from django.contrib import admin
+    if user.is_staff and user.is_active and any(a.has_module_permission(type('R',(),{'user':user})()) and (a.has_view_permission(type('R',(),{'user':user})()) or a.has_add_permission(type('R',(),{'user':user})())) for a in admin.site._registry.values()):
+        saida.append({'titulo':'Operações administrativas','itens':[{'titulo':'Cadastros e operações','href':'/app/administracao/','interface':'next'}]})
     return saida
 
 

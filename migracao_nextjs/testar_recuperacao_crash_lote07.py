@@ -3,7 +3,7 @@ from pathlib import Path
 import json,sqlite3
 from navegador_campo import aguardar_fila
 from playwright.sync_api import sync_playwright
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19700';S=json.loads((R/'ensaio-complementar-lote07.json').read_text());(R/'pausar-envios').touch();out={}
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';S=json.loads((R/'ensaio-complementar-lote07.json').read_text());(R/'pausar-envios').touch();out={}
 with sync_playwright() as w:
  c=w.chromium.launch_persistent_context(str(R/'perfil-jornada-lote07'),headless=True,locale='pt-BR');c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(O+'/') else r.abort());p=c.new_page();c.set_offline(True);p.goto(O+f'/app/trator/trator/servicos/{S["servico_crash"]}/executar/');p.get_by_text('Sem internet. Abra esta conta',exact=False).wait_for();out['reinicio_offline_exige_login_online_sem_apagar']=True
  c.set_offline(False);p.goto(O+'/app/');p.wait_for_function("document.querySelector('[name=username]')||document.querySelector('.account')")

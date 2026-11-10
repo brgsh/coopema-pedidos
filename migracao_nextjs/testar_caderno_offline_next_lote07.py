@@ -3,7 +3,7 @@ from pathlib import Path
 import json,sqlite3,hashlib,uuid
 from navegador_campo import aguardar_fila
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19700';F=json.loads((R/'fixture-lote07.json').read_text());A=F['jornada']['a'];(R/'pausar-envios').touch()
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote07.json').read_text());A=F['jornada']['a'];(R/'pausar-envios').touch()
 with sync_playwright() as w:
  c=w.chromium.launch_persistent_context(str(R/'perfil-caderno-offline-next'),headless=True,locale='pt-BR',timezone_id='America/Sao_Paulo');b=c.browser;c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(O+'/') else r.abort());p=c.new_page();p.on('pageerror',lambda e:print('JS:',str(e),flush=True));p.on('dialog',lambda d:d.accept());p.goto(O+'/app/');p.wait_for_function("document.querySelector('[name=username]')||document.querySelector('.account')");
  if p.locator('.account').count():p.get_by_role('button',name='Sair',exact=True).click();p.get_by_label('Usuário',exact=True).wait_for()

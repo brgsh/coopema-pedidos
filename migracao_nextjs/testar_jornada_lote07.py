@@ -3,7 +3,7 @@ from pathlib import Path
 import json,re,sqlite3,hashlib
 from navegador_campo import aguardar_fila
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';F=json.loads((R/'fixture-lote07.json').read_text());O='http://127.0.0.1:19700';journal=R/'ensaio-lote07.json';S=json.loads(journal.read_text()) if journal.exists() else {'etapas':[]};A=F['jornada']['a'];today=F['hoje'];photo=R/'fontes-lote07/foto-FICTICIA.jpg';pdf=R/'fontes-lote06/ata-assinada-ficticia.pdf'
+B=Path(__file__).resolve().parents[2];R=B/'runtime';F=json.loads((R/'fixture-lote07.json').read_text());O='http://127.0.0.1:19800';journal=R/'ensaio-lote07.json';S=json.loads(journal.read_text()) if journal.exists() else {'etapas':[]};A=F['jornada']['a'];today=__import__('datetime').datetime.now(__import__('zoneinfo').ZoneInfo('America/Sao_Paulo')).date().isoformat();photo=R/'fontes-lote07/foto-FICTICIA.jpg';pdf=R/'fontes-lote06/ata-assinada-ficticia.pdf'
 def salvar():journal.write_text(json.dumps(S,ensure_ascii=False,indent=2))
 def etapa(n,fn):
  if n not in S['etapas']:fn();S['etapas'].append(n);salvar();print('PASSOU '+n,flush=True)

@@ -3,7 +3,10 @@ from django.views.generic import RedirectView
 
 from . import cadastros, views
 
+from . import views_auditoria
+
 urlpatterns = [
+    path('admin-auditoria/<str:app>/<str:modelo>/<int:history_id>/', views_auditoria.detalhe, name='auditoria_detalhe'),
     path('', views.inicio, name='inicio'),
     path('login/', views.LoginView.as_view(), name='login'),
     path('logout/', views.logout_view, name='logout'),

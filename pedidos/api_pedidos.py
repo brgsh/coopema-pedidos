@@ -220,12 +220,8 @@ def guias(request,pk=None):
 
 @contrato(permissao='auditoria')
 def auditoria(request):
-    from .auditoria import eventos_recentes,descrever
-    eventos=eventos_recentes();rows,pag=paginar(request,eventos)
-    dados=[]
-    for r in rows:
-        d=descrever(r);d['quem']=str(d['quem']) if d['quem'] else 'sistema';dados.append(d)
-    return resposta(eventos=dados,paginacao=pag)
+    from .api_auditoria import lista
+    return lista(request)
 
 
 CATALOGOS={'clientes':(Cliente,ClienteForm),'produtos':(Produto,ProdutoForm),'contratos':(Contrato,ContratoForm),'equipe':(User,EquipeForm),'chamadas':(Chamada,ChamadaForm)}

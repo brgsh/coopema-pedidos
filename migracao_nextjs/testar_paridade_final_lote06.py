@@ -2,7 +2,7 @@
 from pathlib import Path
 import json,re,hashlib
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19700';F=json.loads((R/'fixture-lote06.json').read_text());S=json.loads((R/'ensaio-lote06.json').read_text());proof={}
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote06.json').read_text());S=json.loads((R/'ensaio-lote06.json').read_text());proof={}
 with sync_playwright() as w:
  b=w.chromium.launch();c=b.new_context(locale='pt-BR',timezone_id='America/Sao_Paulo');c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(O+'/') else r.abort());p=c.new_page();p.goto(O+'/app/login/');p.get_by_label('Usuário',exact=True).fill('secretaria_f06');p.get_by_label('Senha',exact=True).fill('Ensaio-ficticio-2026!');p.get_by_role('button',name='Entrar',exact=True).click();p.locator('.account').wait_for()
  def data():

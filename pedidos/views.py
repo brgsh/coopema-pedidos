@@ -268,9 +268,8 @@ def admin_pedidos_cliente(request, cliente_id):
 
 @requer('auditoria')
 def auditoria(request):
-    pagina = Paginator(eventos_recentes(), 50).get_page(request.GET.get('pagina'))
-    eventos = [descrever(r) for r in pagina]
-    return render(request, 'pedidos/auditoria.html', {'pagina': pagina, 'eventos': eventos})
+    from .views_auditoria import lista
+    return lista(request)
 
 
 # ─── Relatórios ──────────────────────────────────────────────────────────────

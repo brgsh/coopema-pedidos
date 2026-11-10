@@ -1,7 +1,7 @@
 from pathlib import Path
 import json,uuid,sqlite3,sys
 from playwright.sync_api import sync_playwright
-B=Path(__file__).resolve().parents[2];S=B/'runtime';F=json.loads((S/('fixture-r09-final-lote07.json' if '--lote07-final' in sys.argv else 'fixture.json')).read_text());O='http://127.0.0.1:19700'
+B=Path(__file__).resolve().parents[2];S=B/'runtime';F=json.loads((S/('fixture-r09-final-lote07.json' if '--lote07-final' in sys.argv else 'fixture.json')).read_text());O='http://127.0.0.1:19800'
 F.update(url_caderno='/portal/caderno/campo/',url_caderno_enviar='/portal/caderno/campo/enviar/',url_trator='/trator/servicos/'+str(F['servico'])+'/executar/',url_trator_enviar='/trator/servicos/'+str(F['servico'])+'/executar/enviar/',usuario_A=F['usuario_a'])
 def login(page,who):
  page.goto(O+'/app/')

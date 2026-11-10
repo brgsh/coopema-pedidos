@@ -27,3 +27,5 @@
 .data-grid>.data-wide{grid-column:1/-1}.task-prose{white-space:pre-wrap;line-height:1.65;max-width:80ch}
 
 .captura form{margin:24px 0}.captura [hidden]{display:none!important}.captura .foto-previa{display:block;max-width:220px;max-height:220px;margin:12px 0}.captura .photo-control{display:flex;flex-direction:column;gap:10px}.captura fieldset{min-width:0;border:1px solid var(--line);padding:12px}.captura .gps-status{margin:12px 0}.aviso{padding:16px;margin:14px 0;border:1px solid var(--line);border-radius:8px}.aviso-perigo,.msg-error{background:#ffe5e0;color:#76281e}.aviso-atencao,.msg-warning{background:#fff4d9;color:#66470b}.msg-success{color:#205338}.mensagens{list-style:none;padding:0}.mensagens li{padding:12px}.captura .task-form>div{min-width:0}
+
+.indicators{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:1rem;margin:1rem 0}.metric-source h2{font-size:1rem}.metric-value{font-size:1.8rem}.metric-source p{overflow-wrap:anywhere}.pendencia.urgente{border-left:5px solid #8b2626}.metric-source details{margin-top:.75rem}

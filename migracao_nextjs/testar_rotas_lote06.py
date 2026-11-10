@@ -1,7 +1,7 @@
 """Native entrypoints and existing Next bookmarks return independently, without restoring data."""
 from pathlib import Path
 import json,csv,re,sqlite3,hashlib,urllib.request,urllib.error,http.cookiejar
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19700';F=json.loads((R/'fixture-lote06.json').read_text());S=json.loads((R/'ensaio-lote06.json').read_text());cfg=R/'rotas.json';jar=http.cookiejar.CookieJar();op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote06.json').read_text());S=json.loads((R/'ensaio-lote06.json').read_text());cfg=R/'rotas.json';jar=http.cookiejar.CookieJar();op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 def get(path):
  try:return op.open(O+path,timeout=30)
  except urllib.error.HTTPError as e:return e

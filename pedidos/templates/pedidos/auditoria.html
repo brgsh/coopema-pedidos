@@ -1,38 +1,10 @@
 {% extends 'pedidos/base.html' %}
 {% block title %}Auditoria{% endblock %}
-
 {% block content %}
-<div class="cabecalho">
-  <div>
-    <h1>Auditoria</h1>
-    <p>Tudo o que foi criado, alterado ou removido no sistema, por quem e quando. Estes registros não podem ser editados.</p>
-  </div>
-</div>
-
-<div class="card card-tabela tabela">
-  <table>
-    <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>O quê</th><th>Detalhes</th></tr></thead>
-    <tbody>
-      {% for e in eventos %}
-      <tr>
-        <td class="discreto" style="white-space:nowrap;">{{ e.quando|date:"d/m/Y H:i:s" }}</td>
-        <td>{% if e.quem %}{{ e.quem.username }}{% else %}<span class="discreto">sistema</span>{% endif %}</td>
-        <td><span class="selo {% if e.acao == 'Removeu' %}selo-cancelado{% elif e.acao == 'Criou' %}selo-ativo{% else %}selo-neutro{% endif %}">{{ e.acao }}</span></td>
-        <td>{{ e.alvo }}</td>
-        <td class="discreto">{{ e.detalhes }}</td>
-      </tr>
-      {% empty %}
-      <tr><td colspan="5" class="vazio">Nenhum registro ainda.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-
-{% if pagina.paginator.num_pages > 1 %}
-<div class="paginacao">
-  {% if pagina.has_previous %}<a href="?pagina={{ pagina.previous_page_number }}">← Mais recentes</a>{% endif %}
-  <span class="discreto">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
-  {% if pagina.has_next %}<a href="?pagina={{ pagina.next_page_number }}">Mais antigos →</a>{% endif %}
-</div>
-{% endif %}
+<h1>Auditoria e histórico</h1><p>Consulta imutável às fontes permitidas ao seu perfil. Credenciais e arquivos são omitidos; documentos oficiais permanecem na origem.</p>
+<form method="get" class="filtros"><label>Data inicial<input type="date" name="inicio" value="{{ filtros.inicio }}"></label><label>Data final<input type="date" name="fim" value="{{ filtros.fim }}"></label><label>Fonte<select name="modelo"><option value="">Todas permitidas</option>{% for f in fontes %}<option value="{{ f.id }}" {% if f.id == filtros.modelo %}selected{% endif %}>{{ f.rotulo }}</option>{% endfor %}</select></label><label>Texto ou motivo<input name="q" value="{{ filtros.q }}"></label><label>Autor (ID)<input name="autor" value="{{ filtros.autor }}"></label><label>Objeto (ID)<input name="objeto" value="{{ filtros.objeto }}"></label><label>Ação<select name="acao"><option value="">Todas</option><option value="+" {% if filtros.acao == '+' %}selected{% endif %}>Criou</option><option value="~" {% if filtros.acao == '~' %}selected{% endif %}>Alterou</option><option value="-" {% if filtros.acao == '-' %}selected{% endif %}>Removeu</option></select></label><button>Consultar</button><a href="?">Limpar</a></form>
+{% if truncado %}<p>Resultado limitado a {{ limite }} eventos. Refine o período ou fonte.</p>{% endif %}
+<p><a href="{{ csv_url }}">Exportar eventos filtrados em CSV</a></p><div class="card tabela"><table><thead><tr><th>Quando</th><th>Autor</th><th>Ação</th><th>Objeto/fonte</th><th>Motivo e alterações</th><th>Detalhe</th></tr></thead><tbody>
+{% for e in eventos %}<tr><td>{{ e.quando|date:'d/m/Y H:i:s' }}</td><td>{{ e.quem }}</td><td>{{ e.acao }}</td><td>{{ e.alvo }} · {{ e.fonte }}</td><td>{{ e.detalhes }}</td><td><a href="{{ e.url_nativa }}">Abrir evento</a></td></tr>{% empty %}<tr><td colspan="6">Nenhum evento neste contexto.</td></tr>{% endfor %}
+</tbody></table></div><p>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}.</p>{% if pagina.has_previous %}<a href="{{ anterior_url }}">Mais recentes</a>{% endif %}{% if pagina.has_next %}<a href="{{ proxima_url }}">Mais antigos</a>{% endif %}
 {% endblock %}

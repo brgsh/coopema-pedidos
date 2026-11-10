@@ -101,6 +101,9 @@ def servicos_lista(request):
         if numero.isdigit():
             filtro |= Q(numero=int(numero))
         lista = lista.filter(filtro)
+    from pedidos.filtros_origem import filtrar_periodo
+    try:lista=filtrar_periodo(request,lista,'conferido_em__date','conferido_')
+    except ValidationError:raise Http404
     return render(request, 'trator/servicos.html', {
         **AREA, 'aba': 'servicos', 'servicos': lista[:300], 'situacao': situacao, 'busca': busca,
         'status': Servico.STATUS, 'cobrancas': Servico.COBRANCAS,

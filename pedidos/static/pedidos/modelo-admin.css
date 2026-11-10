@@ -1,0 +1,56 @@
+/* Usa a estrutura e todos os controles nativos do Django Admin. */
+body.admin-coopema{--body-bg:var(--base);--body-fg:var(--ink);--body-quiet-color:var(--dim);--body-loud-color:var(--ink);--header-bg:var(--paper);--header-color:var(--ink);--header-branding-color:var(--ink);--header-link-color:var(--forest);--primary:var(--forest);--secondary:var(--head);--accent:var(--head-ink);--link-fg:var(--forest);--link-hover-color:var(--forest);--link-selected-fg:var(--forest);--hairline-color:var(--rule);--border-color:var(--rule);--darkened-bg:var(--base);--selected-bg:var(--mint);--selected-row:var(--mint);--button-bg:var(--forest);--button-fg:var(--on-forest);--default-button-bg:var(--forest);--default-button-hover-bg:var(--forest);--breadcrumbs-bg:var(--base);--breadcrumbs-fg:var(--dim);--breadcrumbs-link-fg:var(--forest);font:14px/1.45 system-ui,sans-serif;background:var(--base)}
+.admin-coopema #container{min-height:100dvh;background:var(--base)}
+.admin-coopema #header{background:var(--paper);color:var(--ink);min-height:60px;padding:8px 17px;border-bottom:1px solid var(--rule);gap:12px}
+.admin-coopema #branding{min-width:0}.admin-coopema #branding .marca-publica{font-size:15px;max-width:none;width:auto}
+.admin-coopema #user-tools{font-size:11px;color:var(--dim);letter-spacing:0;line-height:1.6}
+.admin-coopema #header a,.admin-coopema #header button{color:var(--forest)}
+.admin-coopema #nav-sidebar{width:175px;flex:0 0 175px;background:var(--paper);border-color:var(--rule);padding:12px 8px}
+.admin-coopema #nav-sidebar table{font-size:12px;width:100%}.admin-coopema #nav-sidebar th{font-size:12px;overflow-wrap:anywhere}
+.admin-coopema #nav-sidebar .current-app .section{background:var(--mint);color:var(--forest)}
+.admin-coopema .toggle-nav-sidebar{background:var(--paper);color:var(--forest);border-color:var(--rule);border-radius:0;padding:3px;min-width:22px}
+.admin-coopema .main>.content{min-width:0;padding:clamp(12px,2.3vw,24px)}
+.admin-coopema #content{padding:0;min-width:0}
+.admin-coopema #content>h1{background:var(--head);color:var(--head-ink);border-radius:13px;padding:20px;font-size:clamp(23px,3.5vw,35px);line-height:1.12;font-weight:700;letter-spacing:-.04em;margin:0 0 12px}
+.admin-coopema .module{border:1px solid var(--rule);border-radius:10px;background:var(--paper);overflow:visible}
+.admin-coopema .module :is(caption,h2){border-radius:9px 9px 0 0;padding:9px 10px;background:var(--mint);color:var(--forest);font-size:12px;text-transform:none;letter-spacing:0}
+.admin-coopema .module a.section{color:var(--forest);font-weight:750}
+.admin-coopema .form-row{padding:12px;border-color:var(--rule)}
+.admin-coopema :is(.submit-row,.actions,.paginator){background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:10px;box-shadow:none}
+.admin-coopema .results{max-width:100%;overflow:auto;border-radius:8px}
+.admin-coopema #result_list{font-size:12px}
+.admin-coopema #result_list :is(th,td){padding:10px 12px;border-color:var(--rule);max-width:300px;overflow-wrap:anywhere}
+.admin-coopema #changelist-filter{background:var(--paper);border:1px solid var(--rule);border-radius:8px;color:var(--dim)}
+.admin-coopema .object-tools a{background:var(--forest);color:var(--on-forest);border-radius:7px;padding:7px 12px;font-size:12px}
+.admin-coopema input[type=submit]{min-height:37px;font-size:12px;background:var(--forest);color:var(--on-forest);border:1px solid var(--forest);border-radius:7px;padding:5px 10px}
+.admin-coopema .selector{max-width:100%}.admin-coopema .selector-available,.admin-coopema .selector-chosen{max-width:100%;min-width:0}
+.admin-coopema .breadcrumbs{font-size:11px;padding:10px 17px;background:var(--base);color:var(--dim)}
+.admin-coopema.login #container{max-width:440px;width:100%;margin:clamp(16px,8vh,80px) auto;min-width:0;border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.admin-coopema.login #header{justify-content:center;padding:16px}
+.admin-coopema.login .main>.content{padding:20px}
+.admin-coopema.popup .main>.content{padding:12px}
+@media(max-width:740px){.admin-coopema #header{padding:10px 12px;align-items:flex-start;gap:10px}.admin-coopema #user-tools{width:100%;text-align:left;font-size:11px}.admin-coopema .main>.content{padding:12px}.admin-coopema #content>h1{padding:14px;font-size:27px}.admin-coopema #changelist{display:block}.admin-coopema #changelist-filter{width:100%;position:static;margin-top:12px}.admin-coopema .form-row :is(input,textarea,select){max-width:100%;width:100%}.admin-coopema .form-row input[type=checkbox]{width:20px}.admin-coopema .related-widget-wrapper{max-width:100%}.admin-coopema input[type=submit]{min-height:44px}.admin-coopema .submit-row{display:flex;flex-wrap:wrap;gap:8px}.admin-coopema .submit-row>*{float:none;margin:0;max-width:100%}.admin-coopema.login #container{width:calc(100% - 24px);margin:16px auto}.admin-coopema .aligned label{width:auto;float:none;padding:0 0 4px}.admin-coopema .aligned .form-row div,.admin-coopema .aligned .form-row .help{margin-left:0;max-width:100%}.admin-coopema .selector{width:100%;display:block}.admin-coopema .selector-available,.admin-coopema .selector-chosen{width:100%}}
+@media print{.admin-coopema #header,.admin-coopema #nav-sidebar,.admin-coopema .toggle-nav-sidebar{display:none}.admin-coopema #content>h1{background:white;color:black;padding:0}}
+
+.admin-coopema #nav-sidebar :is(th,td){width:auto;padding:7px 5px;background:var(--paper)}
+.admin-coopema #nav-sidebar td{white-space:nowrap}
+.admin-coopema #nav-sidebar th{overflow-wrap:normal;word-break:normal;font-size:11px}
+.admin-coopema #nav-sidebar td a{font-size:10px}
+.admin-coopema #nav-sidebar .current-model :is(th,td){background:var(--mint)}
+
+.admin-coopema .selector :is(.selector-available,.selector-chosen) h2{background:var(--mint);color:var(--forest)}
+.admin-coopema .selector h2 :is(label,.helptext){color:var(--forest)}
+.admin-coopema :is(.breadcrumbs,.helptext,.help) a{text-decoration:underline;text-underline-offset:3px}
+
+.admin-coopema .selector :is(.selector-available-title,.selector-chosen-title){background:var(--mint);color:var(--forest)}
+.admin-coopema .selector :is(.selector-available-title,.selector-chosen-title) :is(label,.helptext){color:var(--forest)}
+
+.admin-coopema.delete-confirmation input[type=submit]{background:var(--danger-bg);color:var(--danger);border-color:var(--danger)}
+.admin-coopema.delete-confirmation a.cancel-link{background:var(--paper);color:var(--forest);border:1px solid var(--rule)}
+/* O cabeçalho cresce com os controles da conta em telas pequenas. */
+.admin-coopema #header{height:auto;flex-shrink:0}
+.admin-coopema .selector .selector-chooser{height:auto;width:auto;min-width:50px;display:flex;flex-direction:column;align-self:center;gap:4px;padding:3px;margin:0;border-radius:8px;background:var(--base)}
+.admin-coopema .selector .selector-chooser button{background-image:none;background-color:var(--paper);color:var(--forest);text-indent:0;font-size:0;overflow:visible;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:1px solid var(--rule);border-radius:7px}
+.admin-coopema .selector .selector-chooser button::before{content:"";display:block;width:9px;height:9px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg)}
+.admin-coopema .selector .selector-chooser .selector-remove::before{transform:rotate(225deg)}
+@media(max-width:740px){.admin-coopema .selector .selector-chooser{flex-direction:row;width:max-content;margin:6px auto}.admin-coopema .selector .selector-chooser .selector-add::before{transform:rotate(135deg)}.admin-coopema .selector .selector-chooser .selector-remove::before{transform:rotate(-45deg)}}

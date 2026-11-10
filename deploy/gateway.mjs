@@ -11,6 +11,8 @@ const hosts=new Set((process.env.COOPEMA_PUBLIC_HOSTS||'pedidos.bastosborges.adv
 const release=process.env.COOPEMA_RELEASE||'nao-identificada';
 const maintenancePath=resolve(process.env.COOPEMA_MAINTENANCE_FILE||'/var/lib/coopema-pedidos/manutencao-frontend');
 const configPath=resolve(process.env.COOPEMA_ROUTES_FILE||'/etc/coopema-pedidos/rotas-online.json');
+const visualCSS=readFileSync(new URL('../pedidos/static/pedidos/modelo-global.css',import.meta.url),'utf8');
+function paginaSistema(titulo,mensagem){return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>COOPEMA</title><style>'+visualCSS+'</style><body class="modelo-coopema acesso-modelo" data-layout="conferencia-integral-v1"><a class="marca-publica" href="/app/">COOPEMA</a><main class="card"><div class="auth-hero"><h1>'+titulo+'</h1><p>'+mensagem+'</p></div><div class="estado-publico-conteudo"><a class="button" href="/app/">Tentar novamente</a></div></main></body></html>';}
 const server = http.createServer((req, res) => {
   if (!hosts.has((req.headers.host || '').toLowerCase())) {
     res.writeHead(400); return res.end('Origem inválida.');
@@ -19,11 +21,11 @@ const server = http.createServer((req, res) => {
     res.writeHead(400); return res.end('Caminho inválido.');
   }
   const path = req.url.split('?')[0];
-  if(existsSync(maintenancePath)){res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Retry-After':'60','X-Coopema-Release':release});return res.end('<!doctype html><html lang=pt-BR><meta charset=utf-8><meta name=viewport content="width=device-width"><title>COOPEMA</title><main><h1>Atualização do sistema</h1><p>Estamos concluindo uma atualização. Seus dados continuam preservados. Tente novamente em instantes.</p></main></html>');}
+  if(existsSync(maintenancePath)){res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Retry-After':'60','X-Coopema-Release':release});return res.end(paginaSistema('Atualização do sistema','Estamos concluindo uma atualização. Seus dados continuam preservados. Tente novamente em instantes.'));}
   let novos={};
   let cutover=false, pedidosNext=false, fornecimentosNext=false, fiscalNext=false, financeiroNext=false;
   try {const config=JSON.parse(readFileSync(configPath,'utf8'));if(config.interface==='django'){if(path==='/app'||path.startsWith('/app/')){res.writeHead(302,{Location:'/', 'Cache-Control':'no-store','X-Coopema-Release':release});return res.end();}for(const k of ['recibos','pedidos','fornecimentos','fiscal','financeiro','cooperados','capital','assembleias','atendimento','caderno','trator','gestao','auditoria','administracao','layout'])config[k]='atual';}else if(config.interface&&config.interface!=='integrada')throw new Error('Interface inválida');for(const k of ['cooperados','capital','assembleias','atendimento','caderno','trator','gestao','auditoria','administracao','layout']){if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');novos[k]=config[k]==='next';}if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual') || !['atual','next'].includes(config.fornecimentos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';fornecimentosNext=config.fornecimentos==='next';for(const k of ['fiscal','financeiro'])if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');fiscalNext=config.fiscal==='next';financeiroNext=config.financeiro==='next';}
-  catch(e){res.writeHead(503,{'Cache-Control':'no-store'});return res.end('Configuração de rotas indisponível.');}
+  catch(e){const html=(req.headers.accept||'').includes('text/html');res.writeHead(503,{'Cache-Control':'no-store','Content-Type':html?'text/html; charset=utf-8':'text/plain; charset=utf-8'});return res.end(html?paginaSistema('Sistema temporariamente indisponível','Tente novamente em instantes. Seus registros continuam preservados.'):'Configuração de rotas indisponível.');}
   const caminhos={
     '/recibos/':'/app/recibos/', '/recibos/importar/':'/app/recibos/importacoes/',
     '/recibos/smed/':'/app/recibos/smed/', '/recibos/alteracoes/':'/app/recibos/alteracoes/',
@@ -121,7 +123,7 @@ const server = http.createServer((req, res) => {
     }else{res.writeHead(response.statusCode||502,h); response.pipe(res);}
   });
   upstream.setTimeout(30000,()=>upstream.destroy());
-  upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});res.end('Sistema temporariamente indisponível. Tente novamente em instantes.');});
+  upstream.on('error',()=>{const html=(req.headers.accept||'').includes('text/html');if(!res.headersSent)res.writeHead(502,{'Content-Type':html?'text/html; charset=utf-8':'text/plain; charset=utf-8','Cache-Control':'no-store'});res.end(html?paginaSistema('Sistema temporariamente indisponível','Tente novamente em instantes. Seus registros continuam preservados.'):'Sistema temporariamente indisponível. Tente novamente em instantes.');});
   req.on('aborted',()=>upstream.destroy()); req.pipe(upstream);
 });
 server.headersTimeout=15000;server.requestTimeout=45000;

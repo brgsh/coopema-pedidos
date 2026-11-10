@@ -1,0 +1,25 @@
+"""Layout nativo com os destinos e condições de acesso anteriores preservados."""
+from django import template
+from django.urls import reverse
+register=template.Library()
+@register.simple_tag(takes_context=True)
+def navegacao_modelo(context):
+ request=context.get('request');user=getattr(request,'user',None)
+ if not user or not user.is_authenticated:return {'grupos':[],'mobile':[]}
+ perms=context.get('permissoes',set());profile=context.get('perfil_usuario');area=context.get('area') or getattr(getattr(request.resolver_match,'func',None),'__module__','').split('.')[0];name=getattr(request.resolver_match,'url_name','');groups={};items=[]
+ if request.path.startswith('/cadastros/'):area='cadastros'
+ elif request.path.startswith('/admin-auditoria/'):area='auditoria'
+ def add(group,title,route,icon='lista',active=False):
+  item={'titulo':title,'href':reverse(route),'icone':icon,'ativo':active};groups.setdefault(group,[]).append(item);items.append(item)
+ def badge(key):return ' ('+str(context[key])+')' if context.get(key) else ''
+ add('Início','Minha rotina','portal' if profile=='cooperado' and not user.is_staff else 'inicio','inicio',request.path=='/' or name=='portal')
+ if user.is_staff:
+  for group,title,route,perm,icon,key in [
+   ('Pedidos e entregas','Painel','admin_painel','pedidos','pedidos','pedidos'),('Início','Visão geral','visao_geral','gerencial.ver','gestao','gerencial'),('Pedidos e entregas','Fornecimentos','distribuir','fornecimentos.ver','entregas','fornecimentos'),('Pedidos e entregas','Recibos','recibos','recibos.ver','recibos','recibos'),('Fiscal e financeiro','Financeiro','financeiro','financeiro.ver','financeiro','financeiro'),('Fiscal e financeiro','Notas fiscais','fiscal_notas','fiscal.ver','documentos','fiscal'),('Cooperativa','Atas e assembleias','encontros','assembleias.ver','assembleias','assembleias'),('Cooperativa','Atendimento'+badge('novidades_atendimento'),'solicitacoes','atendimento.ver','atendimento','atendimento'),('Cooperativa','Cooperados','cooperados_lista','cooperados.ver','cooperados','cooperados'),('Campo e máquinas','Caderno de campo','caderno','caderno.ver','caderno','caderno'),('Campo e máquinas','Trator'+badge('trator_novidades'),'trator','trator.ver','trator','trator'),('Administração','Cadastros','clientes_lista','pedidos','cadastro','cadastros'),('Administração','Auditoria','auditoria','auditoria','auditoria','auditoria')]:
+   if perm in perms:add(group,title,route,icon,key==area or route==name)
+ elif profile=='cooperado':
+  for title,route,icon in [('Pedidos','meus_fornecimentos','pedidos'),('Notas fiscais','minhas_notas','documentos'),('Extrato','meu_extrato','financeiro'),('Solicitações'+badge('novas_respostas'),'minhas_solicitacoes','atendimento'),('Caderno de campo','meu_caderno','caderno'),('Trator'+badge('trator_novidades'),'meus_servicos','trator'),('Avisos'+badge('avisos_a_confirmar'),'meus_avisos','documentos'),('Meu cadastro','meu_cadastro','cooperados')]:add('Minha rotina',title,route,icon,route==name)
+ else:
+  add('Pedidos e entregas','Fazer pedido','painel','pedidos',name=='painel');add('Pedidos e entregas','Meus pedidos','historico','documentos',name=='historico')
+ mobile=[items[0],*items[1:3],{'titulo':'Menu','href':'#menu','icone':'menu'}]
+ return {'grupos':[{'titulo':title,'itens':rows} for title,rows in groups.items()],'mobile':mobile}

@@ -1,11 +1,13 @@
-{% load static %}<!DOCTYPE html>
+{% load static layout_modelo %}<!DOCTYPE html>
 <html lang="pt-br">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#5C3A1E">
+  <meta name="theme-color" content="#204734">
   <title>{% block title %}Sistema de Pedidos{% endblock %} — COOPEMA</title>
   <link rel="stylesheet" href="{% static 'pedidos/estilo.css' %}">
+  <link rel="stylesheet" href="{% static 'pedidos/modelo-global.css' %}">
+  <link rel="stylesheet" href="{% static 'pedidos/modelo-nativo.css' %}">
   <link rel="manifest" href="{% url 'manifesto' %}">
   <link rel="icon" type="image/png" sizes="192x192" href="{% static 'pedidos/icone-192.png' %}">
   <link rel="apple-touch-icon" href="{% static 'pedidos/apple-touch-icon.png' %}">
@@ -15,85 +17,34 @@
   <script>document.documentElement.classList.add('js');</script>
   <script src="{% static 'pedidos/offline-sessao.js' %}"></script>
 </head>
-<body>
-
+<body class="modelo-coopema nativo-coopema {% if not user.is_authenticated %}sem-sessao{% endif %}" data-layout="conferencia-integral-v1">
+<a href="#conteudo" class="pular-conteudo">Pular para o conteúdo</a>
+{% navegacao_modelo as layout %}
 {% if user.is_authenticated %}
-<header class="topo">
-  <div class="topo-interno">
-    <a class="topo-logo" href="{% url 'inicio' %}"><img src="{% static 'pedidos/logo-topo.jpg' %}" alt="COOPEMA — início"></a>
-    <div class="topo-usuario">
-      <strong>{% if user.cliente %}{{ user.cliente }}{% elif user.cooperado %}{{ user.cooperado }}{% else %}{{ user.get_full_name|default:user.username }}{% endif %}</strong>
-      {{ nome_perfil|default:"Cliente" }}
-    </div>
-    <button type="button" class="menu-botao" aria-expanded="false" aria-controls="menu">☰ Menu</button>
-    <nav class="menu" id="menu">
-      {% with nome=request.resolver_match.url_name %}
-      {% if user.is_staff %}
-        {% if 'pedidos' in permissoes %}<a href="{% url 'admin_painel' %}" {% if nome == 'admin_painel' or nome == 'admin_pedidos_cliente' or nome == 'admin_novo_pedido' %}class="ativo"{% endif %}>Painel</a>{% endif %}
-        {% if 'gerencial.ver' in permissoes %}<a href="{% url 'visao_geral' %}" {% if area == 'gerencial' %}class="ativo"{% endif %}>Visão geral</a>{% endif %}
-        {% if 'fornecimentos.ver' in permissoes %}<a href="{% url 'distribuir' %}" {% if area == 'fornecimentos' %}class="ativo"{% endif %}>Fornecimentos</a>{% endif %}
-        {% if 'recibos.ver' in permissoes %}<a href="{% url 'recibos' %}" {% if area == 'recibos' %}class="ativo"{% endif %}>Recibos</a>{% endif %}
-        {% if 'financeiro.ver' in permissoes %}<a href="{% url 'financeiro' %}" {% if area == 'financeiro' %}class="ativo"{% endif %}>Financeiro</a>{% endif %}
-        {% if 'fiscal.ver' in permissoes %}<a href="{% url 'fiscal_notas' %}" {% if area == 'fiscal' %}class="ativo"{% endif %}>Notas fiscais</a>{% endif %}
-        {% if 'assembleias.ver' in permissoes %}<a href="{% url 'encontros' %}" {% if area == 'assembleias' %}class="ativo"{% endif %}>Atas e assembleias</a>{% endif %}
-        {% if 'atendimento.ver' in permissoes %}<a href="{% url 'solicitacoes' %}" {% if area == 'atendimento' %}class="ativo"{% endif %}>Atendimento{% if novidades_atendimento %} ({{ novidades_atendimento }}){% endif %}</a>{% endif %}
-        {% if 'cooperados.ver' in permissoes %}<a href="{% url 'cooperados_lista' %}" {% if area == 'cooperados' %}class="ativo"{% endif %}>Cooperados</a>{% endif %}
-        {% if 'caderno.ver' in permissoes %}<a href="{% url 'caderno' %}" {% if area == 'caderno' %}class="ativo"{% endif %}>Caderno de campo</a>{% endif %}
-        {% if 'trator.ver' in permissoes %}<a href="{% url 'trator' %}" {% if area == 'trator' %}class="ativo"{% endif %}>Trator{% if trator_novidades %} ({{ trator_novidades }}){% endif %}</a>{% endif %}
-        {% if 'pedidos' in permissoes %}<a href="{% url 'clientes_lista' %}" {% if aba and not area %}class="ativo"{% endif %}>Cadastros</a>{% endif %}
-        {% if 'auditoria' in permissoes %}<a href="{% url 'auditoria' %}" {% if nome == 'auditoria' %}class="ativo"{% endif %}>Auditoria</a>{% endif %}
-      {% elif perfil_usuario == 'cooperado' %}
-        <a href="{% url 'portal' %}" {% if nome == 'portal' %}class="ativo"{% endif %}>Início</a>
-        <a href="{% url 'meus_fornecimentos' %}" {% if nome == 'meus_fornecimentos' %}class="ativo"{% endif %}>Pedidos</a>
-        <a href="{% url 'minhas_notas' %}" {% if nome == 'minhas_notas' %}class="ativo"{% endif %}>Notas fiscais</a>
-        <a href="{% url 'meu_extrato' %}" {% if nome == 'meu_extrato' %}class="ativo"{% endif %}>Extrato</a>
-        <a href="{% url 'minhas_solicitacoes' %}" {% if nome == 'minhas_solicitacoes' or nome == 'minha_solicitacao' %}class="ativo"{% endif %}>Solicitações{% if novas_respostas %} ({{ novas_respostas }}){% endif %}</a>
-        <a href="{% url 'meu_caderno' %}" {% if nome == 'meu_caderno' or nome == 'meu_ciclo' %}class="ativo"{% endif %}>Caderno de campo</a>
-        <a href="{% url 'meus_servicos' %}" {% if nome == 'meus_servicos' or nome == 'meu_servico' %}class="ativo"{% endif %}>Trator{% if trator_novidades %} ({{ trator_novidades }}){% endif %}</a>
-        <a href="{% url 'meus_avisos' %}" {% if nome == 'meus_avisos' %}class="ativo"{% endif %}>Avisos{% if avisos_a_confirmar %} ({{ avisos_a_confirmar }}){% endif %}</a>
-        <a href="{% url 'meu_cadastro' %}" {% if nome == 'meu_cadastro' %}class="ativo"{% endif %}>Meu cadastro</a>
-      {% else %}
-        <a href="{% url 'painel' %}" {% if nome == 'painel' %}class="ativo"{% endif %}>Fazer pedido</a>
-        <a href="{% url 'historico' %}" {% if nome == 'historico' %}class="ativo"{% endif %}>Meus pedidos</a>
-      {% endif %}
-      <a href="{% url 'trocar_senha' %}" {% if nome == 'trocar_senha' %}class="ativo"{% endif %}>Minha senha</a>
-      {% endwith %}
-      <form method="post" action="{% url 'logout' %}">
-        {% csrf_token %}
-        <button type="submit" class="sair">Sair</button>
-      </form>
-    </nav>
-  </div>
-</header>
+<header class="topo"><div class="topo-interno">
+  <button type="button" class="menu-botao" aria-expanded="false" aria-controls="menu">☰ Menu</button>
+  <a class="marca-publica" href="{% url 'inicio' %}"><span class="conferencia-marca" aria-hidden="true">{% include 'pedidos/marca.html' %}</span>COOPEMA</a>
+  <div class="topo-usuario"><strong>{% if user.cliente %}{{ user.cliente }}{% elif user.cooperado %}{{ user.cooperado }}{% else %}{{ user.get_full_name|default:user.username }}{% endif %}</strong><span>{{ nome_perfil|default:"Escola" }}</span></div>
+  <a href="{% url 'trocar_senha' %}" class="conta-topo">Minha senha</a>
+  <form method="post" action="{% url 'logout' %}" class="logout-modelo">{% csrf_token %}<button type="submit" class="sair">Sair</button></form>
+</div></header>
+<button type="button" class="fundo-menu" aria-label="Fechar menu" tabindex="-1" hidden></button>
+<aside class="menu-lateral" aria-label="Menu principal" id="painel-menu">
+ <button type="button" class="menu-fechar">Fechar menu ×</button>
+ <nav class="menu" id="menu" aria-label="Tarefas da cooperativa">
+ {% for grupo in layout.grupos %}<section><h2>{{ grupo.titulo }}</h2>{% for item in grupo.itens %}<a href="{{ item.href }}" {% if item.ativo %}class="ativo" aria-current="page"{% endif %}><span aria-hidden="true" class="sinal-menu">{% include 'pedidos/marca-menu.html' %}</span>{{ item.titulo }}</a>{% endfor %}</section>{% endfor %}
+ </nav>
+ <div class="menu-rodape"><a href="{% url 'trocar_senha' %}">Minha senha</a><p>Cultivando cooperação.<br>Organizando o dia a dia.</p></div>
+</aside>
 {% endif %}
-
-<main>
-  {% if messages %}
-  <ul class="mensagens">
-    {% for message in messages %}
-    <li class="msg msg-{{ message.tags|default:'info' }}">{{ message }}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
+<main id="conteudo" class="conteudo-nativo" tabindex="-1">
+  {% if messages %}<ul class="mensagens">{% for message in messages %}<li class="msg msg-{{ message.tags|default:'info' }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
   {% block content %}{% endblock %}
 </main>
-
-<footer>COOPEMA — Cooperativa dos Pequenos Produtores de Morungava · O Pequeno Produtor Unido, É Mais Forte!</footer>
-
-<script>
-(function () {
-  var botao = document.querySelector('.menu-botao');
-  if (!botao) return;
-  botao.addEventListener('click', function () {
-    var menu = document.getElementById('menu');
-    var aberto = menu.classList.toggle('aberto');
-    botao.setAttribute('aria-expanded', aberto);
-  });
-})();
-</script>
-{% if user.is_staff or perfil_usuario == 'cooperado' %}<script src="{% static 'pedidos/fila-nucleo.js' %}"></script>
-<script src="{% static 'pedidos/fila.js' %}"></script>{% endif %}
+<footer class="rodape-nativo">COOPEMA — Cooperativa dos Pequenos Produtores de Morungava · O Pequeno Produtor Unido, É Mais Forte!</footer>
+{% if user.is_authenticated %}<nav class="atalhos-modelo" aria-label="Atalhos da rotina">{% for item in layout.mobile %}{% if item.href == '#menu' %}<button type="button" class="abrir-menu" aria-expanded="false" aria-controls="menu">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></button>{% else %}<a href="{{ item.href }}">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></a>{% endif %}{% endfor %}</nav>{% endif %}
+<script src="{% static 'pedidos/modelo-nativo.js' %}"></script>
+{% if user.is_staff or perfil_usuario == 'cooperado' %}<script src="{% static 'pedidos/fila-nucleo.js' %}"></script><script src="{% static 'pedidos/fila.js' %}"></script>{% endif %}
 <script src="{% static 'pedidos/app.js' %}"></script>
 {% block scripts %}{% endblock %}
-</body>
-</html>
+</body></html>

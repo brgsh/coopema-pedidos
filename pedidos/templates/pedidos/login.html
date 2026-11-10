@@ -1,42 +1,6 @@
-{% load static %}<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Acesso — COOPEMA</title>
-  <link rel="stylesheet" href="{% static 'pedidos/estilo.css' %}">
-  <style>
-    body { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem 1rem; }
-    .login-box { background: #fff; border: 1px solid var(--border); border-top: 3px solid var(--marrom); border-radius: var(--radius); padding: 2.5rem 2rem; width: 100%; max-width: 380px; box-shadow: 0 2px 8px rgba(0,0,0,0.07); }
-    .login-logo { display: block; margin: 0 auto 1.25rem; width: 100%; max-width: 230px; height: auto; }
-    .login-nome { text-align: center; font-size: 1rem; color: var(--marrom); font-weight: bold; margin-bottom: 0.25rem; }
-    .login-slogan { text-align: center; font-family: var(--sans); font-size: 14px; letter-spacing: .03em; color: var(--muted); margin-bottom: 1.75rem; }
-    .login-box input { margin-bottom: 1.1rem; }
-    .login-box .btn { width: 100%; margin-top: 0.5rem; }
-  </style>
-</head>
-<body>
-  <div class="login-box">
-    <img src="{% static 'pedidos/logo-completa.jpg' %}" alt="COOPEMA" class="login-logo">
-    <p class="login-slogan">Sistema de Pedidos</p>
-
-    {% if form.errors %}
-      <div class="msg msg-error" style="margin-bottom:1.25rem;">Usuário ou senha inválidos.</div>
-    {% endif %}
-    {% for message in messages %}
-      <div class="msg msg-error" style="margin-bottom:1.25rem;">{{ message }}</div>
-    {% endfor %}
-
-    <form method="post">
-      {% csrf_token %}
-      <label for="id_username">Usuário</label>
-      <input type="text" id="id_username" name="username" autocomplete="username" autocapitalize="none" autofocus required value="{{ form.username.value|default:'' }}">
-      <label for="id_password">Senha</label>
-      <input type="password" id="id_password" name="password" autocomplete="current-password" required>
-      <input type="hidden" name="next" value="{{ next }}">
-      <button type="submit" class="btn btn-primary">Entrar</button>
-    </form>
-  </div>
-  <footer>Sistema de Pedidos COOPEMA</footer>
-</body>
-</html>
+{% load static %}<!DOCTYPE html><html lang="pt-br"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#204734"><title>Acesso — COOPEMA</title><link rel="stylesheet" href="{% static 'pedidos/estilo.css' %}"><link rel="stylesheet" href="{% static 'pedidos/modelo-global.css' %}"></head><body class="modelo-coopema acesso-modelo" data-layout="conferencia-integral-v1">
+<a class="marca-publica" href="{% url 'inicio' %}"><span class="conferencia-marca">{% include 'pedidos/marca.html' %}</span><span class="marca-nome">COOPEMA<small>Cooperativa dos Pequenos Produtores de Morungava</small></span></a>
+<main class="card login-nativo"><div class="auth-hero"><h1>Bem-vindo à COOPEMA</h1><p>Entre com seu usuário e senha para continuar.</p></div>
+{% if form.errors %}<div class="alert erro" role="alert">Usuário ou senha inválidos.</div>{% endif %}{% for message in messages %}<div class="alert erro" role="alert">{{ message }}</div>{% endfor %}
+<form method="post">{% csrf_token %}<label for="id_username">Usuário<input type="text" id="id_username" name="username" autocomplete="username" autocapitalize="none" autofocus required value="{{ form.username.value|default:'' }}"></label><label for="id_password">Senha<input type="password" id="id_password" name="password" autocomplete="current-password" required></label><input type="hidden" name="next" value="{{ next }}"><button type="submit" class="btn btn-primary">Entrar</button></form>
+</main><footer>COOPEMA · Seu trabalho, em um só lugar</footer></body></html>

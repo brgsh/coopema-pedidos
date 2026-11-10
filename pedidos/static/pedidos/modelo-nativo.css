@@ -1,0 +1,61 @@
+.nativo-coopema{display:grid;grid-template-columns:175px minmax(0,1fr);grid-template-rows:auto 1fr auto;min-height:100dvh;margin:0;border:1px solid var(--rule);border-radius:16px;align-items:stretch}
+.nativo-coopema .topo{grid-column:1/-1;grid-row:1;position:static;background:var(--paper);border-bottom:1px solid var(--rule);box-shadow:none;color:var(--ink)}
+.nativo-coopema .topo-interno{max-width:none;min-height:60px;padding:8px 17px;gap:12px}
+.nativo-coopema .topo .marca-publica{width:auto;max-width:none;font-size:15px;font-weight:750;flex:none}
+.nativo-coopema .topo-usuario{display:grid;margin-left:auto;text-align:right;font-size:12px;color:var(--dim);min-width:0}
+.nativo-coopema .topo-usuario strong{color:var(--ink);overflow-wrap:anywhere}
+.nativo-coopema .logout-modelo{margin:0}.nativo-coopema .conta-topo{font-size:12px}
+.nativo-coopema .menu-lateral{grid-row:2/4;grid-column:1;background:var(--paper);border-right:1px solid var(--rule);padding:14px 10px;min-width:0;display:flex;flex-direction:column}
+.nativo-coopema .menu{display:block;padding:0;width:auto}
+.nativo-coopema .menu section{margin:0 0 11px}
+.nativo-coopema .menu h2{padding:7px 9px 4px;font:700 11px/1.45 system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--dim);margin:0}
+.nativo-coopema .menu a{display:flex;gap:8px;align-items:center;min-height:34px;padding:8px 9px;font-size:12px;line-height:1.45;letter-spacing:0;color:var(--dim);border-radius:8px;text-decoration:none;overflow-wrap:anywhere}
+.nativo-coopema .menu .sinal-menu{display:flex;flex:none;width:16px}
+.nativo-coopema .menu a.ativo,.nativo-coopema .menu a:hover{color:var(--forest);background:var(--mint);font-weight:750}
+.nativo-coopema .menu-rodape{margin-top:auto;padding:16px 9px;color:var(--dim);font-size:11px}
+.nativo-coopema .menu-rodape a{display:flex;align-items:center;min-height:44px;text-decoration:none}
+.nativo-coopema .conteudo-nativo{grid-column:2;grid-row:2;max-width:none;width:100%;margin:0;padding:clamp(12px,2.3vw,24px);min-width:0;background:var(--base)}
+.nativo-coopema .rodape-nativo{grid-column:2;grid-row:3;padding:12px 24px;text-align:left;font-size:11px;color:var(--dim);background:var(--base)}
+.nativo-coopema .menu-botao,.nativo-coopema .menu-fechar,.nativo-coopema .atalhos-modelo,.nativo-coopema .fundo-menu{display:none}
+.pular-conteudo{position:fixed;left:12px;top:-120px;z-index:100;padding:12px;background:var(--paper);color:var(--forest)}.pular-conteudo:focus{top:12px}
+.nativo-coopema :is(.indicadores,.indicadores-grid){gap:8px;margin:12px 0}
+.nativo-coopema .indicador{padding:10px;border-radius:10px;border:1px solid var(--rule);box-shadow:none;background:var(--paper)}
+.nativo-coopema .indicador .valor{font-size:21px;color:var(--ink);font-weight:700;font-family:inherit}
+.nativo-coopema .indicador .rotulo-ind{font-size:11px;color:var(--dim)}
+.nativo-coopema .card-tabela{padding:0}
+.nativo-coopema .tabela{overflow-x:auto;max-width:100%;min-width:0;overscroll-behavior-x:contain}
+.nativo-coopema .tabela table{width:max-content;min-width:100%;font-size:12px}
+.nativo-coopema .tabela :is(th,td){padding:10px 12px;max-width:300px;min-width:90px}
+.nativo-coopema .tabela th{white-space:normal;text-transform:none;letter-spacing:0;font-size:11px;color:var(--dim);background:var(--base)}
+.nativo-coopema .tabela .acoes-celula{position:sticky;right:0;background:var(--paper)}
+.nativo-coopema :is(.btn,.botoes>a){display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.nativo-coopema .grade-form{gap:12px}.nativo-coopema .campo{min-width:0}
+.nativo-coopema .cabecalho p{font-size:12px;margin-top:5px}
+.nativo-coopema :is(main>h1,main>.card>h1){background:var(--head);color:var(--head-ink);padding:20px;border-radius:13px;margin-bottom:12px}
+.nativo-coopema .sem-sessao .conteudo-nativo{grid-column:1/-1}
+@media(max-width:740px){
+ html{scroll-padding-bottom:100px}
+ .nativo-coopema{display:block}
+ .nativo-coopema .topo-interno{padding:8px 11px;flex-wrap:wrap;gap:8px}
+ .nativo-coopema .topo-usuario{order:5;flex-basis:100%;text-align:left;display:flex;gap:8px;font-size:11px;margin:0;padding-left:51px}
+ .nativo-coopema .conta-topo{display:none}
+ .nativo-coopema .logout-modelo{margin-left:auto}
+ .nativo-coopema .menu-botao{display:inline-flex;margin:0;font-size:11px}
+ .js .nativo-coopema .menu-lateral{display:none;position:fixed;inset:0 auto 0 0;width:min(88vw,330px);height:100dvh;max-height:100dvh;overflow-y:auto;z-index:52;padding:16px;background:var(--paper);box-shadow:20px 0 50px #152a2030}
+ .js .nativo-coopema .menu-lateral.aberto{display:flex}
+ .nativo-coopema .menu{display:block;width:100%}
+ .nativo-coopema .menu a{min-height:44px}
+ .nativo-coopema .menu-fechar{display:flex;width:100%;min-height:44px;margin-bottom:10px}
+ .nativo-coopema .fundo-menu:not([hidden]){display:block;position:fixed;inset:0;width:100%;height:100%;z-index:51;border:0;border-radius:0;background:#152a2070}
+ .nativo-coopema .conteudo-nativo{padding:12px 12px 100px;margin:0;max-width:none}
+ .nativo-coopema .rodape-nativo{padding:12px 12px 100px}
+ .nativo-coopema .atalhos-modelo{display:flex;position:fixed;inset:auto 0 0;z-index:40;background:var(--paper);border-top:1px solid var(--rule);padding:7px 6px calc(7px + env(safe-area-inset-bottom,0px));gap:3px}
+ .nativo-coopema .atalhos-modelo>*{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:58px;padding:5px 2px;border:0;background:var(--paper);text-decoration:none;color:var(--dim);font-size:10px;line-height:1.3;border-radius:9px;text-align:center}
+ .nativo-coopema .grade-form{grid-template-columns:minmax(0,1fr)}
+ .nativo-coopema :is(a,button,input,select,textarea,summary){scroll-margin-block:12px}
+}
+@media print{.nativo-coopema{display:block;border:0}.nativo-coopema :is(.topo,.menu-lateral,.atalhos-modelo,.fundo-menu,.rodape-nativo){display:none!important}.nativo-coopema .conteudo-nativo{padding:0}.nativo-coopema :is(main>h1,main>.card>h1){padding:0;background:white;color:black}}
+
+.nativo-coopema .menu a{font-weight:400}
+.nativo-coopema .menu a.ativo,.nativo-coopema .menu a:hover{font-weight:750}
+.nativo-coopema.sem-sessao :is(.conteudo-nativo,.rodape-nativo){grid-column:1/-1}

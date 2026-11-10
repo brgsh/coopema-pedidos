@@ -1,4 +1,4 @@
-/* Fonte visual aprovada: pedido-aprovado.md. Restrito à Conferência por data. */
+/* Fonte visual aprovada: pedido-aprovado.md. Referência da Conferência por data. */
 
     #coopema-conferencia{color-scheme:light dark;--paper:light-dark(#fffefb,#1d2822);--base:light-dark(#f3f6f1,#151e19);--ink:light-dark(#182b21,#eaf3eb);--dim:light-dark(#506657,#b0c2b4);--rule:light-dark(#d7e2d7,#3b4b40);--forest:light-dark(#204734,#aee3ba);--on-forest:light-dark(#fffefb,#15281c);--mint:light-dark(#e1eee3,#2d4636);--amber:light-dark(#f9edd4,#49391f);--amber-ink:light-dark(#67440d,#f4d39c);--neutral:light-dark(#eaf0f3,#303e45);--neutral-ink:light-dark(#354d59,#ccdee7);--head:light-dark(#214634,#203b2b);--head-ink:light-dark(#f1f8ef,#edf7ec);--head-sub:light-dark(#d0e4d2,#c9dfcc);font:14px/1.45 system-ui,sans-serif;color:var(--ink)}
     #coopema-conferencia *{box-sizing:border-box}
@@ -72,7 +72,7 @@
     }
     @media(pointer:coarse){#coopema-conferencia button,#coopema-conferencia select{min-height:44px}}
 
-/* Shell autenticado; apenas a rota principal de Recibos. */
+/* Shell autenticado compartilhado por todas as páginas Next.js. */
 .conferencia-exata{--forest:#204734;--ink:#182b21;--muted:#506657;--line:#d7e2d7;--cream:#f3f6f1;--selection:#e1eee3;background:#fffefb;border:1px solid var(--line);border-radius:16px;min-height:100dvh;color:var(--ink)}
 .conferencia-exata .topbar{min-height:60px;padding:7.5px 17px;gap:12px;background:#fffefb}
 .conferencia-exata .top-brand{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:750;letter-spacing:.08em;color:var(--ink)}

@@ -11,6 +11,7 @@ import FilaAparelho,{EstadoFila} from './fila-aparelho';
 import CadastrosGerais from './cadastros-gerais';
 import Icone from './icone';
 import Sinal from './recibos-icone';
+import {EstadoPublico} from './modelo-publico';
 import {prepararOffline,ativarFila} from '../lib/offline';
 import TarefasRecibos from './recibos-tarefas';
 import {NavegacaoRecibos} from './recibos-comum';
@@ -36,7 +37,7 @@ export default function Workspace({ recibos = false, login = false, senha = fals
   const painel=useRef<HTMLElement>(null),abridor=useRef<HTMLButtonElement|null>(null);
   function fecharMenu(){setMenu(false);requestAnimationFrame(()=>abridor.current?.focus());}
   function abrirMenu(e:React.MouseEvent<HTMLButtonElement>){abridor.current=e.currentTarget;setMenu(v=>!v);}
-  useEffect(()=>{const atualizar=()=>{setPath(location.pathname);setEstreita(matchMedia(recibos?'(max-width: 740px)':'(max-width: 800px)').matches);};atualizar();addEventListener('popstate',atualizar);addEventListener('resize',atualizar);return()=>{removeEventListener('popstate',atualizar);removeEventListener('resize',atualizar);};},[recibos]);
+  useEffect(()=>{const atualizar=()=>{setPath(location.pathname);setEstreita(matchMedia('(max-width: 740px)').matches);};atualizar();addEventListener('popstate',atualizar);addEventListener('resize',atualizar);return()=>{removeEventListener('popstate',atualizar);removeEventListener('resize',atualizar);};},[]);
   useEffect(()=>{if(!menu||!estreita)return;const foco=document.activeElement as HTMLElement,prev=document.body.style.overflow;document.body.style.overflow='hidden';painel.current?.querySelector<HTMLButtonElement>('button')?.focus();const tecla=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();fecharMenu();}if(e.key==='Tab'){const all=Array.from(painel.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled])')||[]).filter(e=>e.getClientRects().length);const first=all[0],last=all[all.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};addEventListener('keydown',tecla);return()=>{document.body.style.overflow=prev;removeEventListener('keydown',tecla);if(foco?.isConnected)foco.focus();};},[menu,estreita]);
   const carregar = useCallback(async () => {
     try {
@@ -95,18 +96,18 @@ export default function Workspace({ recibos = false, login = false, senha = fals
     finally { setOcupado(false); }
   }
   const aviso = erro && <div ref={mensagem} tabIndex={-1} role="alert" className="alert erro">{erro}{Object.entries(campos).map(([k,v]) => <p key={k}>{v.join(' ')}</p>)}<button onClick={() => {setEsperando(true); setErro(''); carregar();}}>Tentar novamente</button></div>;
-  if (esperando) return <main className="login"><p role="status">Abrindo seu espaço de trabalho…</p></main>;
-  if (anonimo || (senha && ctx)) return <main className="login">
-    <a className="brand" href="/app/">COOPEMA<span>Cooperativa dos Pequenos Produtores de Morungava</span></a>
-    <section className="card"><span className="eyebrow">Seu trabalho, em um só lugar</span><h1>{senha ? 'Minha senha' : 'Bem-vindo à COOPEMA'}</h1>
-      <p>{senha ? 'Informe sua senha atual e escolha a nova senha.' : 'Entre com o mesmo usuário e senha do sistema.'}</p>{aviso}
+  if (esperando) return <main className="login modelo-coopema acesso-modelo"><a className="brand marca-publica" href="/app/"><span className="conferencia-marca"><Sinal nome="sprout"/></span>COOPEMA</a><p className="card" role="status">Abrindo seu espaço de trabalho…</p></main>;
+  if (anonimo || (senha && ctx)) return <main className="login modelo-coopema acesso-modelo">
+    <a className="brand marca-publica" href="/app/"><span className="conferencia-marca"><Sinal nome="sprout"/></span><span className="marca-nome">COOPEMA<small>Cooperativa dos Pequenos Produtores de Morungava</small></span></a>
+    <section className="card"><div className="auth-hero"><span className="eyebrow">Seu trabalho, em um só lugar</span><h1>{senha ? 'Minha senha' : 'Bem-vindo à COOPEMA'}</h1>
+      <p>{senha ? 'Informe sua senha atual e escolha a nova senha.' : 'Entre com o mesmo usuário e senha do sistema.'}</p></div>{aviso}
       <form onSubmit={autenticar}>
         {(senha ? [['old_password','Senha atual','current-password'],['new_password1','Nova senha','new-password'],['new_password2','Repita a nova senha','new-password']] : [['username','Usuário','username'],['password','Senha','current-password']]).map(([name,label,complete]) => <label key={name}>{label}<input name={name} type={name==='username'?'text':'password'} autoComplete={complete} required maxLength={name==='username'?150:256} /></label>)}
         <button className="primary" disabled={ocupado || !csrf}>{ocupado?'Aguarde…':senha?'Salvar senha':'Entrar'}</button>
       </form>{senha && <a href="/app/">Voltar</a>}
     </section><p className="ambiente">Acesso seguro ao sistema COOPEMA</p>
   </main>;
-  if (!ctx) return <main className="login">{aviso || <p role="status">Verificando sua sessão…</p>}</main>;
+  if (!ctx) return <EstadoPublico titulo="Não foi possível abrir sua sessão" descricao="Confira sua conexão e tente novamente.">{aviso || <p role="status">Verificando sua sessão…</p>}</EstadoPublico>;
   const todos=ctx.menu.flatMap(g=>g.itens),exato=todos.filter(i=>i.href!=='/app/'&&path.startsWith(i.href.split('?')[0])).sort((a,b)=>b.href.length-a.href.length)[0]?.href;
   const cadastroAberto=path.startsWith('/app/pedidos/cadastros/')&&!path.startsWith('/app/pedidos/cadastros/equipe/')||path.startsWith('/app/administracao/');
   const selecionado=exato||(cadastroAberto?todos.find(i=>i.href==='/app/cadastros/')?.href:todos.find(i=>i.href!=='/app/'&&i.href.split('/')[2]===path.split('/')[2])?.href);
@@ -114,18 +115,18 @@ export default function Workspace({ recibos = false, login = false, senha = fals
   const grupo=ctx.menu.find(g=>g.itens.some(i=>i.href===selecionado));
   const navegacao=ctx.mobile||[{titulo:'Início',href:'/app/',icone:'inicio'},{titulo:'Menu',href:'#menu',icone:'menu'}];
   const expirar=()=>{setCtx(null);setAnonimo(true);carregar();};
-  return <div className={"workspace"+(recibos?" conferencia-exata":"")} data-interface="layout-aprovado-v1">
+  return <div className="workspace conferencia-exata modelo-coopema" data-layout="conferencia-integral-v1" data-interface="layout-aprovado-v1">
     <a href="#conteudo" className="skip">Pular para o conteúdo</a>
     {menu&&estreita&&<button className="nav-backdrop" onClick={fecharMenu} aria-label="Fechar menu" tabIndex={-1}/>}
     <aside ref={painel} className={'sidebar '+(menu?'aberto':'')} id="menu-principal" role={menu&&estreita?'dialog':undefined} aria-modal={menu&&estreita?true:undefined} aria-label="Menu principal">
       <div className="nav-brand"><a className="brand" href="/app/">COOPEMA<span>O pequeno produtor unido é mais forte.</span></a><button className="nav-close" onClick={fecharMenu}>Fechar menu <span aria-hidden="true">×</span></button></div>
-      <nav id="navegacao" aria-label="Tarefas da cooperativa">{ctx.menu.map(g=><section key={g.titulo}><h2>{g.titulo}</h2>{g.itens.map(i=><a key={i.href} href={i.href} aria-current={i.href===(selecionado||(path==='/app/'||path==='/app'?'/app/':null))?'page':undefined}>{recibos&&['pedidos','entregas','documentos','cooperados','trator'].includes(i.icone||'')?<Sinal nome={i.href==='/app/recibos/'?'receipt-text':({pedidos:'shopping-basket',entregas:'handshake',documentos:'file-text',cooperados:'users',trator:'tractor'} as Record<string,string>)[i.icone||'']}/>:<Icone nome={i.icone}/>}<span>{i.titulo}</span>{i.interface==='atual'&&<span className="sr-only"> — interface anterior</span>}</a>)}</section>)}</nav>
+      <nav id="navegacao" aria-label="Tarefas da cooperativa">{ctx.menu.map(g=><section key={g.titulo}><h2>{g.titulo}</h2>{g.itens.map(i=><a key={i.href} href={i.href} aria-current={i.href===(selecionado||(path==='/app/'||path==='/app'?'/app/':null))?'page':undefined}>{['pedidos','entregas','documentos','cooperados','trator'].includes(i.icone||'')?<Sinal nome={i.href==='/app/recibos/'?'receipt-text':({pedidos:'shopping-basket',entregas:'handshake',documentos:'file-text',cooperados:'users',trator:'tractor'} as Record<string,string>)[i.icone||'']}/>:<Icone nome={i.icone}/>}<span>{i.titulo}</span>{i.interface==='atual'&&<span className="sr-only"> — interface anterior</span>}</a>)}</section>)}</nav>
       <div className="sidebar-foot"><a href="/app/conta/"><Icone nome="conta"/>Minha conta</a><p>Cultivando cooperação.<br/>Organizando o dia a dia.</p></div>
     </aside>
     <div className="content" inert={menu&&estreita?true:undefined}><header className="topbar">
       <button className="menu-button" aria-expanded={menu} aria-controls="menu-principal" onClick={abrirMenu}><Icone nome="menu"/>Menu</button>
-      <a className="top-brand brand" href="/app/">{recibos&&<span className="conferencia-marca"><Sinal nome="sprout"/></span>}COOPEMA</a><span className="env-dot">Sistema COOPEMA</span>
-      {recibos&&<span className="conferencia-avatar" aria-hidden="true">{ctx.usuario.nome.slice(0,1).toLocaleUpperCase('pt-BR')}</span>}<div className="account"><strong>{ctx.usuario.nome}</strong><span>{ctx.usuario.perfil==='cliente'?'Escola':ctx.usuario.perfil_nome}</span></div><a className="account-options" href="/app/conta/" aria-label="Opções da conta"><Icone nome="conta"/><span>Conta</span></a><button className="signout" disabled={ocupado} onClick={sair}>Sair</button>
+      <a className="top-brand brand" href="/app/">{<span className="conferencia-marca"><Sinal nome="sprout"/></span>}COOPEMA</a><span className="env-dot">Sistema COOPEMA</span>
+      {<span className="conferencia-avatar" aria-hidden="true">{ctx.usuario.nome.slice(0,1).toLocaleUpperCase('pt-BR')}</span>}<div className="account"><strong>{ctx.usuario.nome}</strong><span>{ctx.usuario.perfil==='cliente'?'Escola':ctx.usuario.perfil_nome}</span></div><a className="account-options" href="/app/conta/" aria-label="Opções da conta"><Icone nome="conta"/><span>Conta</span></a><button className="signout" disabled={ocupado} onClick={sair}>Sair</button>
     </header><main id="conteudo" className="main" tabIndex={-1}>{aviso}<EstadoFila ctx={ctx}/>
       {!recibos&&path!=='/app/'&&path!=='/app'&&<nav className="breadcrumb" aria-label="Localização"><a href="/app/">Início</a><span aria-hidden="true">/</span><span>{conta?'Minha conta':fila?'Fila do aparelho':cadastros?'Cadastros gerais':grupo?.titulo||'Tarefas da cooperativa'}</span></nav>}
       {tarefa&&<NavegacaoRecibos contexto={ctx}/>}

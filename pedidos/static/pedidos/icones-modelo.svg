@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg"><symbol id="inicio" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10"/></symbol><symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="conta" viewBox="0 0 24 24"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2"/></symbol><symbol id="pedidos" viewBox="0 0 24 24"><path xmlns="http://www.w3.org/2000/svg" d="m15 11-1 9" />
+  <path xmlns="http://www.w3.org/2000/svg" d="m19 11-4-7" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M2 11h20" />
+  <path xmlns="http://www.w3.org/2000/svg" d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M4.5 15.5h15" />
+  <path xmlns="http://www.w3.org/2000/svg" d="m5 11 4-7" />
+  <path xmlns="http://www.w3.org/2000/svg" d="m9 11 1 9" />
+</symbol><symbol id="documentos" viewBox="0 0 24 24"><path xmlns="http://www.w3.org/2000/svg" d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M10 9H8" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M16 13H8" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M16 17H8" />
+</symbol><symbol id="entregas" viewBox="0 0 24 24"><path xmlns="http://www.w3.org/2000/svg" d="m11 17 2 2a1 1 0 1 0 3-3" />
+  <path xmlns="http://www.w3.org/2000/svg" d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" />
+  <path xmlns="http://www.w3.org/2000/svg" d="m21 3 1 11h-2" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M3 4h8" />
+</symbol><symbol id="financeiro" viewBox="0 0 24 24"><path d="M3 5h18v15H3zM3 9h18M15 14h3"/></symbol><symbol id="cooperados" viewBox="0 0 24 24"><path xmlns="http://www.w3.org/2000/svg" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+  <circle xmlns="http://www.w3.org/2000/svg" cx="9" cy="7" r="4" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M22 21v-2a4 4 0 0 0-3-3.87" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M16 3.13a4 4 0 0 1 0 7.75" />
+</symbol><symbol id="assembleias" viewBox="0 0 24 24"><path d="M3 21h18M5 21V10M10 21V10M15 21V10M20 21V10M2 8l10-6 10 6z"/></symbol><symbol id="caderno" viewBox="0 0 24 24"><path d="M4 4h7v17H4zM11 4h9v17h-9M7 8h1M14 8h3M14 12h3"/></symbol><symbol id="trator" viewBox="0 0 24 24"><path xmlns="http://www.w3.org/2000/svg" d="m10 11 11 .9a1 1 0 0 1 .8 1.1l-.665 4.158a1 1 0 0 1-.988.842H20" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M16 18h-5" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M18 5a1 1 0 0 0-1 1v5.573" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M3 4h8.129a1 1 0 0 1 .99.863L13 11.246" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M4 11V4" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M7 15h.01" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M8 10.1V4" />
+  <circle xmlns="http://www.w3.org/2000/svg" cx="18" cy="18" r="2" />
+  <circle xmlns="http://www.w3.org/2000/svg" cx="7" cy="15" r="5" />
+</symbol><symbol id="fila" viewBox="0 0 24 24"><path d="M4 5h11M4 11h11M4 17h7M18 9v12M15 18l3 3 3-3"/></symbol><symbol id="cadastro" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 9h8M12 5v8M8 16h8"/></symbol><symbol id="auditoria" viewBox="0 0 24 24"><path d="M10 17a7 7 0 1 1 0-14 7 7 0 0 1 0 14ZM15 15l6 6M7 10l2 2 4-4"/></symbol><symbol id="gestao" viewBox="0 0 24 24"><path d="M4 21V11h4v10M10 21V5h4v16M16 21V2h4v19"/></symbol><symbol id="atendimento" viewBox="0 0 24 24"><path d="M3 4h18v13H8l-5 4zM7 8h10M7 12h6"/></symbol><symbol id="lista" viewBox="0 0 24 24"><path d="M8 5h12M8 12h12M8 19h12M3 5h1M3 12h1M3 19h1"/></symbol><symbol id="recibos" viewBox="0 0 24 24"><path xmlns="http://www.w3.org/2000/svg" d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M14 8H8" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M16 12H8" />
+  <path xmlns="http://www.w3.org/2000/svg" d="M13 16H8" />
+</symbol></svg>

@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#5C3A1E">
+  <meta name="theme-color" content="#204734">
   <title>Sem internet — COOPEMA</title>
   <link rel="stylesheet" href="{% static 'pedidos/estilo.css' %}">
+  <link rel="stylesheet" href="{% static 'pedidos/modelo-global.css' %}">
 </head>
-<body>
-<main>
-  <div class="card" style="margin-top:2rem;">
+<body class="modelo-coopema acesso-modelo" data-layout="conferencia-integral-v1">
+<a class="marca-publica" href="/app/"><span class="conferencia-marca">{% include 'pedidos/marca.html' %}</span>COOPEMA</a><main class="card offline-modelo">
+  <div class="estado-publico-conteudo">
     <h1 style="margin-bottom:.5rem;">Sem internet</h1>
     <p>Esta página precisa de internet. Os registros do trator feitos neste celular continuam guardados e são enviados quando o sinal voltar.</p>
     <p class="discreto" style="margin-top:.75rem;">Para registrar o serviço sem sinal, use a tela do serviço que você abriu antes, ainda com internet (botão Iniciar ou Continuar na agenda do trator).</p>

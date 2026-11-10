@@ -11,7 +11,7 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
   const [local,setLocal]=useState<Local|null>(null),[dados,setDados]=useState<Registro|null>(null);
   const [query,setQuery]=useState(''),[erro,setErro]=useState(''),[mensagem,setMensagem]=useState(''),[epoch,setEpoch]=useState(0);
   const alerta=useRef<HTMLDivElement>(null);
-  useEffect(()=>{const ler=()=>{const parts=location.pathname.replace('/app/recibos/','').split('/').filter(Boolean);setLocal({recurso:parts[0],id:parts[1],query:location.search});};ler();window.addEventListener('popstate',ler);return()=>window.removeEventListener('popstate',ler);},[]);
+  useEffect(()=>{const ler=()=>{setQuery(location.search);const parts=location.pathname.replace('/app/recibos/','').split('/').filter(Boolean);setLocal({recurso:parts[0],id:parts[1],query:location.search});};ler();window.addEventListener('popstate',ler);return()=>window.removeEventListener('popstate',ler);},[]);
   useEffect(()=>{
     if(!local)return;if(!nomes[local.recurso]){setErro('Tarefa não encontrada. Volte à conferência de Recibos.');return;}
     const abort=new AbortController();setDados(null);setErro('');
@@ -41,7 +41,7 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
   }
   const concluiu=()=>{setMensagem('Ação registrada. Confira abaixo o estado e as pendências atualizados.');setEpoch(v=>v+1);};
   return <>
-    <div className="page-heading"><div><span className="eyebrow">Recibos de entrega / {nomes[recurso]||'Tarefa'}</span><h1>{nomes[recurso]||'Tarefa não encontrada'}</h1><p className="lead">Programação, documentos e decisões com origem e responsável.</p></div><a className="button" href={'/app/recibos/'+query}>Voltar à conferência</a></div>
+    <div className="page-heading"><div><span className="eyebrow">Recibos de entrega / {nomes[recurso]||'Tarefa'}</span><h1>{nomes[recurso]||'Tarefa não encontrada'}</h1><p className="lead">Programação, documentos e decisões com origem e responsável.</p></div><a className="button" href={'/app/recibos/'+(query||local.query)}>Voltar à conferência</a></div>
     {erro&&<div className="alert erro" role="alert" tabIndex={-1} ref={alerta}>{erro}<button onClick={()=>setEpoch(v=>v+1)}>Tentar novamente</button></div>}
     {mensagem&&<div className="alert success" role="status">{mensagem}</div>}
     {!dados&&!erro&&<p className="card" role="status">Lendo fontes e verificando permissões…</p>}

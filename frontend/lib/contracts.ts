@@ -21,6 +21,7 @@ export type Conferencia = {
   opcoes: {redes: {codigo: string; nome: string}[]; modalidades: {id: number; nome: string}[];
     rotas: {numero: number; nome: string}[]; escolas: {id: number; nome: string}[]};
   modelo: {nome: string; versao: number}|null; erro_modelo: string;
+  resumo_data?: {pronto: number; pendente: number; emitido: number};
   resumo_filtrado: {pronto: number; pendente: number; emitido: number};
   canceladas_na_data: number; anulados_na_data: number;
   paginacao: {pagina: number; paginas: number; tamanho: number; total: number}; itens: Item[];

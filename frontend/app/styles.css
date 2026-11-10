@@ -41,3 +41,87 @@ body{font-size:15px;line-height:1.6}.content{min-width:0}.main{max-width:1480px;
 .routine-expand{display:none}@media(max-width:800px){.rotina-compacta:not(.expandida)>.routine-link:nth-child(n+5){display:none}.routine-expand{display:flex;width:100%;margin-top:12px}}
 
 [data-interface="layout-aprovado-v1"] #fila-selo{display:none}.queue-banner{padding:13px 16px;margin:0 0 18px;border:1px solid #d7c6a5;background:var(--pending);color:#654411;border-radius:10px;font-size:12px}.queue-banner a{display:inline-flex;align-items:center;min-height:44px;font-weight:650;color:#543c12}
+
+/* Acabamento visual: mesma navegação, dados e ações, com componentes legíveis. */
+.main :is(h1,h2,h3,p,summary,a){overflow-wrap:anywhere}
+.page-heading>div,.section-heading>div,.task-nav>*,.actions>*{min-width:0;max-width:100%}
+.card,.task-operation,.nested-details{min-width:0}
+input,select,textarea{min-width:0;max-width:100%}
+input[type=radio]{width:20px;min-width:20px;height:20px;min-height:20px;flex:0 0 20px;accent-color:var(--forest)}
+.pedido-check{min-height:44px;cursor:pointer}
+
+/* Filtros alinhados; ações separadas das escolhas e dos campos de busca. */
+.pedidos-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:start;gap:18px 20px}
+.pedidos-filtros label{min-width:0;grid-template-rows:minmax(2.2em,auto) auto;align-content:start}
+.pedidos-filtros label:has(select[multiple]){grid-column:span 2}
+.pedidos-filtros select[multiple]{min-height:142px;line-height:1.5;padding:8px}
+.filter-toolbar{grid-column:1/-1;display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--line)}
+.filter-toolbar>a{display:inline-flex;align-items:center;min-height:44px;font-size:13px}
+
+/* Colunas completas com ações acessíveis, sem quebrar datas ou valores. */
+.table-help{font-size:12px;color:var(--muted);margin:8px 0}
+.task-table{position:relative;isolation:isolate;overscroll-behavior-x:contain}
+.task-table table{width:max-content;min-width:100%;font-size:13px}
+.task-table th,.task-table td{min-width:128px;max-width:320px;line-height:1.55;padding:13px 16px}
+.task-table thead th{background:#f7faf6;font-size:12px;color:var(--muted)}
+.task-table .cell-date,.task-table .cell-money,.task-table .cell-id{white-space:nowrap;font-variant-numeric:tabular-nums}
+.task-table .cell-money{text-align:right}
+.task-table.has-actions thead th:last-child,.task-table.has-actions td[data-label="Ações"]{position:sticky;right:0;z-index:2;background:var(--white);box-shadow:-5px 0 9px #152a200d;min-width:180px;max-width:240px}
+.task-table.has-actions thead th:last-child{z-index:3;background:#f7faf6}
+.task-table.has-actions td[data-label="Ações"] .actions{align-items:flex-start;gap:4px;flex-direction:column}
+.task-table .actions a{min-height:44px;line-height:1.4}
+
+/* Pai e relacionados permanecem no mesmo formulário; cada linha tem seu grupo. */
+.task-operation>.pedidos-form{margin:0;border:0;border-top:1px solid var(--line);border-radius:0 0 12px 12px;padding:20px}
+.task-operation>.pedidos-form>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.form-related-group{grid-column:1/-1;min-width:0;margin:4px 0;border:1px solid var(--line);border-radius:10px;padding:16px;background:#f9fbf8}
+.form-related-group legend{font-size:13px;font-weight:650;color:var(--forest);padding:0 6px;overflow-wrap:anywhere}
+.related-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:16px;align-items:start}
+.related-fields label{min-width:0}
+.related-fields label:has(textarea),.related-fields label:has(input[type=file]){grid-column:1/-1}
+.related-fields .pedido-check{align-self:end;align-items:center}
+.pedidos-form .form-submit{padding-top:16px;border-top:1px solid var(--line)}
+.pedidos-form .form-submit>.primary{min-width:170px;width:auto}
+
+/* Campos ocultos não ocupam células; fotos continuam no controle nativo. */
+.captura .task-form>div:has(>input[type=hidden]){display:none}
+.captura .task-form>div:has(textarea),.captura .task-form>div:has(.foto-campo){grid-column:1/-1}
+.captura .photo-control{position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;padding:11px 16px;border:1px solid #a6b2a6;border-radius:8px;background:var(--selection);color:var(--forest);cursor:pointer}
+.captura .photo-control input[type=file]{position:absolute;width:1px;min-width:0;height:1px;min-height:0;padding:0;border:0;clip-path:inset(50%);overflow:hidden}
+.captura .photo-control:has(input:focus-visible){outline:3px solid #93650d;outline-offset:3px}
+.captura .foto-campo>label:first-child{margin-bottom:6px}
+.captura :is(.campo-form,.etapa-form,.vistoria-form)>button.primary{margin-top:18px;min-height:48px}
+.captura #acoes{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+.captura #acoes h2{flex-basis:100%}
+.captura .vistoria-equipamento{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+
+@media(max-width:800px){
+ html{scroll-padding-block-end:calc(100px + env(safe-area-inset-bottom,0px));scroll-padding-block-start:12px}
+ .main :is(input,select,textarea,button,a,summary){scroll-margin-block:12px}
+ .pedidos-filtros{grid-template-columns:minmax(0,1fr)}
+ .pedidos-filtros label{grid-template-rows:auto auto}
+ .pedidos-filtros label:has(select[multiple]){grid-column:auto}
+ .filter-toolbar{align-items:stretch}
+ .filter-toolbar>button{flex:1}
+ .filter-toolbar>a{justify-content:center}
+ .form-related-group{padding:12px}
+ .related-fields{grid-template-columns:minmax(0,1fr)}
+ .pedidos-form .form-submit>.primary,.captura :is(.campo-form,.etapa-form,.vistoria-form)>button.primary{width:100%}
+}
+@media(max-width:600px){
+ .table-help{display:none}
+ .task-table table{width:100%;min-width:0}
+ .task-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+ .task-table th[scope=row],.task-table td{min-width:0;max-width:none;width:auto;padding:9px 6px;font-size:13px;white-space:normal}
+ .task-table tbody th[scope=row],.task-table .cell-data,.task-table .cell-long,.task-table td[data-label="Ações"]{grid-column:1/-1}
+ .task-table .cell-money{text-align:left}
+ .task-table.has-actions td[data-label="Ações"]{position:static;min-width:0;max-width:none;box-shadow:none;padding-top:12px;margin-top:6px;border-top:1px solid var(--line);background:transparent}
+ .task-table.has-actions td[data-label="Ações"] .actions{flex-direction:row;gap:6px 16px}
+}
+@media print{
+ .table-help{display:none}
+ .task-table table{width:100%;min-width:0}
+ .task-table.has-actions :is(thead th:last-child,td[data-label="Ações"]){position:static;box-shadow:none}
+ .task-table tbody tr{display:table-row}
+ .form-related-group{break-inside:avoid}
+}

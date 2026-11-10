@@ -274,13 +274,18 @@ def recibos(request):
     if pagina > paginas:
         raise ValidationError('Página fora do resultado. Volte à primeira página.')
     resumo = {k: sum(1 for _, est in itens if est == k) for k in ('pronto', 'pendente', 'emitido')}
+    # Same domain classification as the rows, before presentation filters.
+    resumo_data = {k: 0 for k in ('pronto', 'pendente', 'emitido')}
+    for item in esperado['itens']:
+        estado_data = 'emitido' if item['recibo'] else ('pendente' if item['pendencias'] else 'pronto')
+        resumo_data[estado_data] += 1
     return JsonResponse({'versao': 1, 'rede': {'codigo': rede.codigo, 'nome': rede.nome}, 'data': dia.isoformat(),
         'opcoes': {'redes': list(Rede.objects.filter(Q(ativa=True) | Q(pk=rede.pk)).values('codigo', 'nome')),
                    'modalidades': list(rede.modalidades.values('id', 'nome')),
                    'rotas': list(rede.rotas.values('numero', 'nome')),
                    'escolas': list(rede.escolas.values('id', 'nome'))},
         'modelo': {'nome': str(esperado['modelo']), 'versao': esperado['modelo'].versao} if esperado['modelo'] else None,
-        'erro_modelo': esperado['erro_modelo'], 'resumo_filtrado': resumo,
+        'erro_modelo': esperado['erro_modelo'], 'resumo_filtrado': resumo, 'resumo_data': resumo_data,
         'canceladas_na_data': Entrega.objects.filter(rede=rede, data=dia, status=Entrega.CANCELADA).count(),
         'anulados_na_data': Recibo.objects.filter(rede=rede, data=dia, status=Recibo.ANULADO).count(),
         'paginacao': {'pagina': pagina, 'paginas': paginas, 'tamanho': tamanho, 'total': total},

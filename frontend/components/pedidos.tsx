@@ -1,7 +1,7 @@
 'use client';
 import {FormEvent,useEffect,useRef,useState} from 'react';
 import {api,Contexto,ErroAPI,dinheiro} from '../lib/contracts';
-import {Registro,registro,lista,texto,Valor,Tabela} from './recibos-comum';
+import {Registro,registro,lista,texto,Valor,Tabela,AcoesFiltro} from './recibos-comum';
 import PedidosFormulario,{CampoPedido,campos} from './pedidos-formulario';
 
 type Local={partes:string[];query:string};
@@ -61,7 +61,7 @@ export default function Pedidos({contexto:ctx,expirou}:{contexto:Contexto;expiro
    <label>Situação<select name="estado" defaultValue={new URLSearchParams(local?.query).get('estado')||''}><option value="">Todas</option><option value="ativo">Ativos</option><option value="cancelado">Cancelados</option></select></label>
    {equipe&&<label>Escola<select name="cliente" defaultValue={new URLSearchParams(local?.query).get('cliente')||''}><option value="">Todas</option>{lista(dados.clientes||[dados.cliente]).map(c=><option key={String(c.id)} value={String(c.id)}>{texto(c)}</option>)}</select></label>}
    {kind==='equipe'&&!history&&<label className="pedido-check">Incluir outras semanas<input type="checkbox" name="todas" value="1" defaultChecked={new URLSearchParams(local?.query).get('todas')==='1'}/></label>}
-   <button>Filtrar pedidos</button><a href={locationPath(local)}>Limpar filtros</a>
+   <AcoesFiltro botao="Filtrar pedidos" limpar={locationPath(local)}/>
   </form>
   {!!dados.cliente&&<section className="card"><h2>{texto(dados.cliente)}</h2>{equipe&&<a className="button" href={href('equipe/clientes/'+registro(dados.cliente).id+'/pedido/','')}>Fazer pedido em nome da escola</a>}</section>}
   <Tabela rows={lista(dados.pedidos)} nome="Pedidos encontrados" colunas={['id','escola','entrega','status','total_centavos','af_numero','tem_af','motivo_cancelamento']} acoes={detalhe}/>
@@ -80,7 +80,7 @@ export default function Pedidos({contexto:ctx,expirou}:{contexto:Contexto;expiro
   {!!registro(dados.pedido).pode_cancelar&&<details className="task-operation"><summary>Cancelar pedido</summary>{form('Cancelar pedido','cancelar',[motivo],'Confirma cancelar este pedido? Os itens e o motivo ficam no histórico, e o saldo é devolvido. Um pedido novo recebe outro número.')}</details>}
  </>}
  {kind==='cadastros'&&<>
-  <form className="card pedidos-filtros" onSubmit={filtro}><label>Buscar<input name="q" defaultValue={new URLSearchParams(local?.query).get('q')||''}/></label><label>Situação<select name="situacao" defaultValue={new URLSearchParams(local?.query).get('situacao')||''}><option value="">Todas</option>{(tipo==='contratos'?['vigentes','futuros','encerrados']:tipo==='produtos'?['ativos','inativos']:['ativos','bloqueados']).map(s=><option key={s} value={s}>{s}</option>)}</select></label><button>Buscar cadastro</button></form>
+  <form className="card pedidos-filtros" onSubmit={filtro}><label>Buscar<input name="q" defaultValue={new URLSearchParams(local?.query).get('q')||''}/></label><label>Situação<select name="situacao" defaultValue={new URLSearchParams(local?.query).get('situacao')||''}><option value="">Todas</option>{(tipo==='contratos'?['vigentes','futuros','encerrados']:tipo==='produtos'?['ativos','inativos']:['ativos','bloqueados']).map(s=><option key={s} value={s}>{s}</option>)}</select></label><AcoesFiltro botao="Buscar cadastro"/></form>
   <Tabela rows={lista(dados.objetos)} nome={nomes[tipo]||'Cadastros'} acoes={r=><><a href={href('cadastros/'+tipo+'/'+r.id+'/')}>Abrir cadastro</a>{tipo==='clientes'&&<a href={href('equipe/clientes/'+r.id+'/','')}>Pedidos da escola</a>}</>}/>
   {id&&<section className="card"><h2>Cadastro selecionado</h2><Valor value={dados.objeto}/><details><summary>Histórico do cadastro</summary><Valor value={dados.historico}/></details></section>}
   <details className="task-operation" open={Boolean(id||new URLSearchParams(local?.query).get('novo'))}><summary>{id?'Editar cadastro':'Criar cadastro'}</summary>{form(id?'Editar '+(nomes[tipo]||'cadastro'):'Criar '+(nomes[tipo]||'cadastro'),'salvar',campos(dados.formulario),'Salvar os campos deste cadastro? O servidor aplica os mesmos formulários e validações do sistema.',r=>location.assign(href('cadastros/'+tipo+'/'+registro(r.objeto).id+'/','')))}</details>

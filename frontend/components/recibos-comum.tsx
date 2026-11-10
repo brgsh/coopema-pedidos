@@ -1,5 +1,5 @@
 'use client';
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { api, Contexto, dinheiro, ErroAPI } from '../lib/contracts';
 
 export type Registro = Record<string, unknown>;
@@ -30,14 +30,18 @@ export function Valor({value, campo='', nivel=0}:{value:unknown;campo?:string;ni
 
 export function Tabela({rows, nome, colunas, acoes}:{rows:Registro[];nome:string;colunas?:string[];acoes?:(r:Registro)=>React.ReactNode}){
   const [pagina,setPagina]=useState(1);
+  const hint=useId();
+  const classe=(k:string,v:unknown)=>[k==='id'?'cell-id':'',/^\d{4}-\d{2}-\d{2}(T|$)/.test(String(v??''))?'cell-date':'',k.endsWith('centavos')&&typeof v==='number'?'cell-money':'',v&&typeof v==='object'?'cell-data':'',typeof v==='string'&&v.length>60?'cell-long':''].filter(Boolean).join(' ');
   const keys=colunas || [...new Set(rows.flatMap(r=>Object.keys(r)))];
   const paginas=Math.max(1,Math.ceil(rows.length/20));
   useEffect(()=>setPagina(1),[rows]);
   return <section className="task-section"><h2>{nome}</h2>{!rows.length?<p className="empty-small">Sem registros neste contexto.</p>:<>
-    <div className="table-scroll task-table" tabIndex={0} role="region" aria-label={nome}><table role="table"><caption className="sr-only">{nome}</caption><thead><tr role="row">{keys.map(k=><th key={k} scope="col">{titulo(k)}</th>)}{acoes&&<th scope="col">Ações</th>}</tr></thead><tbody>{rows.slice((pagina-1)*20,pagina*20).map((r,i)=><tr role="row" key={String(r.id??i)}>{keys.map((k,n)=>n===0?<th key={k} scope="row" role="rowheader" data-label={titulo(k)}><Valor value={r[k]} campo={k}/></th>:<td key={k} role="cell" data-label={titulo(k)}><Valor value={r[k]} campo={k}/></td>)}{acoes&&<td role="cell" data-label="Ações"><div className="actions">{acoes(r)}</div></td>}</tr>)}</tbody></table></div>
+    <p id={hint} className="table-help">Todos os dados estão disponíveis. Role a tabela na horizontal para consultar mais colunas.</p><div className={"table-scroll task-table"+(acoes?" has-actions":"")} tabIndex={0} role="region" aria-label={nome} aria-describedby={hint}><table role="table"><caption className="sr-only">{nome}</caption><thead><tr role="row">{keys.map(k=><th key={k} scope="col">{titulo(k)}</th>)}{acoes&&<th scope="col">Ações</th>}</tr></thead><tbody>{rows.slice((pagina-1)*20,pagina*20).map((r,i)=><tr role="row" key={String(r.id??i)}>{keys.map((k,n)=>n===0?<th key={k} className={classe(k,r[k])} scope="row" role="rowheader" data-label={titulo(k)}><Valor value={r[k]} campo={k}/></th>:<td key={k} className={classe(k,r[k])} role="cell" data-label={titulo(k)}><Valor value={r[k]} campo={k}/></td>)}{acoes&&<td role="cell" data-label="Ações"><div className="actions">{acoes(r)}</div></td>}</tr>)}</tbody></table></div>
     <nav className="pagination" aria-label={'Páginas: '+nome}><span>{rows.length} registro(s) · página {pagina} de {paginas}</span><button disabled={pagina===1} onClick={()=>setPagina(v=>v-1)}>Anterior</button><button disabled={pagina===paginas} onClick={()=>setPagina(v=>v+1)}>Próxima</button></nav>
   </>}</section>;
 }
+
+export function AcoesFiltro({limpar,botao='Consultar contexto'}:{limpar?:string;botao?:string}){return <div className="filter-toolbar"><button>{botao}</button>{limpar&&<a href={limpar}>Limpar filtros</a>}</div>;}
 
 export type Campo={nome:string;label:string;tipo?:'text'|'textarea'|'select'|'file'|'date'|'month'|'number'|'hidden';valor?:string;obrigatorio?:boolean;opcoes?:Registro[];multiplo?:boolean;aceita?:string;min?:number;step?:string;ajuda?:string};
 export type Acao={id:string;titulo:string;botao:string;acao?:string;url?:string;campos:Campo[];confirmacao?:string;coletar?:(f:FormData)=>void;destino?:(r:Registro)=>string};

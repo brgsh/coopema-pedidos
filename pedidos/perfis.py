@@ -57,6 +57,8 @@ CONTABIL = {CONTADOR}
 
 # Ação → perfis que podem. Ações novas entram aqui, nunca espalhadas pelas views.
 PERMISSOES = {
+    'layout.editar': {ADMINISTRADOR},
+    'layout.publicar': {ADMINISTRADOR},
     'equipe': {ADMINISTRADOR},
     # Pedidos dos colégios, clientes, produtos, contratos: gestão e administrativo (consulta e edição juntas).
     'pedidos': GESTAO | {ADMINISTRATIVO},

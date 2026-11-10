@@ -7,6 +7,7 @@ import Fornecimentos from './fornecimentos';
 import Dominios from './dominios';
 import Gestao from './gestao';
 import Rotina from './rotina';
+import {donoEditor,type MemoriaEditor} from '../lib/editor-visual';
 import FilaAparelho,{EstadoFila} from './fila-aparelho';
 import CadastrosGerais from './cadastros-gerais';
 import Icone from './icone';
@@ -24,7 +25,9 @@ function limparContextoOffline() {
 }
 
 export default function Workspace({ recibos = false, login = false, senha = false, conta = false, fila = false, cadastros = false, tarefa = false, pedidos = false, fornecimentos = false, dominio }: {recibos?: boolean; login?: boolean; senha?: boolean; conta?:boolean; fila?:boolean; cadastros?:boolean; tarefa?: boolean; pedidos?: boolean; fornecimentos?: boolean; dominio?: 'fiscal'|'financeiro'|'cooperados'|'assembleias'|'atendimento'|'caderno'|'trator'|'gestao'|'auditoria'|'administracao'}) {
+  const memoriaEditor=useRef<MemoriaEditor|null>(null);
   const [ctx, setCtx] = useState<Contexto|null>(null);
+  useEffect(()=>{const preservar=(e:BeforeUnloadEvent)=>{const m=memoriaEditor.current;if(m?.sujo&&m.owner===donoEditor()){e.preventDefault();e.returnValue='';}};addEventListener('beforeunload',preservar);return()=>removeEventListener('beforeunload',preservar);},[]);
   const [esperando, setEsperando] = useState(true);
   const [anonimo, setAnonimo] = useState(false);
   const [erro, setErro] = useState('');
@@ -47,13 +50,14 @@ export default function Workspace({ recibos = false, login = false, senha = fals
       await prepararOffline();
       const c = await api<Contexto>('/api/v1/contexto/');
       await ativarFila(c.csrf);
+      if(memoriaEditor.current&&memoriaEditor.current.owner!==donoEditor())memoriaEditor.current=null;
       setCtx(c); setCsrf(c.csrf); setAnonimo(false);
       if (c.trocar_senha && !senha) location.replace('/app/senha/');
       else if (login) location.replace('/app/');
     } catch (e) {
       setCtx(null);
       if (e instanceof ErroAPI && e.status === 401) {
-        setAnonimo(true);
+        memoriaEditor.current=null;setAnonimo(true);
         // The response sets the CSRF cookie for the login form.
         setCsrf(document.cookie.split('; ').find(c => c.startsWith('csrftoken='))?.slice(10) || '');
         limparContextoOffline();
@@ -63,7 +67,7 @@ export default function Workspace({ recibos = false, login = false, senha = fals
   useEffect(() => {
     carregar();
     const sincronizar = () => { setCtx(null); setEsperando(true); carregar(); };
-    const storage = (e: StorageEvent) => { if (e.key === 'coopema-conta-interface' || e.key === 'coopema-owner-atual-v2') {limparContextoOffline(); sincronizar();} };
+    const storage = (e: StorageEvent) => { if (e.key === 'coopema-conta-interface' || e.key === 'coopema-owner-atual-v2') {memoriaEditor.current=null;limparContextoOffline(); sincronizar();} };
     window.addEventListener('storage', storage);
     window.addEventListener('pageshow', sincronizar);
     // Background tabs are blanked. On return, session/permissions must be fetched again.
@@ -73,6 +77,7 @@ export default function Workspace({ recibos = false, login = false, senha = fals
   }, [carregar]);
   useEffect(() => { if (erro) mensagem.current?.focus(); }, [erro]);
   function anunciarTroca() {
+    memoriaEditor.current=null;
     limparContextoOffline();
     localStorage.setItem('coopema-conta-interface', crypto.randomUUID());
   }
@@ -130,7 +135,7 @@ export default function Workspace({ recibos = false, login = false, senha = fals
     </header><main id="conteudo" className="main" tabIndex={-1}>{aviso}<EstadoFila ctx={ctx}/>
       {!recibos&&path!=='/app/'&&path!=='/app'&&<nav className="breadcrumb" aria-label="Localização"><a href="/app/">Início</a><span aria-hidden="true">/</span><span>{conta?'Minha conta':fila?'Fila do aparelho':cadastros?'Cadastros gerais':grupo?.titulo||'Tarefas da cooperativa'}</span></nav>}
       {tarefa&&<NavegacaoRecibos contexto={ctx}/>}
-      {conta?<><div className="page-heading"><div><span className="eyebrow">Sessão atual</span><h1>Minha conta</h1><p className="lead">Seus acessos são definidos pela cooperativa.</p></div></div><section className="card account-panel"><h2>{ctx.usuario.nome}</h2><p>{ctx.usuario.perfil==='cliente'?'Escola':ctx.usuario.perfil_nome}</p><div className="actions"><a className="button primary" href="/app/senha/">Minha senha</a><button onClick={sair} disabled={ocupado}>Trocar de conta</button></div><p>Ao trocar de conta, a fila e os rascunhos permanecem guardados para a conta original neste aparelho. Reconecte e entre na conta original para recuperá-los.</p></section></>:fila?<FilaAparelho ctx={ctx}/>:cadastros?<CadastrosGerais expirou={expirar}/>:dominio==='gestao'&&!location.pathname.includes('/fontes/')?<Gestao ctx={ctx} expirou={expirar}/>:dominio?<Dominios modulo={dominio} contexto={ctx} expirou={expirar}/>:fornecimentos?<Fornecimentos contexto={ctx} expirou={expirar}/>:pedidos?<Pedidos contexto={ctx} expirou={expirar}/>:tarefa?<TarefasRecibos contexto={ctx} expirou={expirar}/>:recibos?<Recibos contexto={ctx} sessaoExpirada={expirar}/>:<Rotina ctx={ctx} expirou={expirar}/>}
+      {conta?<><div className="page-heading"><div><span className="eyebrow">Sessão atual</span><h1>Minha conta</h1><p className="lead">Seus acessos são definidos pela cooperativa.</p></div></div><section className="card account-panel"><h2>{ctx.usuario.nome}</h2><p>{ctx.usuario.perfil==='cliente'?'Escola':ctx.usuario.perfil_nome}</p><div className="actions"><a className="button primary" href="/app/senha/">Minha senha</a><button onClick={sair} disabled={ocupado}>Trocar de conta</button></div><p>Ao trocar de conta, a fila e os rascunhos permanecem guardados para a conta original neste aparelho. Reconecte e entre na conta original para recuperá-los.</p></section></>:fila?<FilaAparelho ctx={ctx}/>:cadastros?<CadastrosGerais expirou={expirar}/>:dominio==='gestao'&&!location.pathname.includes('/fontes/')?<Gestao ctx={ctx} expirou={expirar}/>:dominio?<Dominios modulo={dominio} contexto={ctx} expirou={expirar}/>:fornecimentos?<Fornecimentos contexto={ctx} expirou={expirar}/>:pedidos?<Pedidos contexto={ctx} expirou={expirar}/>:tarefa?<TarefasRecibos contexto={ctx} expirou={expirar}/>:recibos?<Recibos contexto={ctx} sessaoExpirada={expirar}/>:<Rotina ctx={ctx} expirou={expirar} memoria={memoriaEditor}/>}
     </main><footer>COOPEMA · Cooperativa dos Pequenos Produtores de Morungava</footer></div>
     <nav className="mobile-nav" aria-label="Atalhos da rotina" inert={menu&&estreita?true:undefined}>{navegacao.slice(0,4).map(i=>i.href==='#menu'?<button key={i.href} onClick={abrirMenu} aria-expanded={menu} aria-controls="menu-principal"><Icone nome={i.icone}/><span>{i.titulo}</span></button>:<a key={i.href} href={i.href} aria-current={i.href===mobileSelecionado?'page':undefined}><Icone nome={i.icone}/><span>{i.titulo}</span></a>)}</nav>
   </div>;

@@ -8,6 +8,7 @@ admin.site.site_header = 'COOPEMA — Administração'
 admin.site.site_title = 'COOPEMA'
 
 urlpatterns = [
+    path('api/v1/layout-visual/', include('editor_visual.urls')),
     path('api/v1/gestao/', include('gerencial.api_interface')),
     path('api/v1/auditoria/', include('pedidos.api_auditoria')),
     path('api/v1/administracao/', include('pedidos.api_administracao')),

@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     'financeiro',
     'fiscal',
     'recibos',
+    'editor_visual',
 ]
 
 MIDDLEWARE = [

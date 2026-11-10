@@ -1,0 +1,23 @@
+[Unit]
+Description=COOPEMA - Entrada integrada Django e Next.js
+After=network.target
+ConditionPathExists=/opt/coopema-current/deploy/gateway.mjs
+
+[Service]
+Type=simple
+User=coopema
+Group=coopema
+WorkingDirectory=/opt/coopema-current
+EnvironmentFile=/etc/coopema-pedidos/frontend.env
+Environment=NODE_ENV=production
+Environment=NODE_OPTIONS=--max-old-space-size=192
+ExecStart=/usr/bin/node /opt/coopema-current/deploy/gateway.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const dir=mkdtempSync(join(tmpdir(),'coopema-gateway-')),cfg=join(dir,'routes.json'),maintenance=join(dir,'maintenance');
+const flags=Object.fromEntries(['recibos','pedidos','fornecimentos','fiscal','financeiro','cooperados','capital','assembleias','atendimento','caderno','trator','gestao','auditoria','administracao','layout'].map(k=>[k,'next']));
+const binary=Buffer.from([0,255,19,128,34,0,10]);
+const mock=(name)=>http.createServer(async(req,res)=>{if(req.url==='/arquivo.pdf'){res.writeHead(200,{'content-type':'application/pdf'});return res.end(binary);}let body='';for await(const part of req)body+=part;res.setHeader('content-type','application/json');res.end(JSON.stringify({name,path:req.url,method:req.method,cookie:req.headers.cookie,proto:req.headers['x-forwarded-proto'],xff:req.headers['x-forwarded-for'],middleware:req.headers['x-middleware-subrequest'],body}));});
+const back=mock('django'),front=mock('next');await new Promise(r=>back.listen(20501,'127.0.0.1',r));await new Promise(r=>front.listen(20502,'127.0.0.1',r));writeFileSync(cfg,JSON.stringify(flags));
+const child=spawn(process.execPath,[fileURLToPath(new URL('./gateway.mjs',import.meta.url))],{env:{...process.env,COOPEMA_FRONT_PORT:'20502',COOPEMA_BACK_PORT:'20501',COOPEMA_EDGE_PORT:'20500',COOPEMA_ROUTES_FILE:cfg,COOPEMA_MAINTENANCE_FILE:maintenance,COOPEMA_PUBLIC_HOSTS:'pedidos.example.test',COOPEMA_RELEASE:'TESTE-PRODUCAO'},stdio:['ignore','pipe','pipe']});
+await new Promise((resolve,reject)=>{child.stdout.once('data',resolve);child.once('exit',()=>reject(new Error('Gateway não iniciou')));setTimeout(()=>reject(new Error('Timeout inicial')),8000).unref();});
+function request(path,opts={}){return new Promise((resolve,reject)=>{const req=http.request({host:'127.0.0.1',port:20500,path,method:opts.method||'GET',headers:{host:'pedidos.example.test',...opts.headers}},res=>{const parts=[];res.on('data',p=>parts.push(p));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(parts)}));});req.on('error',reject);req.end(opts.body);});}
+try{
+ await test('gateway de produção: origem, sessão, arquivos e retorno',async(t)=>{
+  await t.test('host desconhecido e caminho codificado recusados',async()=>{assert.equal((await request('/',{headers:{host:'malicioso.test'}})).status,400);assert.equal((await request('/%2fadmin/')).status,400);});
+  await t.test('entrada e link antigo recebem shell canônico com filtros',async()=>{let r=await request('/');assert.equal(JSON.parse(r.body).name,'next');r=await request('/fornecimentos/?inicio=2026-11-01&estados=entregue&estados=conferido');assert.equal(r.headers['x-coopema-canonical-path'],'/app/fornecimentos/lista/?inicio=2026-11-01&estados=entregue&estados=conferido');assert.equal(r.headers['cache-control'],'private, no-store, max-age=0');});
+  await t.test('API POST conserva corpo e sessão e continua Django',async()=>{const r=await request('/api/v1/auth/login/',{method:'POST',headers:{cookie:'sessionid=EXEMPLO-TESTE','content-type':'application/json'},body:'{"teste":true}'});const d=JSON.parse(r.body);assert.equal(d.name,'django');assert.equal(d.body,'{"teste":true}');assert.equal(d.cookie,'sessionid=EXEMPLO-TESTE');});
+  await t.test('HTTPS do túnel preservado e cabeçalhos de confiança reconstruídos',async()=>{const r=await request('/api/v1/contexto/',{headers:{'x-forwarded-proto':'https','x-forwarded-for':'IP-FORJADO','x-middleware-subrequest':'middleware:middleware','cf-connecting-ip':'192.0.2.12'}});const d=JSON.parse(r.body);assert.equal(d.proto,'https');assert.equal(d.xff,'192.0.2.12');assert.equal(d.middleware,undefined);});
+  await t.test('worker e ações nativas nunca são desviados ao frontend',async()=>{for(const path of ['/sw.js','/trator/vistoria/1/enviar/','/recibos/trilha/?formato=csv']){const r=await request(path,{method:path.includes('/enviar/')?'POST':'GET'});assert.equal(JSON.parse(r.body).name,'django');}});
+  await t.test('arquivo preserva cada byte',async()=>{assert.deepEqual((await request('/arquivo.pdf')).body,binary);});
+  await t.test('Admin técnico permanece na origem e operacional usa equivalente',async()=>{assert.equal(JSON.parse((await request('/admin/auth/user/')).body).name,'django');assert.equal(JSON.parse((await request('/admin/recibos/rede/')).body).name,'next');assert.equal(JSON.parse((await request('/admin/recibos/rede/?_popup=1')).body).name,'django');});
+  await t.test('retorno independente mantém query e paginação nativa',async()=>{writeFileSync(cfg,JSON.stringify({...flags,administracao:'atual'}));const r=await request('/app/administracao/recibos/rede/1/historico/?pagina=2');assert.equal(JSON.parse(r.body).path,'/admin/recibos/rede/1/history/?p=2');assert.equal(JSON.parse((await request('/gestao/')).body).name,'next');writeFileSync(cfg,JSON.stringify(flags));});
+  await t.test('fallback geral retorna à entrada Django sem restaurar dados',async()=>{writeFileSync(cfg,JSON.stringify({...flags,interface:'django'}));assert.equal((await request('/app/recibos/')).headers.location,'/');assert.equal(JSON.parse((await request('/')).body).name,'django');assert.equal(JSON.parse((await request('/api/v1/contexto/')).body).name,'django');writeFileSync(cfg,JSON.stringify(flags));});
+  await t.test('configuração ausente ou inválida falha fechada',async()=>{writeFileSync(cfg,'{');assert.equal((await request('/')).status,503);rmSync(cfg);assert.equal((await request('/')).status,503);writeFileSync(cfg,JSON.stringify(flags));});
+  await t.test('manutenção responde 503 e não encaminha requisições',async()=>{writeFileSync(maintenance,'1');assert.equal((await request('/api/v1/auth/login/',{method:'POST'})).status,503);rmSync(maintenance);assert.equal((await request('/')).headers['x-coopema-release'],'TESTE-PRODUCAO');});
+ });
+}finally{child.kill('SIGTERM');await Promise.all([new Promise(r=>back.close(r)),new Promise(r=>front.close(r))]);rmSync(dir,{recursive:true,force:true});}

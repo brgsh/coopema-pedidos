@@ -18,3 +18,7 @@ __pycache__/
 !frontend/package.json
 !frontend/package-lock.json
 !frontend/tsconfig.json
+
+# Dependências locais e configuração pública de roteamento da publicação.
+/frontend/node_modules
+!deploy/online/rotas-online.json

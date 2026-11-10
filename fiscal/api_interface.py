@@ -60,7 +60,7 @@ def construir(request,match,c):
         files += [{'titulo':'XML da inutilização '+str(x.pk),'url':P+f'notas/inutilizacoes/{x.pk}/xml/'} for x in c['inutilizacoes'] if x.xml]
     if name=='fiscal_configuracao':
         if config:add('Salvar configuração',esquema(c['form']))
-        if can:add('Testar conexão explicitamente',u=P+'notas/testar-conexao/',e='Consulta de status do ambiente selecionado. Neste staging usa exclusivamente transporte simulado.')
+        if can:add('Testar conexão explicitamente',u=P+'notas/testar-conexao/',e='Consulta de status do ambiente fiscal selecionado. Esta ação acessa a SEFAZ e exige permissão.')
     if name in ('fiscal_regra','fiscal_regra_nova') and config:add('Salvar regra fiscal',esquema(c['form']))
     if name in ('fiscal_participante','fiscal_participante_novo') and can:add('Salvar destinatário',esquema(c['form']))
     if name=='fiscal_produtos':

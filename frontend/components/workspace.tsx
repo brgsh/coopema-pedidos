@@ -103,7 +103,7 @@ export default function Workspace({ recibos = false, login = false, senha = fals
         {(senha ? [['old_password','Senha atual','current-password'],['new_password1','Nova senha','new-password'],['new_password2','Repita a nova senha','new-password']] : [['username','Usuário','username'],['password','Senha','current-password']]).map(([name,label,complete]) => <label key={name}>{label}<input name={name} type={name==='username'?'text':'password'} autoComplete={complete} required maxLength={name==='username'?150:256} /></label>)}
         <button className="primary" disabled={ocupado || !csrf}>{ocupado?'Aguarde…':senha?'Salvar senha':'Entrar'}</button>
       </form>{senha && <a href="/app/">Voltar</a>}
-    </section><p className="ambiente">Ambiente de validação · dados fictícios</p>
+    </section><p className="ambiente">Acesso seguro ao sistema COOPEMA</p>
   </main>;
   if (!ctx) return <main className="login">{aviso || <p role="status">Verificando sua sessão…</p>}</main>;
   const todos=ctx.menu.flatMap(g=>g.itens),exato=todos.filter(i=>i.href!=='/app/'&&path.startsWith(i.href.split('?')[0])).sort((a,b)=>b.href.length-a.href.length)[0]?.href;
@@ -123,7 +123,7 @@ export default function Workspace({ recibos = false, login = false, senha = fals
     </aside>
     <div className="content" inert={menu&&estreita?true:undefined}><header className="topbar">
       <button className="menu-button" aria-expanded={menu} aria-controls="menu-principal" onClick={abrirMenu}><Icone nome="menu"/>Menu</button>
-      <a className="top-brand brand" href="/app/">COOPEMA</a><span className="env-dot">Validação · dados fictícios</span>
+      <a className="top-brand brand" href="/app/">COOPEMA</a><span className="env-dot">Sistema COOPEMA</span>
       <div className="account"><strong>{ctx.usuario.nome}</strong><span>{ctx.usuario.perfil==='cliente'?'Escola':ctx.usuario.perfil_nome}</span></div><a className="account-options" href="/app/conta/" aria-label="Opções da conta"><Icone nome="conta"/><span>Conta</span></a><button className="signout" disabled={ocupado} onClick={sair}>Sair</button>
     </header><main id="conteudo" className="main" tabIndex={-1}>{aviso}<EstadoFila ctx={ctx}/>
       {path!=='/app/'&&path!=='/app'&&<nav className="breadcrumb" aria-label="Localização"><a href="/app/">Início</a><span aria-hidden="true">/</span><span>{conta?'Minha conta':fila?'Fila do aparelho':cadastros?'Cadastros gerais':grupo?.titulo||'Tarefas da cooperativa'}</span></nav>}

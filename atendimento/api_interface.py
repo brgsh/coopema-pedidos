@@ -9,7 +9,7 @@ P='/api/v1/atendimento/'
 def construir(request,match,c):
     c=paginar(request,match,c)
     n=match.url_name;url=request.path;acts=[];files=[];links=[];filters=[];edit=pode(request.user,'atendimento.editar');portal=n in {'minhas_solicitacoes','minha_solicitacao','meus_avisos'}
-    def add(t,fs=(),a='',u=url,e='Registra somente no atendimento interno fictício, com autoria e cronologia; nenhuma comunicação externa é enviada.'):acts.append(acao(t,u,fs,a,e))
+    def add(t,fs=(),a='',u=url,e='Registra somente no atendimento interno, com autoria e cronologia; nenhuma comunicação externa é enviada.'):acts.append(acao(t,u,fs,a,e))
     if n=='solicitacoes':
         filters=[campo('q','Protocolo, cooperado ou assunto',c['busca']),campo('situacao','Situação',c['situacao'],tipo='select',opcoes=[{'id':k,'rotulo':v} for k,v in [('andamento','Em andamento'),('novidade','Com novidade'),('minhas','Minhas')]+c['status']]),campo('categoria','Categoria',c['categoria'],tipo='select',opcoes=[{'id':k,'rotulo':v} for k,v in c['categorias']])]
         if edit:links.append({'titulo':'Abrir solicitação pela equipe','url':'/app/atendimento/atendimento/nova/'})
@@ -19,7 +19,7 @@ def construir(request,match,c):
         if edit or (portal and not s.fechada()):add('Responder solicitação',esquema(c['form']),e=f'{s}; {s.assunto}; situação {s.get_status_display()}. Resposta interna fica restrita à equipe; mudança de situação é visível ao titular. Não envia mensagem externa.')
         files += [{'titulo':'Anexo da mensagem '+str(m.pk),'url':P+f'atendimento/mensagens/{m.pk}/anexo/'} for m in c['mensagens'] if m.anexo]
     if n=='avisos' and edit:links.append({'titulo':'Publicar aviso interno','url':'/app/atendimento/atendimento/avisos/novo/'})
-    if n=='aviso_novo' and edit:add('Publicar aviso no portal',esquema(c['form']),e='Este fluxo nativo publica imediatamente no portal para o grupo selecionado ou todos. Não existe rascunho de aviso no modelo atual. Somente destinatários fictícios; nenhum envio externo.')
+    if n=='aviso_novo' and edit:add('Publicar aviso no portal',esquema(c['form']),e='Este fluxo nativo publica imediatamente no portal para o grupo selecionado ou todos. Não existe rascunho de aviso no modelo atual. Nenhum envio externo é realizado por esta ação.')
     if n=='aviso_detalhe':
         a=c['aviso']
         if a.anexo:files.append({'titulo':'Anexo do aviso','url':P+f'avisos/{a.pk}/anexo/'})

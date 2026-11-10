@@ -1,0 +1,18 @@
+{
+  "interface": "integrada",
+  "recibos": "next",
+  "pedidos": "next",
+  "fornecimentos": "next",
+  "fiscal": "next",
+  "financeiro": "next",
+  "cooperados": "next",
+  "capital": "next",
+  "assembleias": "next",
+  "atendimento": "next",
+  "caderno": "next",
+  "trator": "next",
+  "gestao": "next",
+  "auditoria": "next",
+  "administracao": "next",
+  "layout": "next"
+}

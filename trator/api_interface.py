@@ -10,7 +10,7 @@ P='/api/v1/trator/'
 def construir(request,match,c):
  n=match.url_name;url=request.path+('?' +request.GET.urlencode() if request.GET else '');actions=[];files=[];links=[];filters=[];capture=None;portal=n in {'meus_servicos','meu_servico'};gerir=pode(request.user,'trator.gerir');operar=pode(request.user,'trator.operar');config=pode(request.user,'configuracao')
  obj=next((c[k] for k in ('servico','equipamento','pergunta','tipo') if c.get(k) is not None),None)
- def add(t,fs=(),a='',e='O sistema confere permissão, objeto e estado antes de gravar; somente dados fictícios.'):
+ def add(t,fs=(),a='',e='O sistema confere permissão, objeto e estado antes de gravar.'):
   ff=list(fs)
   if obj is not None and not portal:ff.append(oculto('versao',versao(obj)))
   actions.append(acao(t,url,ff,a,e))
@@ -33,7 +33,7 @@ def construir(request,match,c):
    if gerir and s.status in ('solicitado','agendado'):
     add('Aprovar e agendar serviço',esquema(c['agendar_form']),'agendar',e=ef+'Copia preço e taxa atuais; conflito de agenda gera aviso conforme regra nativa, manutenção impede agendamento.')
     for code,title in [('recusar','Recusar solicitação'),('cancelar','Cancelar a pedido do associado')]:add(title,[campo('motivo','Motivo',obrigatorio=True)],code,e=ef+'Registra o motivo visível ao associado.')
-   if gerir and s.a_conferir():add('Conferir serviço e cobrança',esquema(c['conferir_form']),'conferir',e=ef+'Calcula valor no servidor; cobrança em extrato gera desconto no extrato fictício do associado. Não envia cobrança externa.')
+   if gerir and s.a_conferir():add('Conferir serviço e cobrança',esquema(c['conferir_form']),'conferir',e=ef+'Calcula valor no servidor; cobrança em extrato gera desconto no extrato do associado. Não envia cobrança externa.')
    if gerir and s.cobranca=='a_parte':add('Marcar pagamento registrado',a='pago',e=ef+'Registra pagamento informado; não executa operação bancária.')
    if operar and _pode_registrar(request.user,s) and s.status in ('agendado','andamento'):link('Executar serviço, com fila offline',f'trator/servicos/{s.pk}/executar/')
  if n=='ordem_servico':

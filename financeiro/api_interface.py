@@ -68,8 +68,8 @@ def construir(request,match,c):
         add('Copiar orçamento de outro exercício',[campo('copiar','Exercício de origem',str(c['ano']-1),obrigatorio=True)])
     if name=='sobras' and editar:
         ano=c['ano'];a=c.get('apuracao')
-        add('Apurar sobras do exercício',[campo('perc_reserva','Percentual de reserva','10'),campo('perc_fates','Percentual de FATES','5')],u=P+f'sobras/{ano}/apurar/',e=f'Apura o exercício {ano} com percentuais nativos. Somente dados fictícios nesta cópia.')
-        if a and a.status!='aprovada':add('Registrar aprovação da assembleia',[escolha('encontro','Assembleia ordinária',c['assembleias']),campo('a_distribuir','Distribuir','0'),campo('a_reserva','Reforçar reserva','0'),campo('retido','Retido',str(a.restante))],u=P+f'sobras/{ano}/aprovar/',e=f'Encerra o exercício {ano} e gera os lançamentos de sobras/perdas previstos pelo serviço. Exige assembleia válida; ação restrita ao ensaio fictício.')
+        add('Apurar sobras do exercício',[campo('perc_reserva','Percentual de reserva','10'),campo('perc_fates','Percentual de FATES','5')],u=P+f'sobras/{ano}/apurar/',e=f'Apura o exercício {ano} com percentuais nativos. Confira as fontes do exercício antes de confirmar.')
+        if a and a.status!='aprovada':add('Registrar aprovação da assembleia',[escolha('encontro','Assembleia ordinária',c['assembleias']),campo('a_distribuir','Distribuir','0'),campo('a_reserva','Reforçar reserva','0'),campo('retido','Retido',str(a.restante))],u=P+f'sobras/{ano}/aprovar/',e=f'Encerra o exercício {ano} e gera os lançamentos de sobras/perdas previstos pelo serviço. Exige assembleia válida; confira a decisão oficial antes de confirmar.')
     if name=='projecao':filtros=[campo('meses','Meses',str(c['meses'])),*[campo(k,k.replace('_',' ').capitalize(),str(c[k])) for k in ('pess_r','pess_d','otim_r','otim_d')]]
     if name=='exportar_financeiro':
         filtros=[campo('inicio','Desde',c['inicio'].isoformat(),tipo='date'),campo('fim','Até',c['fim'].isoformat(),tipo='date')]

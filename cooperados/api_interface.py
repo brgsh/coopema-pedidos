@@ -45,7 +45,7 @@ def construir(request,match,c):
         for a in c['admissoes']:
             base=P+f'admissoes/{a.pk}/';efeito=f'Proposta de {a.nome}, CPF {a.cpf}, estado {a.get_status_display()}. '
             if a.status==Admissao.PROPOSTA:add('Referendar proposta '+str(a.pk),[escolha('coordenador_1','Primeiro membro da coordenação',a.setor.coordenacao()),escolha('coordenador_2','Segundo membro da coordenação',a.setor.coordenacao()),data()],u=base+'referendar/',e=efeito+'Registra referendo; não é aprovação da assembleia.')
-            if a.status==Admissao.REFERENDADA:add('Aprovar admissão '+str(a.pk),[escolha('encontro','Assembleia que aprovou',c['assembleias'])],u=base+'aprovar/',e=efeito+'Cria associado, matrícula e vínculo com a CAF. Exige comprovação da decisão oficial fora deste ensaio.')
+            if a.status==Admissao.REFERENDADA:add('Aprovar admissão '+str(a.pk),[escolha('encontro','Assembleia que aprovou',c['assembleias'])],u=base+'aprovar/',e=efeito+'Cria associado, matrícula e vínculo com a CAF. Exige comprovação da decisão oficial e dos documentos de origem.')
             if a.status in (Admissao.PROPOSTA,Admissao.REFERENDADA):add('Recusar proposta '+str(a.pk),[campo('motivo','Motivo',tipo='textarea'),escolha('encontro','Assembleia quando houver',c['assembleias'])],u=base+'recusar/',e=efeito+'Registra a recusa e seu motivo.')
     if n=='desligamentos_lista' and edit:
         link('Novo desligamento','desligamentos/novo/')
@@ -58,8 +58,8 @@ def construir(request,match,c):
                 if code=='concluir' and not (d.levado_ao_ca_em if d.tipo==Desligamento.DEMISSAO else d.notificado_em):continue
                 add(title+' '+str(d.pk),fs,u=P+f'desligamentos/{d.pk}/{code}/',e=f'{d.cooperado}; {d.get_tipo_display()}; estado {d.get_status_display()}. O serviço confere etapas, datas e decisão; conclusão não paga restituição automaticamente.')
     if n=='cooperados_importar':
-        add('Diagnosticar planilha',[campo('planilha','Planilha fictícia',tipo='file',aceita='.csv,.xlsx',obrigatorio=True)],a='diagnosticar',e='Apenas lê e valida a planilha; mostra registros existentes e divergências, sem gravar cadastro, vínculo ou histórico.')
-        add('Conferir e aplicar planilha',[campo('planilha','Planilha fictícia',tipo='file',aceita='.csv,.xlsx',obrigatorio=True)],e='Aplica tudo ou nada. Registros existentes são mantidos; divergências não são atualizadas automaticamente. Confira o resultado e corrija o arquivo antes de reenviar.')
+        add('Diagnosticar planilha',[campo('planilha','Planilha de cooperados',tipo='file',aceita='.csv,.xlsx',obrigatorio=True)],a='diagnosticar',e='Apenas lê e valida a planilha; mostra registros existentes e divergências, sem gravar cadastro, vínculo ou histórico.')
+        add('Conferir e aplicar planilha',[campo('planilha','Planilha de cooperados',tipo='file',aceita='.csv,.xlsx',obrigatorio=True)],e='Aplica tudo ou nada. Registros existentes são mantidos; divergências não são atualizadas automaticamente. Confira o resultado e corrija o arquivo antes de reenviar.')
         files.append({'titulo':'Baixar modelo de planilha','url':P+'cooperados/importar/modelo.xlsx'})
     if n=='capital_painel':
         if cap:add('Registrar chamada extraordinária',[escolha('encontro','Assembleia deliberativa',c['assembleias']),campo('quotas','Quotas por associado',obrigatorio=True),campo('parcelas','Parcelas',obrigatorio=True),data('vencimento','Primeiro vencimento')],u=P+'capital/chamada/',e='A chamada subscreve quotas e gera parcelas para todos os associados ativos; não comprova integralização nem gera recebimento em caixa. Só uma chamada por assembleia.')
@@ -69,13 +69,13 @@ def construir(request,match,c):
         if co.situacao!=Cooperado.DESLIGADO:add('Subscrever quotas',[campo('quotas','Quantidade de quotas','1',obrigatorio=True),data()],u=base+'subscrever/',e=effect+'Gera nova subscrição e parcelas. Repetir cria outra subscrição válida; confira o livro antes de confirmar. Não recebe dinheiro.')
         if co.situacao!=Cooperado.DESLIGADO and c['quotas']:add('Transferir quotas',[escolha('para','Associado que recebe',c['colegas']),campo('quotas','Quotas a transferir',obrigatorio=True),campo('termo','Termo assinado no Livro',obrigatorio=True),data()],u=base+'transferir/',e=effect+'Escritura saída e entrada entre associados e exige termo e limite. Não movimenta caixa.')
         if co.situacao==Cooperado.DESLIGADO and c['integralizado']>0:add('Programar restituição',[escolha('encontro','AGO que liberou a restituição',c['ordinarias']),campo('parcelas','Parcelas',obrigatorio=True),data('vencimento','Primeiro vencimento')],u=base+'programar/',e=effect+'Reserva o saldo do desligado em parcelas; não é pagamento. Exige AGO do exercício devido.')
-        if co.situacao==Cooperado.DESLIGADO and c['integralizado']>0:add('Restituir capital',[escolha('encontro','AGO que liberou a restituição',c['ordinarias']),escolha('conta','Conta de saída',c['contas']),campo('valor','Valor a restituir',obrigatorio=True),data()],u=base+'restituir/',e=effect+'Registra restituição no livro e despesa patrimonial no financeiro fictício; não envia transferência bancária.')
+        if co.situacao==Cooperado.DESLIGADO and c['integralizado']>0:add('Restituir capital',[escolha('encontro','AGO que liberou a restituição',c['ordinarias']),escolha('conta','Conta de saída',c['contas']),campo('valor','Valor a restituir',obrigatorio=True),data()],u=base+'restituir/',e=effect+'Registra restituição no livro e despesa patrimonial no financeiro; não envia transferência bancária.')
         for p in c['parcelas']:
             if not p.pago_em:add(('Pagar restituição ' if p.devolucao else 'Receber parcela ')+str(p.pk),[escolha('conta','Conta',c['contas']),data()],u=P+f'capital/parcelas/{p.pk}/'+('pagar-restituicao/' if p.devolucao else 'receber/'),e=effect+f'Parcela {p.pk}: R$ {p.valor}; vencimento {p.vencimento}. Gera lançamento no livro e movimento patrimonial na conta selecionada; repetir é bloqueado.')
     if n=='capital_socio' and c['c'].situacao==Cooperado.DESLIGADO:
         c={**c,'capital_a_restituir':c['integralizado']};c.pop('a_integralizar',None);c.pop('integralizado',None)
     if n=='livro_de_matricula':files.append({'titulo':'Imprimir Livro de Matrícula no Django','url':'/legado/capital/livro-de-matricula/'})
-    return resposta(titulos.get(n,'Cooperados'),c,acts,files,links,filters,portal,'Dados cadastrais, documento anexado e aprovação oficial são verificações distintas. Ensaio com dados fictícios.')
+    return resposta(titulos.get(n,'Cooperados'),c,acts,files,links,filters,portal,'Dados cadastrais, documento anexado e aprovação oficial são verificações distintas.')
 
 @contrato(metodo=('GET','POST'))
 def interface(request,caminho='cooperados/'):

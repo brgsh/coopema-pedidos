@@ -1,0 +1,24 @@
+[Unit]
+Description=COOPEMA - Interface Next.js
+After=network.target
+ConditionPathExists=/opt/coopema-current/frontend/.next/BUILD_ID
+
+[Service]
+Type=simple
+User=coopema
+Group=coopema
+WorkingDirectory=/opt/coopema-current/frontend
+Environment=NODE_ENV=production
+Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=NODE_OPTIONS=--max-old-space-size=512
+ExecStart=/usr/bin/node /opt/coopema-current/frontend/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 8002
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/cache/coopema-next
+
+[Install]
+WantedBy=multi-user.target

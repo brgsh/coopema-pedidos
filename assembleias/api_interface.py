@@ -41,12 +41,12 @@ def construir(request,match,c):
                 for r in c['preparatorias']:
                     task('Marcar preparatória realizada '+str(r.pk),[oculto('reuniao',r.pk)],'prep_realizada','Registra a realização da preparatória selecionada.')
                     task('Retirar preparatória '+str(r.pk),[oculto('reuniao',r.pk)],'prep_remover','Retira a preparatória selecionada.')
-                if not en.aviso_id and en.status in ('rascunho','convocada'):task('Publicar convocação no portal',a='convocar',e='Publica aviso interno para destinatários fictícios. Não envia e-mail, WhatsApp ou comunicação externa.')
+                if not en.aviso_id and en.status in ('rascunho','convocada'):task('Publicar convocação no portal',a='convocar',e='Publica aviso interno para destinatários selecionados. Não envia e-mail, WhatsApp ou comunicação externa.')
                 task('Gerar texto da ata',a='gerar_ata',e='Substitui o texto pelo modelo com os dados atuais; ainda não é ata assinada.')
                 task('Salvar texto da ata',[campo('texto','Texto da ata',en.texto,tipo='textarea')],'salvar_ata','Guarda a versão do texto; ainda não é decisão oficial comprovada.')
                 if en.status in ('rascunho','convocada'):task('Encerrar encontro',a='encerrar',e='Registra reunião realizada após validações nativas. Assinatura e decisões vinculadas têm ações próprias.')
-                if en.status=='realizada':task('Arquivar ata assinada',esquema(c['assinar']),'assinar','Arquiva documento com hash e trava a ata; o arquivo do ensaio é fictício.')
-    return resposta({'encontros':'Assembleias e reuniões','encontro_novo':'Novo encontro','encontro':'Encontro, pauta e documentos','assembleias_livros':'Livros obrigatórios','assembleias_modelos':'Modelos de documentos','assembleias_cooperativa':'Dados da cooperativa'}.get(n,'Governança e documentos'),c,acts,files,links,filters,limites='Rascunho, reunião realizada e decisão oficial comprovada são estados distintos. Publicação somente no portal fictício.')
+                if en.status=='realizada':task('Arquivar ata assinada',esquema(c['assinar']),'assinar','Arquiva documento com hash e trava a ata. Confira o arquivo oficial antes de confirmar.')
+    return resposta({'encontros':'Assembleias e reuniões','encontro_novo':'Novo encontro','encontro':'Encontro, pauta e documentos','assembleias_livros':'Livros obrigatórios','assembleias_modelos':'Modelos de documentos','assembleias_cooperativa':'Dados da cooperativa'}.get(n,'Governança e documentos'),c,acts,files,links,filters,limites='Rascunho, reunião realizada e decisão oficial comprovada são estados distintos. Publicação somente no portal da cooperativa.')
 @contrato(metodo=('GET','POST'),permissao='assembleias.ver')
 def interface(request,caminho='assembleias/'):
     return executar(request,'assembleias',caminho,construir)

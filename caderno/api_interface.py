@@ -34,7 +34,7 @@ def construir(request,match,c):
    names={'plantio':'Registrar plantio','aplicacao':'Registrar aplicação de insumo','operacao':'Registrar trato cultural','colheita':'Registrar colheita e lote','ocorrencia':'Registrar ocorrência'}
    for key,form in c['forms'].items():
     if key=='plantio' and ci.status!='planejado' or key=='colheita' and not ci.plantio:continue
-    add(names[key],esquema(form),key,e=effect+'O servidor confere datas, campos e o ciclo; registre apenas dados fictícios.')
+    add(names[key],esquema(form),key,e=effect+'O servidor confere datas, campos e o ciclo antes de registrar.')
   if edit and not portal and c['ativo']:
    if ci.status=='planejado':add('Reprogramar plantio',[campo('data','Nova data',tipo='date',obrigatorio=True),campo('motivo','Motivo',obrigatorio=True)],'reprogramar',e=effect+'Reprograma pedidos de trator ainda não agendados; agendados exigem combinação com a equipe.')
    else:add('Encerrar ciclo',code='encerrar',e=effect+'Impede novos registros; mantém histórico e documentos.')

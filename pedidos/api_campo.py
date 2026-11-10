@@ -83,7 +83,7 @@ def resposta(titulo,c,actions=(),files=(),links=(),filters=(),portal=False,captu
   safe['historico_resumido']=[{'instante':h.history_date,'autor':str(h.history_user) if h.history_user_id else 'sistema','motivo':h.history_change_reason,'acao':h.history_type} for h in c['historico'][:100]]
  for k in ('culturas','reunioes'):
   if k in c and not c.get('cooperado') and not c.get('formset') and not c.get('ciclos') and not c.get('form'):safe[k]=c[k]
- return {'versao':1,'titulo':titulo,'dados':dados(safe,portal),'acoes':list(actions),'arquivos':list(files),'links':list(links),'filtros':list(filters),'captura':captura,'limites':'Ensaio com dados fictícios. Confira datas, documentos, responsável e efeito antes de registrar.'}
+ return {'versao':1,'titulo':titulo,'dados':dados(safe,portal),'acoes':list(actions),'arquivos':list(files),'links':list(links),'filtros':list(filters),'captura':captura,'limites':'Confira datas, documentos, responsável e efeito antes de registrar.'}
 
 def perguntas(form):
  return {bound.html_name:{'texto':p.texto,'tipo':p.tipo,'obrigatoria':bool(p.obrigatoria),'esperada':p.esperada,'bloqueia':bool(p.bloqueia)} for p,bound in form.checklist_itens()} if hasattr(form,'checklist_itens') and callable(form.checklist_itens) else {bound.html_name:{'texto':p.texto,'tipo':p.tipo,'obrigatoria':bool(p.obrigatoria),'esperada':p.esperada,'bloqueia':bool(p.bloqueia)} for p,bound in getattr(form,'checklist_itens',[])}

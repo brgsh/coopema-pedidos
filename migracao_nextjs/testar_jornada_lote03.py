@@ -4,7 +4,7 @@ import json,re,sqlite3,hashlib,time,sys,io,zlib,base64
 from playwright.sync_api import sync_playwright,expect
 sys.path.append('/opt/coopema-pedidos/.venv/lib/python3.14/site-packages')
 from openpyxl import load_workbook
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote03.json').read_text())
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19900';F=json.loads((R/'fixture-lote03.json').read_text())
 ledger=R/'ensaio-lote03.json';S=json.loads(ledger.read_text()) if ledger.exists() else {'etapas':[]}
 def salvar():ledger.write_text(json.dumps(S,ensure_ascii=False,indent=2))
 def etapa(n,fn):

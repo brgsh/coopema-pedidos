@@ -6,6 +6,8 @@
 {% include 'trator/_abas.html' %}
 
 <form method="get" class="filtros">
+  <label>Conferido a partir de<input type="date" name="conferido_inicio" value="{{ conferido_inicio }}"></label>
+  <label>Conferido até<input type="date" name="conferido_fim" value="{{ conferido_fim }}"></label>
   <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
     <option value="">Todas as situações</option>
     <optgroup label="Situação">{% for valor, rotulo in status %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</optgroup>

@@ -2,10 +2,10 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-const FRONT = 19802, BACK = 19801, EDGE = 19800;
+const FRONT = 19902, BACK = 19901, EDGE = 19900;
 const configPath=fileURLToPath(new URL('../../runtime/rotas.json',import.meta.url));
 const server = http.createServer((req, res) => {
-  if (!['127.0.0.1:19800', 'localhost:19800'].includes(req.headers.host || '')) {
+  if (!['127.0.0.1:19900', 'localhost:19900'].includes(req.headers.host || '')) {
     res.writeHead(400); return res.end('Origem inválida.');
   }
   if (!req.url?.startsWith('/') || req.url.startsWith('//') || /%2f|%5c|\\/i.test(req.url.split('?')[0])) {
@@ -14,7 +14,7 @@ const server = http.createServer((req, res) => {
   const path = req.url.split('?')[0];
   let novos={};
   let cutover=false, pedidosNext=false, fornecimentosNext=false, fiscalNext=false, financeiroNext=false;
-  try {const config=JSON.parse(readFileSync(configPath,'utf8'));for(const k of ['cooperados','capital','assembleias','atendimento','caderno','trator','gestao','auditoria','administracao']){if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');novos[k]=config[k]==='next';}if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual') || !['atual','next'].includes(config.fornecimentos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';fornecimentosNext=config.fornecimentos==='next';for(const k of ['fiscal','financeiro'])if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');fiscalNext=config.fiscal==='next';financeiroNext=config.financeiro==='next';}
+  try {const config=JSON.parse(readFileSync(configPath,'utf8'));for(const k of ['cooperados','capital','assembleias','atendimento','caderno','trator','gestao','auditoria','administracao','layout']){if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');novos[k]=config[k]==='next';}if(!['atual','next'].includes(config.recibos||'atual') || !['atual','next'].includes(config.pedidos||'atual') || !['atual','next'].includes(config.fornecimentos||'atual'))throw new Error('Configuração inválida');cutover=config.recibos==='next';pedidosNext=config.pedidos==='next';fornecimentosNext=config.fornecimentos==='next';for(const k of ['fiscal','financeiro'])if(!['atual','next'].includes(config[k]||'atual'))throw new Error('Configuração inválida');fiscalNext=config.fiscal==='next';financeiroNext=config.financeiro==='next';}
   catch(e){if(e.code!=='ENOENT'){res.writeHead(503,{'Cache-Control':'no-store'});return res.end('Configuração de rotas pendente de revisão.');}}
   const caminhos={
     '/recibos/':'/app/recibos/', '/recibos/importar/':'/app/recibos/importacoes/',
@@ -61,6 +61,8 @@ const server = http.createServer((req, res) => {
   const campoModulo=/^\/(caderno|portal\/caderno)(\/|$)/.test(path)||/^\/portal\/pedidos\/\d+\/lotes\/$/.test(path)?'caderno':/^\/(trator|portal\/trator)(\/|$)/.test(path)?'trator':null;
   const campoPagina=campoModulo&&novos[campoModulo]&&!/\/(enviar|foto|comprovante|imprimir)\/$/.test(path)&&!path.includes('/arquivos/')&&!path.includes('/fotos/')&&!/\/foto\/(trator|horimetro|equipamento)\/$/.test(path);
   if(campoPagina)nova='/app/'+campoModulo+path;
+  const entradaLayout=novos.layout&&({'/':'/app/','/login/':'/app/login/','/minha-senha/':'/app/senha/'})[path];
+  if(entradaLayout)nova=entradaLayout;
   const gestaoPagina=novos.gestao&&['/gestao/','/gestao/numeros/'].includes(path);
   const auditoriaPagina=novos.auditoria&&path.startsWith('/admin-auditoria/')&&new URL(req.url,'http://localhost').searchParams.get('formato')!=='csv';
   if(gestaoPagina)nova=path==='/gestao/'?'/app/gestao/':'/app/gestao/numeros/';
@@ -69,7 +71,7 @@ const server = http.createServer((req, res) => {
   const am=path.match(/^\/admin\/([^/]+)\/([^/]+)\/(.*)$/),sp=new URL(req.url,'http://localhost').searchParams;
   const adminPagina=novos.administracao&&!sp.has('_popup')&&!sp.has('_to_field')&&(path==='/admin/'||am&&adminForms.has(am[1]+'/'+am[2])&&/^(?:|add\/|\d+\/(?:change\/|delete\/|history\/))$/.test(am[3]));
   if(adminPagina)nova='/app/administracao/'+(am?am[1]+'/'+am[2]+'/'+am[3].replace(/^add\/$/,'novo/').replace(/\/change\/$/,'/').replace(/\/delete\/$/,'/excluir/').replace(/\/history\/$/,'/historico/'):'');
-  const substituir = (gestaoPagina || auditoriaPagina || adminPagina || campoPagina || novaRota || (cutover && path.startsWith('/recibos/')) || (pedidosNext && pedidoNova) || (fornecimentosNext && fornNova) || (fiscalNext&&fiscalPagina) || (financeiroNext&&financeiroPagina)) && nova && ['GET','HEAD'].includes(req.method);
+  const substituir = (entradaLayout || gestaoPagina || auditoriaPagina || adminPagina || campoPagina || novaRota || (cutover && path.startsWith('/recibos/')) || (pedidosNext && pedidoNova) || (fornecimentosNext && fornNova) || (fiscalNext&&fiscalPagina) || (financeiroNext&&financeiroPagina)) && nova && ['GET','HEAD'].includes(req.method);
   const appNova=path.match(/^\/app\/(cooperados|assembleias|atendimento|caderno|trator|gestao|auditoria|administracao)\/(.*)$/);
   const grupoApp=appNova?(appNova[1]==='cooperados'&&appNova[2].startsWith('capital/')?'capital':appNova[1]):null;
   const retornarApp=appNova&&grupoApp&&!novos[grupoApp];
@@ -80,6 +82,10 @@ const server = http.createServer((req, res) => {
   else if(retornarApp&&appNova[1]==='auditoria'){destino='/admin-auditoria/'+appNova[2]+req.url.slice(path.length);}
   else if(retornarApp&&appNova[1]==='administracao'){let rest=appNova[2];if(/\/novo\/$/.test(rest))rest=rest.replace(/\/novo\/$/,'/add/');else if(/\/historico\/$/.test(rest))rest=rest.replace(/\/historico\/$/,'/history/');else if(/\/excluir\/$/.test(rest))rest=rest.replace(/\/excluir\/$/,'/delete/');else if(/\/\d+\/$/.test(rest))rest+='change/';destino='/admin/'+rest+req.url.slice(path.length);}
   else if(retornarApp){const raiz=appNova[1]==='cooperados'?'cooperados/':appNova[1]+'/';const nativo=appNova[2]||raiz;destino='/'+nativo+req.url.slice(path.length);if(nativo==='acesso-gerado/')destino='/cadastros/acesso-criado/';}
+  if(retornarApp&&appNova[1]==='administracao'){
+    const u=new URL(destino,'http://localhost');const pagina=u.searchParams.get('pagina');
+    if(pagina&&/^[0-9]+$/.test(pagina)&&Number.isSafeInteger(Number(pagina))&&Number(pagina)>=1){u.searchParams.delete('pagina');u.searchParams.set('p',u.pathname.endsWith('/history/')?pagina:String(Number(pagina)-1));destino=u.pathname+u.search;}
+  }
   if(path.startsWith('/legado/'))destino=req.url.replace('/legado/','/');
   const headers = {...req.headers};
   for (const name of Object.keys(headers)) {
@@ -89,6 +95,7 @@ const server = http.createServer((req, res) => {
   headers['x-forwarded-host'] = req.headers.host;
   headers['x-forwarded-for'] = '127.0.0.1';
   const upstream = http.request({hostname:'127.0.0.1', port:front?FRONT:BACK, path:destino, method:req.method, headers}, response=>{
+    if(substituir)response.headers['x-coopema-canonical-path']=destino;
     const h={...response.headers};
     if (!path.startsWith('/_next/static/')) {
       h['cache-control']='private, no-store, max-age=0';

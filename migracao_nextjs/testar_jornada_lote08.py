@@ -2,7 +2,7 @@
 import json,re,hashlib,sqlite3,time
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';E=B/'evidencias';F=json.loads((R/'fixture-lote08.json').read_text());O='http://127.0.0.1:19800';J=R/'ensaio-lote08.json';S=json.loads(J.read_text()) if J.exists() else {'etapas':[]}
+B=Path(__file__).resolve().parents[2];R=B/'runtime';E=B/'evidencias';F=json.loads((R/'fixture-lote08.json').read_text());O='http://127.0.0.1:19900';J=R/'ensaio-lote08.json';S=json.loads(J.read_text()) if J.exists() else {'etapas':[]}
 def save():J.write_text(json.dumps(S,ensure_ascii=False,indent=2));(E/'jornada-lote08.json').write_text(json.dumps(S,ensure_ascii=False,indent=2))
 def etapa(n,fn):
  if n not in S['etapas']:fn();S['etapas'].append(n);save();print('PASSOU '+n,flush=True)
@@ -82,6 +82,6 @@ with sync_playwright() as w:
  def acesso():
   login('gestor_demo');abrir('auditoria/?modelo=recibos.rede');p.add_script_tag(path=str(B/'backend/frontend/node_modules/axe-core/axe.min.js'));v=p.evaluate("axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})))");S['axe']=v;assert not v,v
   p.set_viewport_size({'width':390,'height':844});assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1');p.screenshot(path=str(E/'auditoria-lote08-celular.png'),full_page=True);p.get_by_label('Texto ou motivo',exact=True).focus();p.keyboard.press('Tab');assert p.evaluate('document.activeElement.tagName') in ['BUTTON','A','INPUT','SELECT']
-  c.clear_cookies(name='coopema_lote08_session');p.reload();p.get_by_label('Usuário',exact=True).wait_for();assert not p.locator('.task-section').count()
+  c.clear_cookies(name='coopema_layout_session');p.reload();p.get_by_label('Usuário',exact=True).wait_for();assert not p.locator('.task-section').count()
  etapa('celular_teclado_foco_cache_troca_conta_sessao_expirada',acesso)
  assert not errors,errors;S['navegador']=b.version;S['erros_pagina']=errors;save();b.close()

@@ -34,7 +34,9 @@ def ler_filtros(request,user):
   if out[k] and (not out[k].isascii() or not out[k].isdigit()):raise ValidationError('Informe identificador válido.')
  for k in ('inicio','fim'):
   if out[k]:
-   try:date.fromisoformat(out[k])
+   try:
+    from .filtros_origem import data_iso
+    data_iso(out[k])
    except ValueError:raise ValidationError('Informe datas válidas.')
  if out['inicio'] and out['fim'] and out['inicio']>out['fim']:raise ValidationError('O início é posterior ao fim.')
  return fs,out

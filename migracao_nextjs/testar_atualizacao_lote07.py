@@ -3,7 +3,7 @@ from pathlib import Path
 import json,hashlib
 from navegador_campo import aguardar_fila
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote07.json').read_text());J=json.loads((R/'atualizacao-segredos.json').read_text());out=[]
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19900';F=json.loads((R/'fixture-lote07.json').read_text());J=json.loads((R/'atualizacao-segredos.json').read_text());out=[]
 def save(n,d=True):out.append({'cenario':n,'resultado':d});(B/'evidencias/atualizacao-candidato.json').write_text(json.dumps(out,ensure_ascii=False,indent=2));print(n,flush=True)
 with sync_playwright() as w:
  c=w.chromium.launch_persistent_context(str(R/'perfil-atualizacao'),headless=True,locale='pt-BR',timezone_id='America/Sao_Paulo',geolocation={'latitude':-29.9,'longitude':-50.9,'accuracy':7},permissions=['geolocation']);c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(O+'/') else r.abort());p=c.new_page();p.on('dialog',lambda d:d.accept())

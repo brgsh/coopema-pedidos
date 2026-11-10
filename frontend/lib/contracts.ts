@@ -3,10 +3,11 @@ export type Contexto = {
   versao: 1; csrf: string; trocar_senha: boolean;
   usuario: { nome: string; perfil: string; perfil_nome: string; cooperado?: boolean };
   permissoes: string[];
-  menu: { titulo: string; itens: { titulo: string; href: string; interface: 'next'|'atual' }[] }[];
+  mobile?: {titulo:string;href:string;icone?:string}[];
+  menu: { titulo: string; itens: { titulo: string; href: string; interface: 'next'|'atual'; icone?:string }[] }[];
 };
 export type Item = {
-  id: number; escola: { id: number; nome: string }; modalidade: { id: number; nome: string };
+  id: number; entrega_situacao?:string; escola: { id: number; nome: string }; modalidade: { id: number; nome: string };
   programa_fiscal: string|null; rota: number|null; estado: 'pronto'|'pendente'|'emitido';
   total_centavos: number|null; subtotal_conhecido_centavos: number;
   pendencias: string[]; avisos: string[]; empenhos: string; notas: string;

@@ -182,7 +182,7 @@ def fornecimentos_lista(request):
     except ValidationError:raise Http404
     return render(request, 'fornecimentos/lista.html', {
         **AREA, 'aba': 'fornecimentos', 'fornecimentos': fornecimentos[:300], 'situacao': situacao, 'busca': busca,
-        'status': Fornecimento.STATUS,
+        'status': Fornecimento.STATUS,'inicio':request.GET.get('inicio',''),'fim':request.GET.get('fim',''),'entrega_filtro':request.GET.get('entrega',''),'programa_filtro':request.GET.get('programa',''),'programas':Programa.objects.all(),'estados_selecionados':__import__('pedidos.filtros_origem',fromlist=['estados_selecionados']).estados_selecionados(request),
         'n_ajustes': Fornecimento.objects.filter(status=Fornecimento.AJUSTE).count(),
     })
 

@@ -12,8 +12,14 @@
 {% endif %}
 
 <form method="get" class="filtros">
+  <label>Entrega a partir de<input type="date" name="inicio" value="{{ inicio }}"></label>
+  <label>Entrega até<input type="date" name="fim" value="{{ fim }}"></label>
+  <label>Data da entrega<input type="date" name="entrega" value="{{ entrega_filtro }}"></label>
+  <label>Programa<select name="programa"><option value="">Todos</option>{% for p in programas %}<option value="{{ p.pk }}" {% if programa_filtro == p.pk|stringformat:'s' %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+  <label>Situações selecionadas<select name="estados" multiple onchange="this.form.elements.situacao.value=''">{% for valor,rotulo in status %}<option value="{{ valor }}" {% if valor in estados_selecionados %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select></label>
   <input type="search" name="q" value="{{ busca }}" placeholder="Buscar por cooperado ou produto" aria-label="Buscar">
-  <select name="situacao" aria-label="Situação" onchange="this.form.submit()">
+  <select name="situacao" aria-label="Situação" onchange="for(const o of this.form.elements.estados.options)o.selected=false;this.form.submit()">
+    <option value="" {% if not situacao %}selected{% endif %}>Selecionar uma situação</option>
     <option value="andamento" {% if situacao == 'andamento' %}selected{% endif %}>Em andamento</option>
     {% for valor, rotulo in status %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
     <option value="todos" {% if situacao == 'todos' %}selected{% endif %}>Todos</option>

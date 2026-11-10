@@ -16,7 +16,7 @@ def construir(request,match,c):
   actions.append(acao(t,url,ff,a,e))
  def link(t,p):links.append({'titulo':t,'url':'/app/trator/'+p})
  if n=='trator':filters=[campo('data','Dia da agenda',str(c.get('dia','')),tipo='date')]
- if n=='servicos_trator':filters=[campo('q','Protocolo, associado ou local',c.get('busca','')),campo('situacao','Situação',c.get('situacao',''),tipo='select',opcoes=[{'id':k,'rotulo':v} for k,v in [*c.get('status',[]),*c.get('cobrancas',[])]])]
+ if n=='servicos_trator':filters=[campo('conferido_inicio','Conferido a partir de',c.get('conferido_inicio',''),tipo='date'),campo('conferido_fim','Conferido até',c.get('conferido_fim',''),tipo='date'),campo('q','Protocolo, associado ou local',c.get('busca','')),campo('situacao','Situação',c.get('situacao',''),tipo='select',opcoes=[{'id':k,'rotulo':v} for k,v in [*c.get('status',[]),*c.get('cobrancas',[])]])]
  if n in {'trator','servicos_trator'} and gerir:link('Registrar solicitação pela equipe','trator/servicos/novo/')
  if n in {'servico_trator_novo','meus_servicos'}:add('Solicitar serviço de trator',esquema(c['form']),e='Cria solicitação; horário, equipamento e valor ainda dependem da aprovação/agendamento. Não envia mensagem ou cobrança real.')
  if n in {'servico_trator','meu_servico'}:

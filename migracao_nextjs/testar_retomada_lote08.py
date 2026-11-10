@@ -3,7 +3,7 @@ from pathlib import Path
 import json,sqlite3,hashlib
 from navegador_campo import aguardar_fila
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote07.json').read_text());J=json.loads((R/'atualizacao-segredos.json').read_text());out=[]
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19900';F=json.loads((R/'fixture-lote07.json').read_text());J=json.loads((R/'atualizacao-segredos.json').read_text());out=[]
 def save(n,d=True):out.append({'cenario':n,'resultado':d});(B/'evidencias/retomada-candidato.json').write_text(json.dumps(out,ensure_ascii=False,indent=2));print(n,flush=True)
 def db(q,args=()):
  with sqlite3.connect(R/'temp/staging.sqlite3') as d:return d.execute(q,args).fetchall()
@@ -33,7 +33,7 @@ with sync_playwright() as w:
  p.evaluate('CoopemaFila.enviarTudo()');items=p.evaluate('CoopemaFila.itens()');assert len(items)==1 and items[0]['chave']==keys[1];assert db('select count(*) from caderno_ocorrencia where chave=?',(keys[0],))[0][0]==1;save('lote_parcial_retry_deduplica_ocorrencia_retem_saida')
  p.reload();p.locator('.etapa-form[data-etapa=inicio]').wait_for(state='visible');p.evaluate("""()=>{const original=window.fetch.bind(window);window.fetch=(input,init)=>{if(init&&init.method==='POST'&&String(input).includes('/enviar/'))init.headers={...init.headers,'X-Coopema-Ensaio':'F07-ENVIO-CONTROLADO'};return original(input,init)}}""");r=p.evaluate('CoopemaFila.enviarTudo()');assert len(p.evaluate('CoopemaFila.itens()'))==0,(r,p.evaluate('CoopemaFila.itens()'));assert db('select count(*) from trator_registro where chave=?',(keys[1],))[0][0]==1;save('A_conclui_sem_duplicar_com_autoria_original')
  # B survives A's sending and reauthenticates after expired Django session.
- login('campo_b_demo');bkeys=J['contas']['b']['chaves'];assert len(p.evaluate('CoopemaFila.itens()'))==2;c.clear_cookies(name='coopema_lote08_session');p.reload();p.get_by_label('Usuário',exact=True).wait_for();save('sessao_expirada_bloqueia_sem_consumir_fila_B')
+ login('campo_b_demo');bkeys=J['contas']['b']['chaves'];assert len(p.evaluate('CoopemaFila.itens()'))==2;c.clear_cookies(name='coopema_layout_session');p.reload();p.get_by_label('Usuário',exact=True).wait_for();save('sessao_expirada_bloqueia_sem_consumir_fila_B')
  login('campo_b_demo');p.evaluate('CoopemaFila.enviarTudo()');assert {x['chave'] for x in p.evaluate('CoopemaFila.itens()')}==set(bkeys);p.evaluate("""()=>{const original=window.fetch.bind(window);window.fetch=(input,init)=>{if(init&&init.method==='POST'&&String(input).includes('/enviar/'))init.headers={...init.headers,'X-Coopema-Ensaio':'F07-ENVIO-CONTROLADO'};return original(input,init)}}""");r=p.evaluate('CoopemaFila.enviarTudo()');assert len(p.evaluate('CoopemaFila.itens()'))==0,(r,p.evaluate('CoopemaFila.itens()'));save('B_reautentica_e_conclui_fila_original')
  for letra in ('a','b'):
   f=F['atualizacao'][letra];k=J['contas'][letra]['chaves'];assert db('select registrado_por_id from caderno_ocorrencia where chave=?',(k[0],))==[(f['user'],)];assert db('select usuario_id from trator_registro where chave=?',(k[1],))==[(f['user'],)]

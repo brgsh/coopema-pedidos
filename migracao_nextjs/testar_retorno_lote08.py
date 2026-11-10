@@ -1,7 +1,7 @@
 """Native/Next/native return, current database, GET only, per operation. No database restoration."""
 from pathlib import Path
 import ast,json,sqlite3,hashlib,urllib.request,urllib.error,http.cookiejar
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote08.json').read_text());cfg=R/'rotas.json';inventory=json.loads((B/'evidencias/INVENTARIO_OPERACOES_LOTE08.json').read_text());jar=http.cookiejar.CookieJar();op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19900';F=json.loads((R/'fixture-lote08.json').read_text());cfg=R/'rotas.json';inventory=json.loads((B/'evidencias/INVENTARIO_OPERACOES_LOTE08.json').read_text());jar=http.cookiejar.CookieJar();op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 def get(path):
  try:return op.open(O+path,timeout=30)
  except urllib.error.HTTPError as e:return e

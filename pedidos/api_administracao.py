@@ -5,6 +5,9 @@ from django.core.exceptions import PermissionDenied,ValidationError
 from django.db.models.deletion import ProtectedError
 from django.db import models
 from django.urls import path
+from django.contrib import admin
+from django.core.paginator import Paginator,InvalidPage
+from simple_history.admin import SimpleHistoryAdmin
 from .api_interface import contrato,corpo
 from . import administracao as servico
 from .seguranca_dados import sensivel
@@ -43,13 +46,27 @@ def lote(request,app,nome,pk=None):
  return resposta(servico.preparar(request,app,nome,[int(x) for x in ids],request.POST.get('operacao')))
 @contrato()
 def historico(request,app,nome,pk):
- m,a,obj=servico.obter(request,app,nome,pk);rows=[]
- if hasattr(obj,'history'):
-  for reg in obj.history.select_related('history_user')[:100]:
-   # The field restriction is shared with the immutable audit consultation.
-   from .consulta_auditoria import campos
-   rows.append({'id':reg.history_id,'quando':reg.history_date,'autor':str(reg.history_user) if reg.history_user_id else 'sistema','acao':reg.history_type,'motivo':servico.texto(reg.history_change_reason),'valores':campos(reg)})
- return resposta({'versao':1,'titulo':'Histórico do cadastro','dados':{'objeto':servico.dto(obj,request),'historico':rows},'acoes':[],'links':[{'titulo':'Voltar ao objeto','url':servico.UI+app+'/'+nome+'/'+str(pk)+'/'}],'arquivos':[],'limites':'Consulta aos cem registros mais recentes do objeto. Restauração de versão histórica permanece operação técnica separada.'})
+ removido=False
+ try:m,a,obj=servico.obter(request,app,nome,pk)
+ except Http404:
+  # A deleted record can be read using its existing native history permission.
+  # A hidden live record, or a custom queryset whose historical scope is unknown, stays inaccessible.
+  servico.staff(request);entry=servico.registrados().get(app+'.'+nome)
+  if not entry or app+'.'+nome not in servico.FORMULARIOS|servico.CONSULTAS:raise Http404
+  m,a=entry
+  if m._base_manager.filter(pk=pk).exists() or type(a).get_queryset is not admin.ModelAdmin.get_queryset or not hasattr(m,'history'):raise Http404
+  reg=m.history.filter(**{m._meta.pk.attname:pk}).first()
+  if not reg:raise Http404
+  obj=reg.instance;removido=True
+  if not a.has_view_or_change_permission(request,obj):raise PermissionDenied
+ if isinstance(a,SimpleHistoryAdmin) and not a.has_view_history_or_change_history_permission(request,obj):raise PermissionDenied
+ q=obj.history.select_related('history_user') if hasattr(obj,'history') else []
+ if isinstance(a,SimpleHistoryAdmin):q=a.get_history_queryset(request,obj.history,m._meta.pk.attname,pk).select_related('history_user')
+ try:p=Paginator(q,getattr(a,'history_list_per_page',100)).page(request.GET.get('pagina',request.GET.get('p','1')))
+ except InvalidPage:raise ValidationError('Página fora do histórico. Volte à primeira página.')
+ from .consulta_auditoria import campos
+ rows=[{'id':reg.history_id,'quando':reg.history_date,'autor':str(reg.history_user) if reg.history_user_id else 'sistema','acao':reg.history_type,'motivo':servico.texto(reg.history_change_reason),'valores':campos(reg)} for reg in p]
+ return resposta({'versao':1,'titulo':'Histórico do cadastro','dados':{'objeto':{'id':pk,'rotulo':str(m._meta.verbose_name)+' #'+str(pk),'removido':True} if removido else servico.dto(obj,request),'historico':rows},'acoes':[],'paginacao':{'pagina':p.number,'paginas':p.paginator.num_pages,'total':p.paginator.count,'tamanho':p.paginator.per_page},'links':[{'titulo':'Voltar ao cadastro' if removido else 'Voltar ao objeto','url':servico.UI+app+'/'+nome+'/'+('' if removido else str(pk)+'/')}],'arquivos':[],'limites':'Consulta paginada à trilha nativa, inclusive do registro removido quando o escopo é verificável. Restauração de versão histórica permanece operação técnica separada; credenciais, arquivos, XML e JSON continuam nas fontes específicas autenticadas.'})
 @contrato()
 def arquivo(request,app,nome,pk,campo):
  m,a,obj=servico.obter(request,app,nome,pk)

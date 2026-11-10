@@ -3,7 +3,7 @@ from pathlib import Path
 import json,re
 from navegador_campo import aguardar_fila
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote07.json').read_text());S=json.loads((R/'ensaio-lote07.json').read_text());E=json.loads((R/'fixture-complemento-lote07.json').read_text());out=[]
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19900';F=json.loads((R/'fixture-lote07.json').read_text());S=json.loads((R/'ensaio-lote07.json').read_text());E=json.loads((R/'fixture-complemento-lote07.json').read_text());out=[]
 with sync_playwright() as w:
  b=w.chromium.launch();c=b.new_context(locale='pt-BR',timezone_id='America/Sao_Paulo',viewport={'width':1440,'height':1000},geolocation={'latitude':-29.9,'longitude':-50.9,'accuracy':7},permissions=['geolocation']);p=c.new_page();c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(O+'/') else r.abort());errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
  def login(u):

@@ -106,7 +106,7 @@ def servicos_lista(request):
     except ValidationError:raise Http404
     return render(request, 'trator/servicos.html', {
         **AREA, 'aba': 'servicos', 'servicos': lista[:300], 'situacao': situacao, 'busca': busca,
-        'status': Servico.STATUS, 'cobrancas': Servico.COBRANCAS,
+        'status': Servico.STATUS, 'cobrancas': Servico.COBRANCAS,'conferido_inicio':request.GET.get('conferido_inicio',''),'conferido_fim':request.GET.get('conferido_fim',''),
     })
 
 

@@ -34,7 +34,7 @@ export function Tabela({rows, nome, colunas, acoes}:{rows:Registro[];nome:string
   const paginas=Math.max(1,Math.ceil(rows.length/20));
   useEffect(()=>setPagina(1),[rows]);
   return <section className="task-section"><h2>{nome}</h2>{!rows.length?<p className="empty-small">Sem registros neste contexto.</p>:<>
-    <div className="table-scroll task-table" tabIndex={0} role="region" aria-label={nome}><table><caption className="sr-only">{nome}</caption><thead><tr>{keys.map(k=><th key={k} scope="col">{titulo(k)}</th>)}{acoes&&<th scope="col">Ações</th>}</tr></thead><tbody>{rows.slice((pagina-1)*20,pagina*20).map((r,i)=><tr key={String(r.id??i)}>{keys.map((k,n)=>n===0?<th key={k} scope="row"><Valor value={r[k]} campo={k}/></th>:<td key={k}><Valor value={r[k]} campo={k}/></td>)}{acoes&&<td><div className="actions">{acoes(r)}</div></td>}</tr>)}</tbody></table></div>
+    <div className="table-scroll task-table" tabIndex={0} role="region" aria-label={nome}><table role="table"><caption className="sr-only">{nome}</caption><thead><tr role="row">{keys.map(k=><th key={k} scope="col">{titulo(k)}</th>)}{acoes&&<th scope="col">Ações</th>}</tr></thead><tbody>{rows.slice((pagina-1)*20,pagina*20).map((r,i)=><tr role="row" key={String(r.id??i)}>{keys.map((k,n)=>n===0?<th key={k} scope="row" role="rowheader" data-label={titulo(k)}><Valor value={r[k]} campo={k}/></th>:<td key={k} role="cell" data-label={titulo(k)}><Valor value={r[k]} campo={k}/></td>)}{acoes&&<td role="cell" data-label="Ações"><div className="actions">{acoes(r)}</div></td>}</tr>)}</tbody></table></div>
     <nav className="pagination" aria-label={'Páginas: '+nome}><span>{rows.length} registro(s) · página {pagina} de {paginas}</span><button disabled={pagina===1} onClick={()=>setPagina(v=>v-1)}>Anterior</button><button disabled={pagina===paginas} onClick={()=>setPagina(v=>v+1)}>Próxima</button></nav>
   </>}</section>;
 }
@@ -83,5 +83,7 @@ export const navegacao=[['Conferência','', 'recibos.ver'],['Importações','imp
 export function NavegacaoRecibos({contexto}:{contexto:Contexto}){
   const [query,setQuery]=useState(''),[path,setPath]=useState('');
   useEffect(()=>{const ler=()=>{setQuery(location.search);setPath(location.pathname);};ler();window.addEventListener('coopema-contexto-recibos',ler);window.addEventListener('popstate',ler);return()=>{window.removeEventListener('coopema-contexto-recibos',ler);window.removeEventListener('popstate',ler);};},[]);
-  return <nav className="task-nav" aria-label="Tarefas de Recibos">{navegacao.filter(([, ,p])=>contexto.permissoes.includes(p)).map(([n,r])=><a key={r} href={'/app/recibos/'+r+query} aria-current={path==='/app/recibos/'+r?'page':undefined}>{n}</a>)}</nav>;
+  const grupos=[['Preparar',['importacoes/','smed/','alteracoes/','configuracao/']],['Conferir',['','documentos/','controle-fiscal/']],['Emitir e acompanhar',['modelos/','trilha/']]] as const;
+  return <nav className="task-nav recibos-steps" aria-label="Tarefas de Recibos">{grupos.map(([titulo,rotas],n)=><section key={titulo}><h2><span aria-hidden="true">{n+1}</span>{titulo}</h2><div>{navegacao.filter(([,r,p])=>rotas.includes(r as never)&&contexto.permissoes.includes(p)).map(([nome,r])=><a key={r} href={'/app/recibos/'+r+query} aria-current={path==='/app/recibos/'+r?'page':undefined}>{r===''?'Conferência por data':nome}</a>)}</div></section>)}</nav>;
+
 }

@@ -37,7 +37,7 @@ export default function Pedidos({contexto:ctx,expirou}:{contexto:Contexto;expiro
  return <>
  <nav className="task-nav" aria-label="Tarefas de Pedidos">
  {equipe?<><a href={href('equipe/','')}>Conferência da equipe</a>{Object.entries(nomes).filter(([k])=>k!=='equipe'||ctx.permissoes.includes('equipe')).map(([k,n])=><a key={k} href={href('cadastros/'+k+'/','')}>{n}</a>)}<a href={href('credenciais/','')}>Acesso gerado</a></>:ctx.usuario.perfil==='cliente'?<><a href={href('escola/','')}>Fazer pedido</a><a href={href('escola/historico/','')}>Meus pedidos</a></>:null}
- {ctx.permissoes.includes('auditoria')&&<a href={href('auditoria/','')}>Auditoria</a>}
+ {ctx.permissoes.includes('auditoria')&&<a href="/app/auditoria/">Auditoria</a>}
  </nav>
  <div className="page-heading"><div><span className="eyebrow">Pedidos das escolas · {equipe?'Equipe':ctx.usuario.perfil==='cliente'?'Minha escola':'Consulta autorizada'}</span><h1>{titulo}</h1><p className="lead">Produtos, cotas e documentos com as mesmas regras do sistema.</p></div></div>
  {erro&&<div className="alert erro" role="alert" tabIndex={-1} ref={alert}>{erro}<button onClick={()=>setEpoch(v=>v+1)}>Tentar novamente</button></div>}
@@ -71,7 +71,7 @@ export default function Pedidos({contexto:ctx,expirou}:{contexto:Contexto;expiro
  </>}
  {kind==='pedidos'&&<>
   <section className="card"><h2>Pedido #{String(registro(dados.pedido).id).padStart(4,'0')} · {texto(registro(dados.pedido).escola)}</h2><Valor value={resumoPedido(registro(dados.pedido))}/><div className="actions">
-  <a target="_blank" rel="noopener" href={'/api/v1/pedidos/pedidos/'+id+'/comprovante.pdf'}>Comprovante PDF do pedido</a>
+  <a target="_blank" rel="noopener" href={'/api/v1/pedidos/pedidos/'+id+'/comprovante.pdf'}>Comprovante do pedido (PDF)</a>
   {!!registro(dados.pedido).tem_af&&<a target="_blank" rel="noopener" href={'/api/v1/pedidos/pedidos/'+id+'/af/arquivo/'}>Abrir arquivo da AF</a>}
   {equipe&&<a target="_blank" rel="noopener" href={'/api/v1/pedidos/equipe/pedidos/'+id+'/guia.pdf'}>Guia deste pedido</a>}
   {!!registro(dados.pedido).pode_alterar&&<a href={href(equipe?'equipe/clientes/'+registro(dados.pedido).cliente+'/pedido/':'escola/','')}>Alterar pedido desta semana</a>}

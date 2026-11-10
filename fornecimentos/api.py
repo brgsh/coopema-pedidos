@@ -136,7 +136,7 @@ def lista(request,meus=False):
     qs=Fornecimento.objects.filter(cooperado=c) if c else Fornecimento.objects.all()
     st=request.GET.get('situacao','andamento' if not meus else '') if not request.GET.get('estados') else ''
     if st=='andamento':qs=qs.filter(status__in=Fornecimento.EM_ANDAMENTO)
-    elif st:
+    elif st and st!='todos':
         if st not in dict(Fornecimento.STATUS):raise ValidationError('Situação inválida.')
         qs=qs.filter(status=st)
     if request.GET.get('q'):qs=qs.filter(Q(cooperado__nome__icontains=request.GET['q'])|Q(produto__nome__icontains=request.GET['q']))
@@ -147,7 +147,7 @@ def lista(request,meus=False):
     from pedidos.api_pedidos import paginar
     rows,pag=paginar(request,qs.select_related('produto','cooperado','programa'))
     return resposta('Meus fornecimentos' if meus else 'Fornecimentos',tabelas=[tabela('Fornecimentos encontrados',rows)],paginacao=pag,
-        filtros=[campo('inicio','Entrega a partir de',request.GET.get('inicio',''),tipo='date'),campo('fim','Entrega até',request.GET.get('fim',''),tipo='date'),campo('estados','Estados de origem (separados por vírgula)',request.GET.get('estados','')),campo('q','Buscar',request.GET.get('q','')),campo('entrega','Data da entrega',request.GET.get('entrega',''),tipo='date'),escolha('programa','Programa',Programa.objects.all(),valor=request.GET.get('programa','')),campo('situacao','Situação',st,tipo='select',opcoes=[{'id':'','rotulo':'Todas'},{'id':'andamento','rotulo':'Em andamento'}]+[{'id':k,'rotulo':v} for k,v in Fornecimento.STATUS])])
+        filtros=[campo('inicio','Entrega a partir de',request.GET.get('inicio',''),tipo='date'),campo('fim','Entrega até',request.GET.get('fim',''),tipo='date'),campo('estados','Situações selecionadas',__import__('pedidos.filtros_origem',fromlist=['estados_selecionados']).estados_selecionados(request),tipo='select',multiplo=True,opcoes=[{'id':k,'rotulo':v} for k,v in Fornecimento.STATUS]),campo('q','Buscar',request.GET.get('q','')),campo('entrega','Data da entrega',request.GET.get('entrega',''),tipo='date'),escolha('programa','Programa',Programa.objects.all(),valor=request.GET.get('programa','')),campo('situacao','Situação',st,tipo='select',opcoes=[{'id':'todos','rotulo':'Todas as situações'},{'id':'andamento','rotulo':'Em andamento'}]+[{'id':k,'rotulo':v} for k,v in Fornecimento.STATUS])])
 
 @contrato(metodo=('GET','POST'))
 def detalhe(request,pk):

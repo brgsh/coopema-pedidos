@@ -114,48 +114,9 @@ def corpo(request):
     return dados
 
 
-def menu(user):
-    grupos = [
-        ('Meu trabalho', [('Gestão e pendências', 'visao_geral', 'gerencial.ver')]),
-        ('Operação', [('Pedidos das escolas', 'admin_painel', 'pedidos'),
-                     ('Fornecimentos', 'distribuir', 'fornecimentos.ver'),
-                     ('Recibos de entrega', 'recibos', 'recibos.ver')]),
-        ('Fiscal e financeiro', [('NF-e', 'fiscal_notas', 'fiscal.ver'),
-                                ('Notas do produtor', 'notas_lista', 'fornecimentos.ver'),
-                                ('Financeiro', 'financeiro', 'financeiro.ver')]),
-        ('Cooperados e governança', [('Cooperados e capital', 'cooperados_lista', 'cooperados.ver'),
-                                   ('Assembleias e atas', 'encontros', 'assembleias.ver'),
-                                   ('Atendimento', 'solicitacoes', 'atendimento.ver')]),
-        ('Campo e máquinas', [('Caderno de campo', 'caderno', 'caderno.ver'),
-                             ('Trator', 'trator', 'trator.ver')]),
-        ('Administração', [('Cadastros', 'clientes_lista', 'pedidos'),
-                          ('Auditoria', 'auditoria', 'auditoria')]),
-    ]
-    saida = []
-    for grupo, links in grupos:
-        itens = [{'titulo': titulo, 'href': ('/app/recibos/' if nome == 'recibos' else '/app/pedidos/equipe/' if nome=='admin_painel' else '/app/pedidos/cadastros/clientes/' if nome=='clientes_lista' else '/app/auditoria/' if nome=='auditoria' else '/app/fornecimentos/distribuir/' if nome=='distribuir' else '/app/fornecimentos/notas/' if nome=='notas_lista' else '/app/fiscal/notas/' if nome=='fiscal_notas' else '/app/financeiro/' if nome=='financeiro' else '/app/cooperados/cooperados/' if nome=='cooperados_lista' else '/app/assembleias/assembleias/' if nome=='encontros' else '/app/atendimento/atendimento/' if nome=='solicitacoes' else '/app/caderno/caderno/' if nome=='caderno' else '/app/trator/trator/' if nome=='trator' else '/app/gestao/' if nome=='visao_geral' else reverse(nome)),
-                  'interface': 'next' if nome in ('recibos','admin_painel','clientes_lista','auditoria','distribuir','notas_lista','fiscal_notas','financeiro','cooperados_lista','encontros','solicitacoes','caderno','trator','visao_geral') else 'atual'}
-                 for titulo, nome, perm in links if pode(user, perm)]
-        if itens:
-            saida.append({'titulo': grupo, 'itens': itens})
-    novos_portal={'meu_caderno':'/app/caderno/portal/caderno/','meus_servicos':'/app/trator/portal/trator/','meu_cadastro':'/app/cooperados/meu-cadastro/','minhas_solicitacoes':'/app/atendimento/minhas-solicitacoes/','meus_avisos':'/app/atendimento/avisos/'}
-    novos_fornecimentos={'portal':'portal/','meus_fornecimentos':'meus/','minhas_notas':'minhas-notas/','meu_extrato':'meu-extrato/'}
-    if perfil(user) == 'cooperado':
-        saida = [{'titulo': 'Meu trabalho', 'itens': [
-            {'titulo': titulo, 'href': '/app/fornecimentos/'+novos_fornecimentos[nome] if nome in novos_fornecimentos else novos_portal.get(nome,reverse(nome)), 'interface': 'next' if nome in novos_fornecimentos or nome in novos_portal else 'atual'}
-            for titulo, nome in [('Início', 'portal'), ('Fornecimentos', 'meus_fornecimentos'),
-                                ('Notas do produtor', 'minhas_notas'), ('Extrato', 'meu_extrato'),
-                                ('Solicitações', 'minhas_solicitacoes'),
-                                ('Caderno de campo', 'meu_caderno'), ('Trator', 'meus_servicos'),
-                                ('Avisos', 'meus_avisos'), ('Meu cadastro', 'meu_cadastro')]]}]
-    elif perfil(user) == 'cliente':
-        saida = [{'titulo': 'Pedidos das escolas', 'itens': [
-            {'titulo': titulo, 'href': '/app/pedidos/'+('escola/' if nome=='painel' else 'escola/historico/'), 'interface': 'next'}
-            for titulo, nome in [('Fazer pedido', 'painel'), ('Meus pedidos', 'historico')]]}]
-    from django.contrib import admin
-    if user.is_staff and user.is_active and any(a.has_module_permission(type('R',(),{'user':user})()) and (a.has_view_permission(type('R',(),{'user':user})()) or a.has_add_permission(type('R',(),{'user':user})())) for a in admin.site._registry.values()):
-        saida.append({'titulo':'Operações administrativas','itens':[{'titulo':'Cadastros e operações','href':'/app/administracao/','interface':'next'}]})
-    return saida
+def menu(user,request=None):
+    from .navegacao import menu as aprovado
+    return aprovado(user,request)
 
 
 @contrato(publico=True)
@@ -171,7 +132,7 @@ def contexto(request):
                          'perfil': perfil(request.user), 'perfil_nome': NOMES.get(perfil(request.user), ''),'cooperado':hasattr(request.user,'cooperado')},
                          'csrf': token, 'trocar_senha': bool(cadastro and cadastro.trocar_senha),
                          'permissoes': [p for p in PERMISSOES if pode(request.user, p)],
-                         'menu': menu(request.user)})
+                         'menu': menu(request.user,request), 'mobile': __import__('pedidos.navegacao',fromlist=['mobile']).mobile(request.user,request)})
 
 
 @contrato(metodo='POST', publico=True)
@@ -284,7 +245,7 @@ def linha(item, estado):
     return {'id': e.pk, 'escola': {'id': e.escola_id, 'nome': e.escola.nome},
             'modalidade': {'id': e.modalidade_id, 'nome': e.modalidade.nome},
             'programa_fiscal': str(e.modalidade.programa_entrega) if e.modalidade.programa_entrega_id else None,
-            'rota': dados['rota'], 'estado': estado,
+            'rota': dados['rota'], 'estado': estado, 'entrega_situacao':e.get_status_display(),
             'total_centavos': None if item['pendencias'] else centavos(dados['total']),
             'subtotal_conhecido_centavos': centavos(dados['total']),
             'pendencias': item['pendencias'], 'avisos': item['avisos'],

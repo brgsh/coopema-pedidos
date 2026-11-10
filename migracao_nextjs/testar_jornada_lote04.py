@@ -3,7 +3,7 @@ from pathlib import Path
 import json,re,sqlite3,hashlib
 from decimal import Decimal as D
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote04.json').read_text());Q='?entrega='+F['data']+'&programa='+str(F['programa'])
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19900';F=json.loads((R/'fixture-lote04.json').read_text());Q='?entrega='+F['data']+'&programa='+str(F['programa'])
 def saldo_anterior_f05():
  f=R/'fixture-lote05.json'
  if not f.exists():return D(0)

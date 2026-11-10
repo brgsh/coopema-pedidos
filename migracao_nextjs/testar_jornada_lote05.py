@@ -3,7 +3,7 @@ from pathlib import Path
 import json,re,hashlib,sqlite3,sys
 sys.path.append('/opt/coopema-pedidos/.venv/lib/python3.14/site-packages')
 from playwright.sync_api import sync_playwright,expect
-B=Path(__file__).resolve().parents[2];R=B/'runtime';F=json.loads((R/'fixture-lote05.json').read_text());O='http://127.0.0.1:19800';journal=R/'ensaio-lote05.json';S=json.loads(journal.read_text()) if journal.exists() else {'etapas':[]}
+B=Path(__file__).resolve().parents[2];R=B/'runtime';F=json.loads((R/'fixture-lote05.json').read_text());O='http://127.0.0.1:19900';journal=R/'ensaio-lote05.json';S=json.loads(journal.read_text()) if journal.exists() else {'etapas':[]}
 def salvar():journal.write_text(json.dumps(S,ensure_ascii=False,indent=2))
 def etapa(n,fn):
  if n not in S['etapas']:fn();S['etapas'].append(n);salvar();print('PASSOU: '+n,flush=True)

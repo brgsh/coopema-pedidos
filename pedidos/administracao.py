@@ -2,6 +2,8 @@
 No credential, numbering, historical revert or arbitrary-model mutation endpoint.
 """
 import hashlib,json,copy
+from html import unescape
+from django.utils.html import strip_tags
 from django import forms
 from django.contrib import admin,messages
 from django.contrib.admin.utils import flatten_fieldsets
@@ -264,6 +266,14 @@ def coletar(request,a,objs):
  # Do not expose the dependent objects to a user who cannot perform this graph operation.
  return {'objetos':deleted if not perms else [],'quantidades':count if not perms else {},'protegidos':[texto(x) for x in protected] if not perms else [],'permissoes_pendentes':bool(perms),'bloqueado':bool(perms or protected)}
 
+def efeito_legivel(v):
+ # Native Admin formats the collector labels as HTML. Keep the signed native graph,
+ # and project only its readable text; the client never renders or parses that HTML.
+ if isinstance(v,str):return texto(unescape(strip_tags(v)))
+ if isinstance(v,list):return [efeito_legivel(x) for x in v]
+ if isinstance(v,dict):return {k:efeito_legivel(x) for k,x in v.items()}
+ return v
+
 def proposta(request,app,nome,ids,operacao):
  m,a,_=obter(request,app,nome,gravar=True)
  if not ids or len(ids)>100 or len(set(ids))!=len(ids):raise ValidationError('Selecione de 1 a 100 registros distintos.')
@@ -275,7 +285,7 @@ def proposta(request,app,nome,ids,operacao):
  elif operacao=='publicar' and label(m)=='recibos.modelorecibo' and 'publicar' in a.get_actions(request) and all(a.has_change_permission(request,o) for o in objs):effect={'objetos':[texto(o) for o in objs],'bloqueado':False,'efeito':'Publica modelos válidos pelo serviço de recibos; se qualquer item falhar, nenhum é publicado.'}
  else:raise PermissionDenied
  fingerprint=hashlib.sha256(json.dumps(effect,sort_keys=True,default=str).encode()).hexdigest();data={'modelo':label(m),'ids':[o.pk for o in objs],'versoes':[versao(o) for o in objs],'operacao':operacao,'efeito':fingerprint,'usuario':request.user.pk}
- return m,a,objs,effect,data
+ return m,a,objs,efeito_legivel(effect),data
 
 def preparar(request,app,nome,ids,operacao):
  with transaction.atomic():m,a,objs,effect,data=proposta(request,app,nome,ids,operacao)

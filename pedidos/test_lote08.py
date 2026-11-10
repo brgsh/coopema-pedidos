@@ -96,6 +96,12 @@ class Lote08Tests(Base):
   self.assertEqual(Rede.objects.filter(pk__in=ids).count(),0)
   h=list(Rede.history.filter(id__in=ids,history_type='-'));self.assertEqual(len(h),2);self.assertTrue(all(x.history_user_id==self.admin.pk and 'FICTICIO' in x.history_change_reason for x in h))
   self.confirmar('recibos/rede',p,403)
+ def test_previa_exclusao_preserva_rotulos_sem_html_do_admin(self):
+  obj=Rede.objects.create(codigo='ROTULO-F08',nome='REDE FICTICIA <ESCOLA>')
+  p=self.prova('recibos/rede',[obj.pk]);labels=json.dumps(p['dados']['efeito']['objetos'],ensure_ascii=False)
+  self.assertIn('REDE FICTICIA <ESCOLA>',labels);self.assertNotIn('<a ',labels);self.assertNotIn('href=',labels)
+  self.confirmar('recibos/rede',p);self.assertFalse(Rede.objects.filter(pk=obj.pk).exists())
+
  def test_exclusao_concorrente_ou_outro_usuario_recusa(self):
   o=Rede.objects.create(codigo='DEL',nome='FICTICIA');p=self.prova('recibos/rede',[o.pk]);o.nome='NOVO';o.save();self.confirmar('recibos/rede',p,422)
   p=self.prova('recibos/rede',[o.pk]);other=User.objects.create_superuser('outrora','',password='x');self.client.force_login(other);self.confirmar('recibos/rede',p,403)
@@ -104,6 +110,19 @@ class Lote08Tests(Base):
   good=self.modelo;bad=ModeloRecibo.objects.create(rede=self.estadual,codigo='BAD',nome='SEM LAYOUT')
   before=ModeloRecibo.history.count();p=self.prova('recibos/modelorecibo',[good.pk,bad.pk],'publicar');self.confirmar('recibos/modelorecibo',p,422)
   good.refresh_from_db();self.assertNotEqual(good.status,ModeloRecibo.PUBLICADO);self.assertEqual(ModeloRecibo.history.count(),before)
+ def test_historico_paginado_inclui_eventos_antigos_sem_gravacao(self):
+  r=Rede.objects.create(codigo='HIST-PAG',nome='HISTORICO FICTICIO')
+  for n in range(102):r.nome='HISTORICO '+str(n);r.save()
+  before=r.history.count();d=self.get(A+f'recibos/rede/{r.pk}/historico/?pagina=2');self.assertEqual(d['paginacao']['total'],103);self.assertEqual(len(d['dados']['historico']),3);self.assertEqual(r.history.count(),before)
+  self.assertEqual(self.client.get(A+f'recibos/rede/{r.pk}/historico/?pagina=3').status_code,422)
+ def test_historico_do_removido_continua_consultavel_sem_restaurar(self):
+  r=Rede.objects.create(codigo='HIST-DEL',nome='REMOVIDO FICTICIO');pk=r.pk;p=self.prova('recibos/rede',[pk]);self.confirmar('recibos/rede',p)
+  d=self.get(A+f'recibos/rede/{pk}/historico/');self.assertTrue(d['dados']['objeto']['removido']);self.assertEqual(d['paginacao']['total'],2);self.assertFalse(d['acoes']);self.assertFalse(Rede.objects.filter(pk=pk).exists())
+ def test_historico_nao_contorna_queryset_de_objeto_oculto(self):
+  ma=admin.site._registry[Rede]
+  with patch.object(type(ma),'get_queryset',lambda a,req:Rede.objects.none()):
+   self.assertEqual(self.client.get(A+f'recibos/rede/{self.rede.pk}/historico/').status_code,404)
+
  def test_configuracao_nao_expoe_credencial_e_recusa_injecao(self):
   m=self.modelo;m.configuracao={'password':'SEGREDO_FICTICIO','vias':3};m.save()
   r=self.get(A+f'recibos/modelorecibo/{m.pk}/');self.assertNotIn('SEGREDO_FICTICIO',json.dumps(r))
@@ -134,7 +153,7 @@ class Lote08Tests(Base):
   d=self.get('/api/v1/auditoria/?modelo=recibos.rede');self.assertEqual(len(d['eventos']),50);ds=[r['quando'] for r in d['eventos']];self.assertEqual(ds,sorted(ds,reverse=True))
   self.get('/api/v1/auditoria/?modelo=recibos.rede&pagina=2')
   self.assertEqual(self.get('/api/v1/auditoria/?q=NAO_EXISTE_F08')['paginacao']['total'],0)
-  for q in ['inicio=2026-02-30','inicio=2026-11-09&fim=2026-01-01','pagina=0','acao=?','autor=abc']:self.assertEqual(self.client.get('/api/v1/auditoria/?'+q).status_code,422)
+  for q in ['inicio=20261101','inicio=2026-02-30','inicio=2026-11-09&fim=2026-01-01','pagina=0','acao=?','autor=abc']:self.assertEqual(self.client.get('/api/v1/auditoria/?'+q).status_code,422)
  def test_gestao_perfil_e_periodos_separados(self):
   self.client.force_login(self.adm);d=self.get('/api/v1/gestao/');self.assertEqual(d['indicadores'],[]);self.assertEqual(self.client.get('/api/v1/gestao/numeros/').status_code,403)
   self.client.force_login(self.admin);d=self.get('/api/v1/gestao/numeros/?ano=2020&mes=1');metrics={r['id']:r for r in d['indicadores']};self.assertEqual(metrics['bruto']['valor'],'0');self.assertIn('todos os períodos',metrics['a_repassar']['periodo'])
@@ -145,6 +164,29 @@ class Lote08Tests(Base):
   servicos.emitir(self.rede,SEMANA,self.admin,entregas=[e]);r=Recibo.objects.get(entrega=e)
   d=self.get('/api/v1/gestao/numeros/?ano=2026&mes=10');f=next(x for x in d['estados_por_fonte'] if x['id']=='recibos');st=next(x for x in f['estados'] if x['estado']=='emitido');self.assertEqual(st['quantidade'],1);self.assertEqual(st['valor'],str(__import__('decimal').Decimal(str(r.dados['total']))))
   origem=self.get('/api/v1/gestao/fontes/recibos/?ano=2026&mes=10&estado=emitido');self.assertEqual(origem['paginacao']['total'],1);self.assertEqual(origem['dados']['registros'][0]['id'],r.pk)
+ def test_filtros_fornecimento_repetidos_periodo_e_retorno_nativo(self):
+  from cooperados.models import Cooperado
+  from fornecimentos.models import Fornecimento,Programa
+  from urllib.parse import urlencode
+  c=Cooperado.objects.create(nome='FILTRO FICTICIO');p=Programa.objects.create(sigla='F08',nome='FICTICIO')
+  objs=[Fornecimento.objects.create(cooperado=c,produto=self.alface,programa=p,data_entrega=dt,status=st,quantidade_solicitada=1,preco=1,taxa=0,criado_por=self.admin) for dt,st in [(date(2026,11,10),'confirmado'),(date(2026,11,10),'entregue'),(date(2026,11,10),'cancelado'),(date(2026,12,10),'entregue')]]
+  query=urlencode([('inicio','2026-11-01'),('fim','2026-11-30'),('entrega','2026-11-10'),('programa',str(p.pk)),('estados','confirmado'),('estados','entregue')])
+  native=self.client.get('/fornecimentos/?'+query);self.assertEqual(native.status_code,200);self.assertEqual({o.pk for o in native.context['fornecimentos']},{o.pk for o in objs[:2]});self.assertContains(native,'name="inicio" value="2026-11-01"')
+  d=self.get('/api/v1/fornecimentos/lista/?'+query);self.assertEqual({r['id'] for r in d['tabelas'][0]['linhas']},{o.pk for o in objs[:2]});f=next(x for x in d['filtros'] if x['nome']=='estados');self.assertEqual(f['valor'],['confirmado','entregue']);self.assertTrue(f['multiplo'])
+  comma=self.get('/api/v1/fornecimentos/lista/?inicio=2026-11-01&fim=2026-11-30&estados=confirmado,entregue');self.assertEqual({r['id'] for r in comma['tabelas'][0]['linhas']},{o.pk for o in objs[:2]})
+  allrows=self.get('/api/v1/fornecimentos/lista/?situacao=todos');self.assertEqual(len(allrows['tabelas'][0]['linhas']),4)
+  for q in ['inicio=20261101','inicio=2026-02-30','inicio=2026-12-01&fim=2026-11-01','estados=invalido','programa=abc']:
+   self.assertEqual(self.client.get('/api/v1/fornecimentos/lista/?'+q).status_code,422)
+ def test_filtro_conferencia_trator_preserva_contexto_nativo_e_api(self):
+  from cooperados.models import Cooperado
+  from trator.models import Servico,TipoServico
+  from datetime import datetime
+  c=Cooperado.objects.create(nome='TRATOR FICTICIO');t=TipoServico.objects.create(nome='FILTRO F08',valor_hora=10)
+  objs=[Servico.objects.create(ano=2026,numero=n,cooperado=c,tipo=t,solicitado_por=self.admin,status='conferido',cobranca='extrato',conferido_em=timezone.make_aware(datetime(2026,m,10,12))) for n,m in [(1,11),(2,12)]]
+  query='situacao=extrato&conferido_inicio=2026-11-01&conferido_fim=2026-11-30'
+  r=self.client.get('/trator/servicos/?'+query);self.assertEqual(r.status_code,200);self.assertEqual([o.pk for o in r.context['servicos']],[objs[0].pk]);self.assertContains(r,'name="conferido_inicio" value="2026-11-01"')
+  d=self.get('/api/v1/trator/trator/servicos/?'+query);self.assertEqual([x['id'] for x in d['dados']['servicos']],[objs[0].pk]);f={x['nome']:x['valor'] for x in d['filtros']};self.assertEqual(f['conferido_inicio'],'2026-11-01');self.assertEqual(f['conferido_fim'],'2026-11-30')
+
  def test_gestao_pendencias_vazias_e_paginacao(self):
   d=self.get('/api/v1/gestao/?q=NAO_EXISTE_F08');self.assertEqual(d['pendencias'],[]);self.assertEqual(d['totais']['alertas_filtrados'],0)
   self.assertEqual(self.client.get('/api/v1/gestao/?pagina=99').status_code,422);self.assertEqual(self.client.get('/api/v1/gestao/?gravidade=bad').status_code,422)

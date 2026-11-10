@@ -6,6 +6,10 @@ import Pedidos from './pedidos';
 import Fornecimentos from './fornecimentos';
 import Dominios from './dominios';
 import Gestao from './gestao';
+import Rotina from './rotina';
+import FilaAparelho,{EstadoFila} from './fila-aparelho';
+import CadastrosGerais from './cadastros-gerais';
+import Icone from './icone';
 import {prepararOffline,ativarFila} from '../lib/offline';
 import TarefasRecibos from './recibos-tarefas';
 import {NavegacaoRecibos} from './recibos-comum';
@@ -17,7 +21,7 @@ function limparContextoOffline() {
   localStorage.setItem('coopema-owner-atual-v2', owner);
 }
 
-export default function Workspace({ recibos = false, login = false, senha = false, tarefa = false, pedidos = false, fornecimentos = false, dominio }: {recibos?: boolean; login?: boolean; senha?: boolean; tarefa?: boolean; pedidos?: boolean; fornecimentos?: boolean; dominio?: 'fiscal'|'financeiro'|'cooperados'|'assembleias'|'atendimento'|'caderno'|'trator'|'gestao'|'auditoria'|'administracao'}) {
+export default function Workspace({ recibos = false, login = false, senha = false, conta = false, fila = false, cadastros = false, tarefa = false, pedidos = false, fornecimentos = false, dominio }: {recibos?: boolean; login?: boolean; senha?: boolean; conta?:boolean; fila?:boolean; cadastros?:boolean; tarefa?: boolean; pedidos?: boolean; fornecimentos?: boolean; dominio?: 'fiscal'|'financeiro'|'cooperados'|'assembleias'|'atendimento'|'caderno'|'trator'|'gestao'|'auditoria'|'administracao'}) {
   const [ctx, setCtx] = useState<Contexto|null>(null);
   const [esperando, setEsperando] = useState(true);
   const [anonimo, setAnonimo] = useState(false);
@@ -27,8 +31,17 @@ export default function Workspace({ recibos = false, login = false, senha = fals
   const [ocupado, setOcupado] = useState(false);
   const [csrf, setCsrf] = useState('');
   const mensagem = useRef<HTMLDivElement>(null);
+  const [path,setPath]=useState(''),[estreita,setEstreita]=useState(false);
+  const painel=useRef<HTMLElement>(null),abridor=useRef<HTMLButtonElement|null>(null);
+  function fecharMenu(){setMenu(false);requestAnimationFrame(()=>abridor.current?.focus());}
+  function abrirMenu(e:React.MouseEvent<HTMLButtonElement>){abridor.current=e.currentTarget;setMenu(v=>!v);}
+  useEffect(()=>{const atualizar=()=>{setPath(location.pathname);setEstreita(matchMedia('(max-width: 800px)').matches);};atualizar();addEventListener('popstate',atualizar);addEventListener('resize',atualizar);return()=>{removeEventListener('popstate',atualizar);removeEventListener('resize',atualizar);};},[]);
+  useEffect(()=>{if(!menu||!estreita)return;const foco=document.activeElement as HTMLElement,prev=document.body.style.overflow;document.body.style.overflow='hidden';painel.current?.querySelector<HTMLButtonElement>('button')?.focus();const tecla=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();fecharMenu();}if(e.key==='Tab'){const all=Array.from(painel.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled])')||[]).filter(e=>e.getClientRects().length);const first=all[0],last=all[all.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};addEventListener('keydown',tecla);return()=>{document.body.style.overflow=prev;removeEventListener('keydown',tecla);if(foco?.isConnected)foco.focus();};},[menu,estreita]);
   const carregar = useCallback(async () => {
     try {
+      if(!location.pathname.startsWith('/app')){
+        try{const r=await fetch(location.href,{method:'HEAD',cache:'no-store'});const canonica=r.headers.get('X-Coopema-Canonical-Path');if(canonica?.startsWith('/app/')&&!canonica.startsWith('//')&&!/[\r\n]/.test(canonica)){location.replace(canonica+location.hash);return;}}catch{/* Existing encrypted native field pages retain their native route when offline. */}
+      }
       await prepararOffline();
       const c = await api<Contexto>('/api/v1/contexto/');
       await ativarFila(c.csrf);
@@ -93,23 +106,30 @@ export default function Workspace({ recibos = false, login = false, senha = fals
     </section><p className="ambiente">Ambiente de validação · dados fictícios</p>
   </main>;
   if (!ctx) return <main className="login">{aviso || <p role="status">Verificando sua sessão…</p>}</main>;
-  return <div className="workspace">
+  const todos=ctx.menu.flatMap(g=>g.itens),exato=todos.filter(i=>i.href!=='/app/'&&path.startsWith(i.href.split('?')[0])).sort((a,b)=>b.href.length-a.href.length)[0]?.href;
+  const cadastroAberto=path.startsWith('/app/pedidos/cadastros/')&&!path.startsWith('/app/pedidos/cadastros/equipe/')||path.startsWith('/app/administracao/');
+  const selecionado=exato||(cadastroAberto?todos.find(i=>i.href==='/app/cadastros/')?.href:todos.find(i=>i.href!=='/app/'&&i.href.split('/')[2]===path.split('/')[2])?.href);
+  const mobileSelecionado=(ctx.mobile||[]).filter(i=>i.href!=='#menu'&&(i.href==='/app/'?(path==='/app/'||path==='/app'):path.startsWith(i.href.split('?')[0]))&&(!i.href.includes('?')||location.search==='?'+i.href.split('?')[1])).sort((a,b)=>b.href.length-a.href.length)[0]?.href;
+  const grupo=ctx.menu.find(g=>g.itens.some(i=>i.href===selecionado));
+  const navegacao=ctx.mobile||[{titulo:'Início',href:'/app/',icone:'inicio'},{titulo:'Menu',href:'#menu',icone:'menu'}];
+  const expirar=()=>{setCtx(null);setAnonimo(true);carregar();};
+  return <div className="workspace" data-interface="layout-aprovado-v1">
     <a href="#conteudo" className="skip">Pular para o conteúdo</a>
-    <aside className={'sidebar '+(menu?'aberto':'')}>
-      <a className="brand" href="/app/">COOPEMA<span>O pequeno produtor unido é mais forte.</span></a>
-      <nav id="navegacao" aria-label="Tarefas da cooperativa">{ctx.menu.map(g => <section key={g.titulo}><h2>{g.titulo}</h2>{g.itens.map(i => <a key={i.href} href={i.href} aria-current={(recibos||tarefa)&&i.href==='/app/recibos/'?'page':undefined}>{i.titulo}{i.interface==='atual' && <span className="sr-only"> — interface atual</span>}</a>)}</section>)}</nav>
-      <a href="/app/senha/">Minha senha</a>
-      <div className="sidebar-foot">Cultivando cooperação.<br/>Organizando o dia a dia.</div>
+    {menu&&estreita&&<button className="nav-backdrop" onClick={fecharMenu} aria-label="Fechar menu" tabIndex={-1}/>}
+    <aside ref={painel} className={'sidebar '+(menu?'aberto':'')} id="menu-principal" role={menu&&estreita?'dialog':undefined} aria-modal={menu&&estreita?true:undefined} aria-label="Menu principal">
+      <div className="nav-brand"><a className="brand" href="/app/">COOPEMA<span>O pequeno produtor unido é mais forte.</span></a><button className="nav-close" onClick={fecharMenu}>Fechar menu <span aria-hidden="true">×</span></button></div>
+      <nav id="navegacao" aria-label="Tarefas da cooperativa">{ctx.menu.map(g=><section key={g.titulo}><h2>{g.titulo}</h2>{g.itens.map(i=><a key={i.href} href={i.href} aria-current={i.href===(selecionado||(path==='/app/'||path==='/app'?'/app/':null))?'page':undefined}><Icone nome={i.icone}/><span>{i.titulo}</span>{i.interface==='atual'&&<span className="sr-only"> — interface anterior</span>}</a>)}</section>)}</nav>
+      <div className="sidebar-foot"><a href="/app/conta/"><Icone nome="conta"/>Minha conta</a><p>Cultivando cooperação.<br/>Organizando o dia a dia.</p></div>
     </aside>
-    <div className="content"><header className="topbar">
-      <button className="menu-button" aria-expanded={menu} aria-controls="navegacao" onClick={()=>setMenu(!menu)}>{menu?'Fechar menu':'☰ Menu'}</button>
-      <span className="env-dot">Validação · dados fictícios</span><div className="account"><strong>{ctx.usuario.nome}</strong><span>{ctx.usuario.perfil_nome}</span></div><button disabled={ocupado} onClick={sair}>Sair</button>
-    </header><main id="conteudo" className="main" tabIndex={-1}>{aviso}
+    <div className="content" inert={menu&&estreita?true:undefined}><header className="topbar">
+      <button className="menu-button" aria-expanded={menu} aria-controls="menu-principal" onClick={abrirMenu}><Icone nome="menu"/>Menu</button>
+      <a className="top-brand brand" href="/app/">COOPEMA</a><span className="env-dot">Validação · dados fictícios</span>
+      <div className="account"><strong>{ctx.usuario.nome}</strong><span>{ctx.usuario.perfil==='cliente'?'Escola':ctx.usuario.perfil_nome}</span></div><a className="account-options" href="/app/conta/" aria-label="Opções da conta"><Icone nome="conta"/><span>Conta</span></a><button className="signout" disabled={ocupado} onClick={sair}>Sair</button>
+    </header><main id="conteudo" className="main" tabIndex={-1}>{aviso}<EstadoFila ctx={ctx}/>
+      {path!=='/app/'&&path!=='/app'&&<nav className="breadcrumb" aria-label="Localização"><a href="/app/">Início</a><span aria-hidden="true">/</span><span>{conta?'Minha conta':fila?'Fila do aparelho':cadastros?'Cadastros gerais':grupo?.titulo||'Tarefas da cooperativa'}</span></nav>}
       {(recibos||tarefa)&&<NavegacaoRecibos contexto={ctx}/>}
-      {dominio==='gestao'&&!location.pathname.includes('/fontes/')?<Gestao ctx={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/>:dominio ? <Dominios modulo={dominio} contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : fornecimentos ? <Fornecimentos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : pedidos ? <Pedidos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : tarefa ? <TarefasRecibos contexto={ctx} expirou={()=>{setCtx(null);setAnonimo(true);carregar();}}/> : recibos ? <Recibos contexto={ctx} sessaoExpirada={() => {setCtx(null); setAnonimo(true); carregar();}} /> : <>
-        <span className="eyebrow">Meu trabalho</span><h1>Bom trabalho, {ctx.usuario.nome.split(' ')[0]}.</h1><p className="lead">Escolha uma tarefa para começar.</p>
-        <div className="home-grid">{ctx.menu.flatMap(g => g.itens).map(i => <a className="card task" key={i.href} href={i.href}><span>{i.interface==='next'?'Consulta e conferência':'Acessar tarefa'}</span><h2>{i.titulo}</h2><span aria-hidden="true">↗</span></a>)}</div>
-      </>}
+      {conta?<><div className="page-heading"><div><span className="eyebrow">Sessão atual</span><h1>Minha conta</h1><p className="lead">Seus acessos são definidos pela cooperativa.</p></div></div><section className="card account-panel"><h2>{ctx.usuario.nome}</h2><p>{ctx.usuario.perfil==='cliente'?'Escola':ctx.usuario.perfil_nome}</p><div className="actions"><a className="button primary" href="/app/senha/">Minha senha</a><button onClick={sair} disabled={ocupado}>Trocar de conta</button></div><p>Ao trocar de conta, a fila e os rascunhos permanecem guardados para a conta original neste aparelho. Reconecte e entre na conta original para recuperá-los.</p></section></>:fila?<FilaAparelho ctx={ctx}/>:cadastros?<CadastrosGerais expirou={expirar}/>:dominio==='gestao'&&!location.pathname.includes('/fontes/')?<Gestao ctx={ctx} expirou={expirar}/>:dominio?<Dominios modulo={dominio} contexto={ctx} expirou={expirar}/>:fornecimentos?<Fornecimentos contexto={ctx} expirou={expirar}/>:pedidos?<Pedidos contexto={ctx} expirou={expirar}/>:tarefa?<TarefasRecibos contexto={ctx} expirou={expirar}/>:recibos?<Recibos contexto={ctx} sessaoExpirada={expirar}/>:<Rotina ctx={ctx} expirou={expirar}/>}
     </main><footer>COOPEMA · Cooperativa dos Pequenos Produtores de Morungava</footer></div>
+    <nav className="mobile-nav" aria-label="Atalhos da rotina" inert={menu&&estreita?true:undefined}>{navegacao.slice(0,4).map(i=>i.href==='#menu'?<button key={i.href} onClick={abrirMenu} aria-expanded={menu} aria-controls="menu-principal"><Icone nome={i.icone}/><span>{i.titulo}</span></button>:<a key={i.href} href={i.href} aria-current={i.href===mobileSelecionado?'page':undefined}><Icone nome={i.icone}/><span>{i.titulo}</span></a>)}</nav>
   </div>;
 }

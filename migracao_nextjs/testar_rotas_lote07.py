@@ -1,7 +1,7 @@
 """Independent route return using the current database; no backup restore or file mutations."""
 from pathlib import Path
 import json,csv,re,sqlite3,hashlib,urllib.request,urllib.error,http.cookiejar
-B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19800';F=json.loads((R/'fixture-lote07.json').read_text());S=json.loads((R/'ensaio-lote07.json').read_text());X=json.loads((R/'ensaio-complementar-lote07.json').read_text());E=json.loads((R/'fixture-complemento-lote07.json').read_text());cfg=R/'rotas.json';jar=http.cookiejar.CookieJar();op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar));rows=json.loads((B/'evidencias/INVENTARIO_LOTE07.json').read_text())['rotas']
+B=Path(__file__).resolve().parents[2];R=B/'runtime';O='http://127.0.0.1:19900';F=json.loads((R/'fixture-lote07.json').read_text());S=json.loads((R/'ensaio-lote07.json').read_text());X=json.loads((R/'ensaio-complementar-lote07.json').read_text());E=json.loads((R/'fixture-complemento-lote07.json').read_text());cfg=R/'rotas.json';jar=http.cookiejar.CookieJar();op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar));rows=json.loads((B/'evidencias/INVENTARIO_LOTE07.json').read_text())['rotas']
 def get(path):
  try:return op.open(O+path,timeout=30)
  except urllib.error.HTTPError as e:return e

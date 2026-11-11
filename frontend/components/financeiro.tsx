@@ -2,6 +2,8 @@
 
 import {Fragment, useId, useState} from 'react';
 import type {FormEvent, ReactNode} from 'react';
+import type {Contexto} from '../lib/contracts';
+import ImportarExtrato from './importar-extrato';
 import {dinheiro} from '../lib/contracts';
 import {campos} from './pedidos-formulario';
 import type {CampoPedido} from './pedidos-formulario';
@@ -163,7 +165,7 @@ function Agenda({movimentos, titulo, vazio}: {movimentos: Registro[]; titulo: st
 type Operacao = (a: Registro, conferencia?: (dados: FormData) => ReactNode) => ReactNode;
 type TelaProps = {
   dados: Registro; extra: Registro; acoes: Registro[]; links: Registro[]; arquivos: Registro[];
-  operacao: Operacao; navegar: (p: URLSearchParams) => void;
+  contexto: Contexto; expirou:()=>void; operacao: Operacao; navegar: (p: URLSearchParams) => void;
 };
 
 function Painel({dados: d, extra, acoes, operacao}: TelaProps) {
@@ -249,7 +251,7 @@ function Lancamentos({dados: d, extra, acoes, arquivos, operacao, links}: TelaPr
   </>;
 }
 
-function Extrato({dados: d, acoes, operacao}: TelaProps) {
+function Extrato({dados: d, acoes, operacao, contexto, expirou}: TelaProps) {
   const linhas = pares(d.linhas);
   const [id, setId] = useState('');
   const atual = linhas.find(([l]) => String(registro(l).id) === id) ?? linhas[0];
@@ -259,7 +261,7 @@ function Extrato({dados: d, acoes, operacao}: TelaProps) {
   const estado = (l: Registro) => l.movimento_id ? 'conciliado' : l.ignorada ? 'ignorado' : 'pendente';
   return <>
     <div className="fin-acoes"><span className="fin-selo fin-selo-pendente">{texto(d.n_pendentes)} para conciliar</span></div>
-    {acoes.filter(a => a.titulo === 'Importar extrato').map(a => operacao(a))}
+    {contexto.permissoes.includes('financeiro.editar')&&<ImportarExtrato ctx={contexto} expirou={expirou}/>}
     <div className="fin-colunas fin-extrato">
       <Cartao titulo="Movimentos do extrato">
         {linhas.length ? <ul className="fin-fila">{linhas.map(([l]) => {
@@ -548,8 +550,8 @@ const componentes: Record<string, (props: TelaProps) => ReactNode> = {
   'viabilidade/': Projetos, 'sobras/': Sobras, 'exportar/': Exportacoes,
 };
 
-export function Financeiro({path, resposta, filtrar, navegar, operacao}: {
-  path: string; resposta: Registro; filtrar: (e: FormEvent<HTMLFormElement>) => void; navegar: TelaProps['navegar']; operacao: Operacao;
+export function Financeiro({path, resposta, filtrar, navegar, operacao, contexto, expirou}: {
+  path: string; resposta: Registro; contexto:Contexto; expirou:()=>void; filtrar: (e: FormEvent<HTMLFormElement>) => void; navegar: TelaProps['navegar']; operacao: Operacao;
 }) {
   const dados = registro(resposta.dados), extra = registro(resposta.apresentacao);
   const links = lista(resposta.links);
@@ -567,6 +569,6 @@ export function Financeiro({path, resposta, filtrar, navegar, operacao}: {
   return <div className="fin-tela">
     {path === '' && links.length > 0 && <div className="fin-acoes">{links.map(l => <LinkContrato key={String(l.url)} item={l}/>)}</div>}
     {filtros.length > 0 && <Filtros fields={filtros} path={path} filtrar={filtrar}/>}
-    <Tela dados={dados} extra={extra} acoes={lista(resposta.acoes)} links={links} arquivos={lista(resposta.arquivos)} navegar={navegar} operacao={operacao}/>
+    <Tela contexto={contexto} expirou={expirou} dados={dados} extra={extra} acoes={lista(resposta.acoes)} links={links} arquivos={lista(resposta.arquivos)} navegar={navegar} operacao={operacao}/>
   </div>;
 }

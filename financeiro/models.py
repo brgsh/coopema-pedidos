@@ -8,6 +8,7 @@ guarda cada mudança.
 """
 
 from decimal import Decimal
+import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -28,6 +29,11 @@ def _dinheiro(**extra):
 
 class Conta(models.Model):
     """Onde o dinheiro está: conta no banco ou o caixa em dinheiro."""
+
+    banco = models.CharField(max_length=100, blank=True, default='', db_default='')
+    agencia = models.CharField(max_length=20, blank=True, default='', db_default='')
+    numero = models.CharField(max_length=30, blank=True, default='', db_default='')
+    digito = models.CharField(max_length=5, blank=True, default='', db_default='')
 
     BANCO, CAIXA = 'banco', 'caixa'
     TIPOS = [(BANCO, 'Conta no banco'), (CAIXA, 'Caixa (dinheiro)')]
@@ -333,3 +339,70 @@ class RateioSobra(models.Model):
         verbose_name_plural = 'Rateios de sobras'
         ordering = ['cooperado__nome']
         constraints = [models.UniqueConstraint(fields=['apuracao', 'cooperado'], name='rateio_unico')]
+
+
+class ModeloExtrato(models.Model):
+    """Versioned parsing configuration. Used versions remain immutable."""
+    familia = models.UUIDField(default=uuid.uuid4, editable=False)
+    versao = models.PositiveIntegerField(default=1)
+    nome = models.CharField(max_length=120)
+    banco = models.CharField(max_length=100, blank=True)
+    formato = models.CharField(max_length=10)
+    estrutura = models.CharField(max_length=64)
+    configuracao = models.JSONField(default=dict)
+    ativo = models.BooleanField(default=False)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    ativado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
+    ativado_em = models.DateTimeField(null=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['familia', 'versao'], name='modelo_extrato_versao_unica')]
+
+
+class LoteExtrato(models.Model):
+    """Private source documents, review revisions and committed import receipt."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    conta = models.ForeignKey(Conta, on_delete=models.PROTECT, related_name='lotes_extrato')
+    operador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    nome_arquivo = models.CharField(max_length=255)
+    conteudo = models.BinaryField(editable=False)
+    sha256 = models.CharField(max_length=64)
+    pdf_origem = models.BinaryField(null=True, editable=False)
+    nome_pdf = models.CharField(max_length=255, blank=True)
+    formato = models.CharField(max_length=10)
+    origem = models.CharField(max_length=20, default='banco')
+    modelo = models.ForeignKey(ModeloExtrato, null=True, on_delete=models.PROTECT)
+    configuracao = models.JSONField(default=dict)
+    linhas = models.JSONField(default=list)
+    resumo = models.JSONField(default=dict)
+    revisao = models.PositiveIntegerField(default=0)
+    confirmado_em = models.DateTimeField(null=True)
+    confirmado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+    history = HistoricalRecords(excluded_fields=['conteudo', 'pdf_origem', 'linhas'])
+
+
+class RevisaoExtrato(models.Model):
+    lote = models.ForeignKey(LoteExtrato, on_delete=models.PROTECT, related_name='revisoes')
+    numero = models.PositiveIntegerField()
+    operador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    criada_em = models.DateTimeField(auto_now_add=True)
+    configuracao = models.JSONField()
+    linhas = models.JSONField()
+    resumo = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['lote', 'numero'], name='revisao_extrato_unica')]
+
+
+class IdentidadeExtrato(models.Model):
+    conta = models.ForeignKey(Conta, on_delete=models.PROTECT)
+    identificador = models.CharField(max_length=200)
+    confiavel = models.BooleanField(default=False)
+    linha = models.ForeignKey(LinhaExtrato, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['conta', 'identificador'], name='identidade_bancaria_por_conta')]

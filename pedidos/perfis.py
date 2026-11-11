@@ -92,6 +92,7 @@ PERMISSOES = {
     'financeiro.editar': GESTAO | {TESOUREIRO},
     # Lançar mesmo havendo candidato a duplicata (com justificativa registrada): só a gestão. O tesoureiro lança, mas não autoriza.
     'financeiro.autorizar': GESTAO,
+    'financeiro.modelos': GESTAO,
     # Notas fiscais (NF-e): ver, preparar e assinar (emitir) e as regras fiscais, que a contadora confere.
     'fiscal.ver': GESTAO | CONSULTA | CONTABIL | {ADMINISTRATIVO, TESOUREIRO},
     'fiscal.emitir': GESTAO | {ADMINISTRATIVO, TESOUREIRO},

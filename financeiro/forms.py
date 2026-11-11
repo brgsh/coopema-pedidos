@@ -98,7 +98,7 @@ class BaixaForm(forms.Form):
 class ContaForm(forms.ModelForm):
     class Meta:
         model = Conta
-        fields = ['nome', 'tipo', 'saldo_inicial', 'data_saldo', 'ativa']
+        fields = ['nome', 'tipo', 'banco', 'agencia', 'numero', 'digito', 'saldo_inicial', 'data_saldo', 'ativa']
         localized_fields = ['saldo_inicial']
         widgets = {'data_saldo': DATA, 'saldo_inicial': DECIMAL}
 

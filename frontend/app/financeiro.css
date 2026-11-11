@@ -287,3 +287,22 @@
   .fin-tabela td[data-label] { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
   .fin-tabela td[data-label]::before { content: attr(data-label); color: var(--fin-suave); }
 }
+
+.imp-extrato .imp-preparacao { display: grid; gap: 16px; min-width: 0; }
+.imp-extrato .imp-config { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 16px; border: 1px solid #dbe5db; border-radius: 10px; }
+.imp-extrato .imp-config legend { padding: 0 8px; font-weight: 700; }
+.imp-extrato .imp-config textarea, .imp-extrato .imp-config input, .imp-extrato .imp-config select { width: 100%; min-width: 0; }
+.imp-extrato .imp-config textarea { padding: 10px; font: inherit; border: 1px solid #a6b2a6; border-radius: 6px; }
+.imp-extrato .imp-original { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.imp-extrato .imp-amostra { padding: 12px; background: #f3f7f2; border-radius: 8px; overflow-wrap: anywhere; }
+.imp-extrato .imp-revisar { padding: 16px; background: #f3f7f2; border: 1px solid #dbe5db; border-radius: 10px; }
+.imp-extrato .imp-revisar h4 { grid-column: 1/-1; margin: 0; }
+.imp-extrato .fin-tabela { max-height: 650px; overflow: auto; }
+.imp-extrato .fin-tabela th { min-width: 80px; }
+.imp-extrato .fin-tabela td { min-width: 110px; }
+.imp-extrato .fin-tabela td:nth-child(2) { min-width: 200px; }
+.imp-extrato .fin-tabela td > small, .imp-extrato .fin-tabela th > small { display: block; }
+.imp-extrato .imp-estado-saldo { font-size: 18px; text-transform: capitalize; }
+.imp-extrato .task-form > p { grid-column: 1/-1; }
+.imp-extrato dialog { max-width: min(600px, calc(100vw - 24px)); }
+@media(max-width:600px) { .imp-extrato .fin-tabela :is(th,td) { min-width: 0; } .imp-extrato .fin-tabela { max-height: none; } }

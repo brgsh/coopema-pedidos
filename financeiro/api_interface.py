@@ -1,7 +1,7 @@
 """Financial tasks: native views/services own all calculations and writes."""
 from django.utils import timezone
 from django import forms
-from django.urls import path
+from django.urls import include, path
 from django.http import FileResponse,Http404
 from django.shortcuts import get_object_or_404
 from pedidos.api_interface import contrato
@@ -114,4 +114,4 @@ def cadastro_consulta(request,tipo,pk):
     m=get_object_or_404(Conta if tipo=='contas' else Categoria,pk=pk)
     from django.http import JsonResponse
     return JsonResponse({'versao':1,'titulo':'Consulta de '+tipo,'dados':{'cadastro':publico(m)},'acoes':[],'links':[{'titulo':'Editar cadastro','url':f'/app/financeiro/{tipo}/{pk}/'}] if pode(request.user,'financeiro.editar') else []})
-urlpatterns=[path('cadastros/<str:tipo>/<int:pk>/',cadastro_consulta),path('consulta/<int:pk>/',consulta),path('documentos/<int:pk>/',documento),path('',interface),path('<path:caminho>',interface)]
+urlpatterns=[path('importacao/', include('financeiro.api_importacao')),path('cadastros/<str:tipo>/<int:pk>/',cadastro_consulta),path('consulta/<int:pk>/',consulta),path('documentos/<int:pk>/',documento),path('',interface),path('<path:caminho>',interface)]

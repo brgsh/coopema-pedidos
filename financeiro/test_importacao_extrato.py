@@ -257,6 +257,23 @@ class AssistenteTests(Base):
         self.assertEqual(self.confirmar(outro).status_code,200)
         self.assertEqual(LinhaExtrato.objects.count(),2)
 
+    def test_pdf_com_texto_parcial_em_uma_pagina_bloqueia(self):
+        from reportlab.pdfgen import canvas
+        b=io.BytesIO();c=canvas.Canvas(b)
+        for n,rows in enumerate([
+            ['Lançamentos','01/11/2026 Saldo do Dia: + R$ 100,00','01/11/2026 CREDITO FICTICIO + R$ 100,00'],
+            ['Lançamentos','Saldo Anterior: + R$ 0,00'],
+        ],1):
+            y=760
+            for line in rows+['Consulta Posição consolidada','Página '+str(n)+' de 2']:
+                c.drawString(40,y,line);y-=20
+            c.showPage()
+        c.save()
+        r=self.criar(b.getvalue(),'TEXTO-PARCIAL-FICTICIO.pdf')
+        self.assertEqual(r.status_code,422)
+        self.assertIn('página sem movimentações',r.json()['erro']['campos']['geral'][0])
+        self.assertEqual(LoteExtrato.objects.count(),0)
+
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier

@@ -240,6 +240,9 @@ def ler_pdf(conteudo):
                     r.update(classe='invalida', motivo='Linha do quadro sem classificação confiável. Confira a página e a origem.')
                 anterior = None
             registros.append(r)
+    paginas_com_movimento = {r['pagina'] for r in registros if r['classe'] == 'movimento'}
+    if paginas_com_movimento != set(range(1, len(paginas) + 1)):
+        raise ValidationError('Há página sem movimentações extraíveis neste layout. Confira o PDF e use a planilha Excel para a leitura inconclusiva.')
     return registros, {'leitor': 'cresol_pdf_v1'}, {'paginas': len(paginas), 'estrutura': 'cresol_pdf_v1',
            'manual': False, 'banco': 'Cresol', 'agencia': conta[1] if conta else '', 'conta': conta[2] if conta else '',
            'saldo_inicial': saldo_anterior, 'saldos_diarios': saldos}

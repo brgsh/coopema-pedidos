@@ -9,10 +9,11 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Max
 from django.db.models.functions import Coalesce
 
 from . import servicos
-from .models import LinhaExtrato, Movimento
+from .models import LinhaExtrato, Movimento, OrigemLinhaExtrato
 
 JANELA_DIAS = 5  # diferença de datas aceita ao sugerir a conciliação
 
@@ -139,6 +140,35 @@ def ler(nome, conteudo):
     raise ValidationError('Envie o extrato em OFX, CSV ou Excel (.xlsx).')
 
 
+
+def versao_linha(linha):
+    return str(linha.history.order_by('-history_id').values_list('history_id', flat=True).first() or '')
+
+
+def versoes_linhas(linhas):
+    valores = LinhaExtrato.history.filter(id__in=[l.pk for l in linhas]).values('id').annotate(versao=Max('history_id'))
+    return {str(v['id']): str(v['versao']) for v in valores}
+
+
+def dados_originais(linha):
+    preservada = OrigemLinhaExtrato.objects.filter(linha=linha).first()
+    inicial = preservada or linha.history.order_by('history_id').first() or linha
+    return {'data': inicial.data, 'descricao': inicial.descricao, 'valor': inicial.valor, 'id_externo': inicial.id_externo}
+
+
+def preservar_origem(linha, usuario):
+    return OrigemLinhaExtrato.objects.get_or_create(linha=linha, defaults={**dados_originais(linha), 'capturada_por': usuario})[0]
+
+
+def corresponde_origem(linha, data, descricao, valor):
+    original = dados_originais(linha)
+    return (original['data'], original['descricao'], original['valor']) == (data, descricao, valor)
+
+
+def _conferir_versao(linha, versao):
+    if versao is not None and versao_linha(linha) != str(versao):
+        raise ValidationError('A linha bancária mudou durante a conferência. Atualize e confira novamente.')
+
 def importar(conta, nome_arquivo, conteudo):
     """Importa as linhas na conta. Linha já importada (mesmo identificador) é ignorada. Devolve (novas, repetidas)."""
     linhas = ler(nome_arquivo, conteudo)
@@ -156,7 +186,7 @@ def importar(conta, nome_arquivo, conteudo):
             existente, criada = LinhaExtrato.objects.get_or_create(
                 conta=conta, id_externo=identificador,
                 defaults={'data': data, 'descricao': descricao[:300], 'valor': valor})
-            if not criada and (existente.data!=data or existente.valor!=valor or existente.descricao!=descricao[:300]):
+            if not criada and not corresponde_origem(existente, data, descricao[:300], valor):
                 raise ValidationError('O identificador do banco já existe com data, valor ou descrição diferente. Confira a fonte; decisões anteriores foram preservadas e nada deste arquivo foi aplicado.')
             novas, repetidas = novas + criada, repetidas + (not criada)
     return novas, repetidas
@@ -173,68 +203,81 @@ def sugestoes(linha):
         .select_related('categoria').order_by('vence')[:5])
 
 
-def conciliar(linha, movimento, usuario):
-    """A linha do banco é o pagamento deste lançamento em aberto. Trava o lançamento e a linha e confere de novo no banco."""
-    if not linha.pendente():
-        raise ValidationError('Esta linha já foi conciliada ou ignorada.')
+
+def conciliar(linha, movimento, usuario, *, versao=None):
+    """Link the current bank row explicitly, recording the operator and movement."""
     with transaction.atomic():
-        m = servicos.travar(movimento)
         atual = LinhaExtrato.objects.select_for_update().get(pk=linha.pk)
-        if atual.movimento_id is not None or atual.ignorada:
+        _conferir_versao(atual, versao)
+        if not atual.pendente():
             raise ValidationError('Esta linha já foi conciliada ou ignorada.')
+        m = servicos.travar(movimento)
         if m.pago() or m.cancelado:
             raise ValidationError('Este lançamento já está pago ou foi cancelado.')
-        if abs(linha.valor) != m.valor:
-            raise ValidationError(f'O valor do banco ({abs(linha.valor):.2f}) é diferente do lançamento ({m.valor:.2f}).')
-        if (linha.valor > 0) != (m.tipo == Movimento.RECEITA):
+        if abs(atual.valor) != m.valor:
+            raise ValidationError(f'O valor do banco ({abs(atual.valor):.2f}) é diferente do lançamento ({m.valor:.2f}).')
+        if (atual.valor > 0) != (m.tipo == Movimento.RECEITA):
             raise ValidationError('A linha do banco e o lançamento são de sentidos diferentes (entrada × saída).')
-        servicos.baixar(movimento, usuario, data=linha.data, conta=linha.conta)
-        linha.movimento = movimento
-        linha._change_reason = 'conciliada'
+        servicos.baixar(m, usuario, data=atual.data, conta=atual.conta)
+        atual.movimento = m
+        atual._history_user = usuario
+        atual._change_reason = 'vinculada ao movimento ' + str(m.pk)
         try:
             with transaction.atomic():
-                linha.save()
+                atual.save()
         except IntegrityError:
-            raise ValidationError('Este lançamento já foi conciliado com outra linha do extrato.')
+            raise ValidationError('Este lançamento já está conciliado com outra linha do extrato.')
+    linha.refresh_from_db()
 
 
-def criar_lancamento(linha, usuario, categoria, descricao='', contraparte=''):
-    """A linha do banco vira um lançamento novo, já pago e conciliado."""
-    if not linha.pendente():
-        raise ValidationError('Esta linha já foi conciliada ou ignorada.')
-    tipo = Movimento.RECEITA if linha.valor > 0 else Movimento.DESPESA
-    movimento = Movimento(tipo=tipo, descricao=(descricao or linha.descricao)[:250], categoria=categoria,
-                          valor=abs(linha.valor), data=linha.data, data_pagamento=linha.data, conta=linha.conta,
-                          contraparte=contraparte, origem='banco', origem_id=linha.pk)
+def criar_lancamento(linha, usuario, categoria, descricao='', contraparte='', *, versao=None):
     with transaction.atomic():
+        atual = LinhaExtrato.objects.select_for_update().get(pk=linha.pk)
+        _conferir_versao(atual, versao)
+        if not atual.pendente():
+            raise ValidationError('Esta linha já foi conciliada ou ignorada.')
+        tipo = Movimento.RECEITA if atual.valor > 0 else Movimento.DESPESA
+        movimento = Movimento(tipo=tipo, descricao=(descricao or atual.descricao)[:250], categoria=categoria,
+                              valor=abs(atual.valor), data=atual.data, data_pagamento=atual.data, conta=atual.conta,
+                              contraparte=contraparte, origem='banco', origem_id=atual.pk)
         servicos.lancar(movimento, usuario)
-        linha.movimento = movimento
-        linha._change_reason = 'virou lançamento'
-        linha.save()
+        atual.movimento = movimento
+        atual._history_user = usuario
+        atual._change_reason = 'criado e vinculado ao movimento ' + str(movimento.pk)
+        atual.save()
+    linha.refresh_from_db()
     return movimento
 
 
-def desfazer(linha, usuario):
-    """Desfaz a conciliação: o lançamento volta a ficar em aberto (se veio de outro lugar) ou é estornado e cancelado,
-    nessa ordem e com um registro de histórico para cada passo (se foi criado a partir da linha)."""
-    if linha.movimento_id is None:
-        raise ValidationError('Esta linha não está conciliada.')
-    movimento = linha.movimento
-    motivo = 'conciliação com o extrato desfeita'
+def desfazer(linha, usuario, *, versao=None):
+    """Reopen through the existing reversal and bank-origin cancellation services."""
     with transaction.atomic():
-        linha.movimento = None
-        linha._change_reason = 'conciliação desfeita'
-        linha.save()
+        atual = LinhaExtrato.objects.select_for_update().select_related('movimento').get(pk=linha.pk)
+        _conferir_versao(atual, versao)
+        if atual.movimento_id is None:
+            raise ValidationError('Esta linha não está conciliada.')
+        movimento = servicos.travar(atual.movimento)
+        atual.movimento = None
+        atual._history_user = usuario
+        atual._change_reason = 'desvinculada do movimento ' + str(movimento.pk)
+        atual.save()
+        motivo = 'conciliação com o extrato desfeita'
         if movimento.origem == 'banco':
             servicos.estornar(movimento, usuario, motivo, por_origem='banco')
             servicos.cancelar(movimento, usuario, motivo, por_origem='banco')
         else:
             servicos.estornar(movimento, usuario, motivo)
+    linha.refresh_from_db()
 
 
-def ignorar(linha, ignorar=True):
-    if linha.movimento_id:
-        raise ValidationError('Desfaça a conciliação antes de ignorar.')
-    linha.ignorada = ignorar
-    linha._change_reason = 'ignorada' if ignorar else 'volta a conciliar'
-    linha.save()
+def ignorar(linha, ignorar=True, usuario=None, *, versao=None):
+    with transaction.atomic():
+        atual = LinhaExtrato.objects.select_for_update().get(pk=linha.pk)
+        _conferir_versao(atual, versao)
+        if atual.movimento_id:
+            raise ValidationError('Desfaça a conciliação antes de ignorar.')
+        atual.ignorada = ignorar
+        atual._history_user = usuario
+        atual._change_reason = 'ignorada' if ignorar else 'volta a conciliar'
+        atual.save()
+    linha.refresh_from_db()

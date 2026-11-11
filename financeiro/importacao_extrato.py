@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from pedidos.perfis import pode
@@ -152,13 +153,14 @@ def _revisar_linhas(lote, registros, config, usuario):
             alias = IdentidadeExtrato.objects.filter(conta=lote.conta, identificador=ident).select_related('linha').first()
             banco = LinhaExtrato.objects.filter(conta=lote.conta, id_externo=ident).first() if lote.formato == 'ofx' else None
             existente = alias.linha if alias else banco
-            if existente and (existente.data != d or existente.valor != valor or existente.descricao != desc):
+            if existente and not extrato.corresponde_origem(existente, d, desc, valor):
                 r.update(situacao='conflito', motivo='Identificador já utilizado com dados diferentes. Confira a origem antes de prosseguir.')
                 continue
             if existente and (banco or alias.confiavel) and lote.origem != 'manual':
                 r.update(situacao='repetida', linha_id=existente.pk, motivo='Identificador bancário já importado')
                 continue
-        candidatos = list(LinhaExtrato.objects.filter(conta=lote.conta, data=d, valor=valor, descricao=desc).order_by('pk'))
+        criterio = Q(data=d, valor=valor, descricao=desc) | Q(origem_preservada__data=d, origem_preservada__valor=valor, origem_preservada__descricao=desc)
+        candidatos = list(LinhaExtrato.objects.filter(criterio, conta=lote.conta).order_by('pk'))
         r['candidatos'] = [{'id': c.pk, 'descricao': c.descricao, 'data': str(c.data), 'valor': str(c.valor),
                             'conciliada': c.movimento_id is not None, 'ignorada': c.ignorada} for c in candidatos]
         escolha = decisao.get('duplicidade')
@@ -224,7 +226,7 @@ def revisar(lote, config, usuario):
     if lote.confirmado_em:
         raise ValidationError('Este lote já foi confirmado. Consulte o resultado registrado.')
     rows, efetiva, meta = leitura.ler(lote.formato, bytes(lote.conteudo), config)
-    efetiva.update({k: config[k] for k in ('decisoes', 'conferencia_conta', 'saldo_inicial', 'saldo_final', 'saldo_tipo') if k in config})
+    efetiva.update({k: config[k] for k in ('decisoes', 'conferencia_conta', 'saldo_inicial', 'saldo_final', 'saldo_tipo', 'referencia_origem') if k in config})
     if lote.modelo_id:
         efetiva['modelo_versao'] = lote.modelo.versao
     chaves_parser = ('aba', 'cabecalho', 'colunas', 'separador', 'data_formato', 'decimal', 'leitor')
@@ -262,7 +264,7 @@ def revisar(lote, config, usuario):
 
 
 @transaction.atomic
-def criar(conta, arquivo, usuario, pdf_origem=None):
+def criar(conta, arquivo, usuario, pdf_origem=None, *, referencia_origem=''):
     nome, formato, conteudo = leitura.upload(arquivo)
     sha = hashlib.sha256(conteudo).hexdigest()
     anterior = LoteExtrato.objects.filter(conta=conta, sha256=sha, confirmado_em__isnull=False).first()
@@ -283,6 +285,11 @@ def criar(conta, arquivo, usuario, pdf_origem=None):
         config = {**modelos[0].configuracao}
     if len(modelos) > 1:
         config['modelos_ambiguos'] = True
+    referencia_origem = str(referencia_origem).strip()
+    if len(referencia_origem) > 2000:
+        raise ValidationError('Use uma referência de origem com até 2.000 caracteres.')
+    if referencia_origem:
+        config['referencia_origem'] = referencia_origem
     lote = revisar(lote, config, usuario)
     return lote
 

@@ -1,10 +1,11 @@
 'use client';
 
-import {Fragment, useId, useState} from 'react';
+import {Fragment, useId, useRef, useState} from 'react';
 import type {FormEvent, ReactNode} from 'react';
 import type {Contexto} from '../lib/contracts';
+import EditarLinhaExtrato from './editar-linha-extrato';
 import ImportarExtrato from './importar-extrato';
-import {dinheiro} from '../lib/contracts';
+import {api, ErroAPI, dinheiro} from '../lib/contracts';
 import {campos} from './pedidos-formulario';
 import type {CampoPedido} from './pedidos-formulario';
 import {lista, registro, texto} from './recibos-comum';
@@ -165,7 +166,7 @@ function Agenda({movimentos, titulo, vazio}: {movimentos: Registro[]; titulo: st
 type Operacao = (a: Registro, conferencia?: (dados: FormData) => ReactNode) => ReactNode;
 type TelaProps = {
   dados: Registro; extra: Registro; acoes: Registro[]; links: Registro[]; arquivos: Registro[];
-  contexto: Contexto; expirou:()=>void; operacao: Operacao; navegar: (p: URLSearchParams) => void;
+  contexto: Contexto; expirou:()=>void; atualizou:(mensagem:string)=>void; operacao: Operacao; navegar: (p: URLSearchParams) => void;
 };
 
 function Painel({dados: d, extra, acoes, operacao}: TelaProps) {
@@ -251,51 +252,214 @@ function Lancamentos({dados: d, extra, acoes, arquivos, operacao, links}: TelaPr
   </>;
 }
 
-function Extrato({dados: d, acoes, operacao, contexto, expirou}: TelaProps) {
+function Extrato({
+  dados: d,
+  extra,
+  acoes,
+  operacao,
+  contexto,
+  expirou,
+  atualizou,
+}: TelaProps) {
   const linhas = pares(d.linhas);
-  const [id, setId] = useState('');
-  const atual = linhas.find(([l]) => String(registro(l).id) === id) ?? linhas[0];
-  const linha = registro(atual?.[0]), sugestoes = lista(atual?.[1]), chave = String(linha.id);
-  const operacoes = acoes.filter(a => String(a.url).includes('/extrato/' + chave + '/'));
-  const vincular = operacoes.find(a => String(a.url).endsWith('/conciliar/'));
-  const estado = (l: Registro) => l.movimento_id ? 'conciliado' : l.ignorada ? 'ignorado' : 'pendente';
-  return <>
-    <div className="fin-acoes"><span className="fin-selo fin-selo-pendente">{texto(d.n_pendentes)} para conciliar</span></div>
-    {contexto.permissoes.includes('financeiro.editar')&&<ImportarExtrato ctx={contexto} expirou={expirou}/>}
-    <div className="fin-colunas fin-extrato">
+  const [escolhas, setEscolhas] = useState<Record<string, string>>({});
+  const [confirmacao, setConfirmacao] = useState<{
+    linha: Registro;
+    movimento: Registro;
+    url: string;
+  }>();
+  const [erro, setErro] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const editar = contexto.permissoes.includes('financeiro.editar');
+  const estado = (l: Registro) =>
+    l.movimento_id ? 'Conciliada' : l.ignorada ? 'Ignorada' : 'Pendente';
+  function conferir(linha: Registro, movimento: Registro, url: string) {
+    setConfirmacao({ linha, movimento, url });
+    setErro('');
+    dialogo.current?.showModal();
+  }
+  async function vincular() {
+    if (!confirmacao || ocupado) return;
+    setOcupado(true);
+    setErro('');
+    const fd = new FormData();
+    fd.set('movimento', String(confirmacao.movimento.id));
+    fd.set(
+      'versao_linha',
+      String(
+        registro(extra.versoes_linhas)[String(confirmacao.linha.id)] ?? '',
+      ),
+    );
+    try {
+      const r = await api<Registro>(confirmacao.url, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': contexto.csrf },
+        body: fd,
+      });
+      dialogo.current?.close();
+      atualizou(String(r.mensagem || 'Vínculo registrado.'));
+    } catch (e) {
+      if (e instanceof ErroAPI && e.status === 401) expirou();
+      else
+        setErro(
+          (e instanceof Error ? e.message : 'Não foi possível vincular.') +
+            (e instanceof ErroAPI
+              ? ' ' + Object.values(e.campos).flat().join(' ')
+              : ''),
+        );
+    } finally {
+      setOcupado(false);
+    }
+  }
+  return (
+    <>
+      <div className="fin-acoes">
+        <span className="fin-selo fin-selo-pendente">
+          {texto(d.n_pendentes)} para conciliar
+        </span>
+      </div>
+      {editar && <ImportarExtrato ctx={contexto} expirou={expirou} />}
       <Cartao titulo="Movimentos do extrato">
-        {linhas.length ? <ul className="fin-fila">{linhas.map(([l]) => {
-          const row = registro(l), atual = String(row.id) === chave;
-          return <li key={String(row.id)}><button type="button" aria-pressed={atual} onClick={() => setId(String(row.id))}>
-            <span><strong>{texto(row.descricao)}</strong><small>{texto(row.data)} · {texto(row.conta)}</small></span>
-            <span><strong>{valor(row)}</strong><Selo estado={estado(row)}/></span>
-          </button></li>;
-        })}</ul> : <Vazio>Nenhuma linha nesta situação.</Vazio>}
-      </Cartao>
-      <Cartao titulo="Conferir vínculo">
-        {atual ? <div key={chave}>
-          <div className="fin-comparacao">
-            <section><h3>Linha do extrato</h3><p>{texto(linha.descricao)}</p>
-              <dl className="fin-fatos"><div><dt>Data</dt><dd>{texto(linha.data)}</dd></div><div><dt>Conta</dt><dd>{texto(linha.conta)}</dd></div>
-                <div><dt>Valor</dt><dd><strong>{valor(linha)}</strong></dd></div></dl><Selo estado={estado(linha)}/>
-            </section>
-            <section><h3>Lançamento financeiro</h3>
-              {linha.movimento_id ? <a href={raiz + 'consulta/' + String(linha.movimento_id) + '/'}>{texto(linha.movimento)}</a>
-                : linha.ignorada ? <p>Linha ignorada.</p>
-                : sugestoes.length ? <ul className="fin-lista">{sugestoes.map(m => <li key={String(m.id)}>
-                  <div><MovimentoLink m={m}/><small>{texto(m.vencimento || m.data)} · {rotulos[String(m.tipo)]}{m.conta ? ' · ' + texto(m.conta) : ''}</small></div><strong>{valor(m)}</strong></li>)}</ul>
-                : <p>Nenhum lançamento compatível encontrado.</p>}
-            </section>
-          </div>
-          {vincular && sugestoes.length > 0 && operacao(vincular, fd => {
-            const m = sugestoes.find(m => String(m.id) === fd.get('movimento'));
-            return m && <p><strong>Lançamento selecionado</strong><br/>{texto(m.descricao)} · {valor(m)} · {texto(m.vencimento || m.data)}</p>;
+        <Tabela
+          nome="Extrato e lançamentos para conciliação"
+          colunas={[
+            'Movimento do extrato',
+            'Lançamento financeiro',
+            'Situação',
+            'Ação',
+          ]}
+          vazio="Nenhuma linha nesta situação."
+          linhas={linhas.map(([l, sug]) => {
+            const linha = registro(l),
+              id = String(linha.id),
+              sugestoes = lista(sug);
+            const selecionado =
+              escolhas[id] ??
+              (sugestoes.length === 1 ? String(sugestoes[0].id) : '');
+            const movimento = sugestoes.find(
+              (m) => String(m.id) === selecionado,
+            );
+            const acao = acoes.find((a) =>
+              String(a.url).endsWith('/extrato/' + id + '/conciliar/'),
+            );
+            return {
+              id,
+              celulas: [
+                <>
+                  <strong>{texto(linha.descricao)}</strong>
+                  <small>
+                    {texto(linha.data)} · {texto(linha.conta)}
+                  </small>
+                  <strong>{valor(linha)}</strong>
+                </>,
+                linha.movimento_id ? (
+                  <a href={raiz + 'consulta/' + linha.movimento_id + '/'}>
+                    {texto(linha.movimento)}
+                  </a>
+                ) : sugestoes.length ? (
+                  <>
+                    {sugestoes.length > 1 ? (
+                      <select
+                        aria-label={'Lançamento para linha ' + id}
+                        value={selecionado}
+                        onChange={(e) =>
+                          setEscolhas((v) => ({ ...v, [id]: e.target.value }))
+                        }
+                      >
+                        <option value="">Deixar pendente / escolher…</option>
+                        {sugestoes.map((m) => (
+                          <option key={String(m.id)} value={String(m.id)}>
+                            {texto(m.descricao)} · {valor(m)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <MovimentoLink m={sugestoes[0]} />
+                    )}
+                    {movimento && (
+                      <small>
+                        {texto(movimento.vencimento || movimento.data)} ·{' '}
+                        {valor(movimento)}
+                      </small>
+                    )}
+                  </>
+                ) : (
+                  <span>
+                    {linha.ignorada
+                      ? 'Linha ignorada'
+                      : 'Sem lançamento sugerido'}
+                  </span>
+                ),
+                estado(linha),
+                acao && movimento ? (
+                  <button
+                    className="primary"
+                    disabled={ocupado}
+                    onClick={() => conferir(linha, movimento, String(acao.url))}
+                  >
+                    Vincular<span className="sr-only"> linha {id}</span>
+                  </button>
+                ) : (
+                  <span>—</span>
+                ),
+              ],
+            };
           })}
-          {operacoes.filter(a => a !== vincular).map(a => operacao(a))}
-        </div> : <Vazio>Selecione uma linha do extrato para conferir.</Vazio>}
+          detalhe={(id) => {
+            return (
+              <div className="imp-operacoes-linha">
+                <EditarLinhaExtrato
+                  id={id}
+                  ctx={contexto}
+                  expirou={expirou}
+                  atualizou={atualizou}
+                />
+                {acoes
+                  .filter(
+                    (a) =>
+                      String(a.url).includes('/extrato/' + id + '/') &&
+                      !String(a.url).endsWith('/conciliar/'),
+                  )
+                  .map((a) => operacao(a))}
+              </div>
+            );
+          }}
+        />
       </Cartao>
-    </div>
-  </>;
+      <dialog ref={dialogo} aria-labelledby="fin-confirmar-vinculo">
+        <h2 id="fin-confirmar-vinculo">Confirmar vínculo</h2>
+        {confirmacao && (
+          <>
+            <p>
+              Linha {texto(confirmacao.linha.id)} ·{' '}
+              {texto(confirmacao.linha.descricao)} · {valor(confirmacao.linha)}{' '}
+              · {texto(confirmacao.linha.data)}
+            </p>
+            <p>
+              Lançamento {texto(confirmacao.movimento.id)} ·{' '}
+              {texto(confirmacao.movimento.descricao)} ·{' '}
+              {valor(confirmacao.movimento)}
+            </p>
+            <p>A ação registra o vínculo e a baixa no controle financeiro.</p>
+          </>
+        )}
+        {erro && (
+          <div role="alert" className="alert erro">
+            {erro}
+          </div>
+        )}
+        <div className="fin-acoes">
+          <button disabled={ocupado} onClick={() => dialogo.current?.close()}>
+            Deixar pendente
+          </button>
+          <button className="primary" disabled={ocupado} onClick={vincular}>
+            Confirmar vínculo
+          </button>
+        </div>
+      </dialog>
+    </>
+  );
 }
 
 function Contas({dados: d, links}: TelaProps) {
@@ -550,8 +714,8 @@ const componentes: Record<string, (props: TelaProps) => ReactNode> = {
   'viabilidade/': Projetos, 'sobras/': Sobras, 'exportar/': Exportacoes,
 };
 
-export function Financeiro({path, resposta, filtrar, navegar, operacao, contexto, expirou}: {
-  path: string; resposta: Registro; contexto:Contexto; expirou:()=>void; filtrar: (e: FormEvent<HTMLFormElement>) => void; navegar: TelaProps['navegar']; operacao: Operacao;
+export function Financeiro({path, resposta, filtrar, navegar, operacao, contexto, expirou, atualizou}: {
+  path: string; resposta: Registro; contexto:Contexto; expirou:()=>void; atualizou:(mensagem:string)=>void; filtrar: (e: FormEvent<HTMLFormElement>) => void; navegar: TelaProps['navegar']; operacao: Operacao;
 }) {
   const dados = registro(resposta.dados), extra = registro(resposta.apresentacao);
   const links = lista(resposta.links);
@@ -569,6 +733,6 @@ export function Financeiro({path, resposta, filtrar, navegar, operacao, contexto
   return <div className="fin-tela">
     {path === '' && links.length > 0 && <div className="fin-acoes">{links.map(l => <LinkContrato key={String(l.url)} item={l}/>)}</div>}
     {filtros.length > 0 && <Filtros fields={filtros} path={path} filtrar={filtrar}/>}
-    <Tela contexto={contexto} expirou={expirou} dados={dados} extra={extra} acoes={lista(resposta.acoes)} links={links} arquivos={lista(resposta.arquivos)} navegar={navegar} operacao={operacao}/>
+    <Tela contexto={contexto} expirou={expirou} atualizou={atualizou} dados={dados} extra={extra} acoes={lista(resposta.acoes)} links={links} arquivos={lista(resposta.arquivos)} navegar={navegar} operacao={operacao}/>
   </div>;
 }

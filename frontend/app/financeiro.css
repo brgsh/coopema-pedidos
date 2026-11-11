@@ -306,3 +306,12 @@
 .imp-extrato .task-form > p { grid-column: 1/-1; }
 .imp-extrato dialog { max-width: min(600px, calc(100vw - 24px)); }
 @media(max-width:600px) { .imp-extrato .fin-tabela :is(th,td) { min-width: 0; } .imp-extrato .fin-tabela { max-height: none; } }
+
+.imp-upload { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; grid-column: 1/-1; min-width: 0; }
+.imp-upload label { min-width: 0; flex: 1 1 240px; }
+.imp-upload input { width: 100%; }
+.imp-edicao { display: grid; gap: 14px; }
+.imp-edicao .imp-efeitos { display: grid; gap: 12px; background: #fff; padding: 14px; border: 1px solid #dbe5db; border-radius: 9px; }
+.imp-edicao .imp-identidade { overflow-wrap: anywhere; }
+.imp-edicao li { overflow-wrap: anywhere; }
+.imp-operacoes-linha { padding: 10px; }

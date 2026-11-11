@@ -29,13 +29,37 @@ def upload(arquivo, pdf=False):
     if not arquivo or arquivo.size > MAX_BYTES:
         raise ValidationError('Escolha um arquivo de até 10 MB.')
     nome = arquivo.name.rsplit('/', 1)[-1][:255]
-    formato = nome.rsplit('.', 1)[-1].lower()
-    if formato not in (('pdf',) if pdf else ('csv', 'xlsx', 'ofx', 'pdf')):
-        raise ValidationError('Envie OFX, CSV, Excel (.xlsx) ou PDF Cresol com texto.')
-    conteudo = arquivo.read()
-    if formato == 'pdf' and not conteudo.startswith(b'%PDF-'):
+    conteudo = arquivo.read(MAX_BYTES + 1)
+    if not conteudo or len(conteudo) > MAX_BYTES:
+        raise ValidationError('Escolha um arquivo preenchido de até 10 MB.')
+    inicio = conteudo.lstrip(b'\xef\xbb\xbf \t\r\n')
+    if inicio.startswith(b'%PDF-'):
+        return nome, 'pdf', conteudo
+    if pdf:
         raise ValidationError('O conteúdo do arquivo não corresponde a um PDF.')
-    return nome, formato, conteudo
+    if inicio.startswith(b'PK'):
+        try:
+            with ZipFile(io.BytesIO(conteudo)) as z:
+                nomes = set(z.namelist())
+                if not {'[Content_Types].xml', 'xl/workbook.xml'} <= nomes or 'xl/vbaProject.bin' in nomes:
+                    raise ValidationError('Envie uma planilha Excel (.xlsx) com dados de movimentação.')
+        except BadZipFile:
+            raise ValidationError('O conteúdo compactado está incompleto ou inválido.')
+        return nome, 'xlsx', conteudo
+    if b'<OFX' in inicio[:4096].upper():
+        return nome, 'ofx', conteudo
+    if b'\x00' in conteudo or inicio.startswith((b'<', b'\xd0\xcf\x11\xe0')):
+        raise ValidationError('Conteúdo sem leitor habilitado. Use OFX, CSV, XLSX ou PDF Cresol com texto.')
+    try:
+        try:
+            texto_csv = conteudo.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            texto_csv = conteudo.decode('cp1252')
+    except UnicodeDecodeError:
+        raise ValidationError('O conteúdo do arquivo não corresponde a um formato aceito.')
+    if not any(sep in texto_csv for sep in (';', ',', '\t', '|')):
+        raise ValidationError('O texto precisa conter uma tabela CSV com colunas separadas.')
+    return nome, 'csv', conteudo
 
 
 def tabela(formato, conteudo, config):

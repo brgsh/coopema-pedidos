@@ -3,7 +3,7 @@
 from django.http import Http404
 from django.utils import timezone
 
-from . import analise, servicos
+from . import analise, extrato, servicos
 from .models import Movimento
 
 LIMITE_MOVIMENTOS = 500
@@ -31,6 +31,8 @@ def construir_apresentacao(request, nome, c):
             agenda['vencidos'].extend(abertos.filter(vence__lt=hoje)[:8])
             agenda['proximos'].extend(abertos.filter(vence__gte=hoje)[:8])
         return {k: sorted(v, key=lambda m: (m.vence_em(), m.pk)) for k, v in agenda.items()}
+    if nome == 'extrato_banco':
+        return {'versoes_linhas': extrato.versoes_linhas([l for l, _ in c['linhas']])}
     if nome == 'lancamentos':
         return {'abertos': servicos.totais_em_aberto(hoje)}
     if nome == 'resultado':

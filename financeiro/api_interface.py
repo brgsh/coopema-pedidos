@@ -8,7 +8,7 @@ from pedidos.api_interface import contrato
 from pedidos.api_projecao import executar
 from pedidos.projecao_interface import publico,esquema,campo,oculto,escolha,acao
 from pedidos.perfis import pode
-from . import servicos
+from . import extrato, servicos
 from .apresentacao import construir_apresentacao
 from .models import Movimento,Categoria,Conta
 from .forms import BaixaForm
@@ -54,14 +54,16 @@ def construir(request,match,c):
     if name=='extrato_banco':
         filtros=[campo('ver','Mostrar',request.GET.get('ver','pendentes'),tipo='select',opcoes=[{'id':k,'rotulo':v} for k,v in c['opcoes']])]
         if editar:
+            versoes = extrato.versoes_linhas([l for l, _ in c['linhas']])
             for l,sugestoes in c['linhas']:
+                controle = [oculto('versao_linha', versoes.get(str(l.pk), ''))]
                 u=P+f'extrato/{l.pk}/';prefix=f'Linha {l.pk} — {l.data}: {l.descricao}; R$ {l.valor:.2f}. '
                 if l.pendente():
-                    add('Conciliar linha '+str(l.pk),[dict(escolha('movimento','Movimento do mesmo valor e sentido',sugestoes), obrigatorio=True)],u=u+'conciliar/',e=prefix+'Vincula ao movimento selecionado e registra a baixa; diferença de valor não permite conciliação parcial automática.')
-                    add('Criar e conciliar linha '+str(l.pk),[dict(escolha('categoria','Categoria',Categoria.objects.filter(ativa=True,tipo='receita' if l.valor>0 else 'despesa')), obrigatorio=True),campo('descricao','Descrição',l.descricao),campo('contraparte','Contraparte')],u=u+'criar/',e=prefix+'Cria movimento de origem banco, registra baixa e vínculo na mesma transação.')
-                    add('Ignorar linha '+str(l.pk),u=u+'ignorar/',e=prefix+'Preserva a linha e a decisão de ignorar, inclusive em reimportação.')
-                elif l.movimento_id:add('Desfazer conciliação '+str(l.pk),u=u+'desfazer/',e=prefix+'Desfaz vínculo/baixa; se origem banco, estorna e cancela o movimento conforme serviço nativo.')
-                else:add('Restaurar linha '+str(l.pk),u=u+'restaurar/',e=prefix+'Reabre a linha ignorada para conciliação.')
+                    add('Conciliar linha '+str(l.pk),[dict(escolha('movimento','Movimento do mesmo valor e sentido',sugestoes), obrigatorio=True)] + controle,u=u+'conciliar/',e=prefix+'Vincula ao movimento selecionado e registra a baixa; diferença de valor não permite conciliação parcial automática.')
+                    add('Criar e conciliar linha '+str(l.pk),[dict(escolha('categoria','Categoria',Categoria.objects.filter(ativa=True,tipo='receita' if l.valor>0 else 'despesa')), obrigatorio=True),campo('descricao','Descrição',l.descricao),campo('contraparte','Contraparte')] + controle,u=u+'criar/',e=prefix+'Cria movimento de origem banco, registra baixa e vínculo na mesma transação.')
+                    add('Ignorar linha '+str(l.pk),controle,u=u+'ignorar/',e=prefix+'Preserva a linha e a decisão de ignorar, inclusive em reimportação.')
+                elif l.movimento_id:add('Desfazer conciliação '+str(l.pk),controle,u=u+'desfazer/',e=prefix+'Desfaz vínculo/baixa; se origem banco, estorna e cancela o movimento conforme serviço nativo.')
+                else:add('Restaurar linha '+str(l.pk),controle,u=u+'restaurar/',e=prefix+'Reabre a linha ignorada para conciliação.')
     if name in ('resultado','fluxo','orcamento','sobras'):
         filtros=[campo('ano','Exercício',str(c['ano']))]
         if name=='resultado':filtros += [campo('mes','Mês (vazio: ano)',request.GET.get('mes','')),campo('base','Base',request.GET.get('base','competencia'),tipo='select',opcoes=[{'id':'competencia','rotulo':'Competência'},{'id':'caixa','rotulo':'Caixa'}])]
@@ -114,4 +116,4 @@ def cadastro_consulta(request,tipo,pk):
     m=get_object_or_404(Conta if tipo=='contas' else Categoria,pk=pk)
     from django.http import JsonResponse
     return JsonResponse({'versao':1,'titulo':'Consulta de '+tipo,'dados':{'cadastro':publico(m)},'acoes':[],'links':[{'titulo':'Editar cadastro','url':f'/app/financeiro/{tipo}/{pk}/'}] if pode(request.user,'financeiro.editar') else []})
-urlpatterns=[path('importacao/', include('financeiro.api_importacao')),path('cadastros/<str:tipo>/<int:pk>/',cadastro_consulta),path('consulta/<int:pk>/',consulta),path('documentos/<int:pk>/',documento),path('',interface),path('<path:caminho>',interface)]
+urlpatterns=[path('linhas/', include('financeiro.api_linhas')),path('importacao/', include('financeiro.api_importacao')),path('cadastros/<str:tipo>/<int:pk>/',cadastro_consulta),path('consulta/<int:pk>/',consulta),path('documentos/<int:pk>/',documento),path('',interface),path('<path:caminho>',interface)]

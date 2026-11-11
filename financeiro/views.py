@@ -262,22 +262,23 @@ def extrato_acao(request, linha_id, acao):
     if request.method != 'POST':
         raise Http404
     linha = get_object_or_404(LinhaExtrato, pk=linha_id)
+    versao = request.POST.get('versao_linha')
     try:
         if acao == 'conciliar':
-            extrato.conciliar(linha, get_object_or_404(Movimento, pk=request.POST.get('movimento')), request.user)
+            extrato.conciliar(linha, get_object_or_404(Movimento, pk=request.POST.get('movimento')), request.user, versao=versao)
             messages.success(request, 'Conciliado.')
         elif acao == 'criar':
             categoria = get_object_or_404(Categoria, pk=request.POST.get('categoria'))
             extrato.criar_lancamento(linha, request.user, categoria, request.POST.get('descricao', ''),
-                                     request.POST.get('contraparte', ''))
+                                     request.POST.get('contraparte', ''), versao=versao)
             messages.success(request, 'Lançamento criado e conciliado.')
         elif acao == 'ignorar':
-            extrato.ignorar(linha, True)
+            extrato.ignorar(linha, True, request.user, versao=versao)
             messages.success(request, 'Linha ignorada.')
         elif acao == 'restaurar':
-            extrato.ignorar(linha, False)
+            extrato.ignorar(linha, False, request.user, versao=versao)
         elif acao == 'desfazer':
-            extrato.desfazer(linha, request.user)
+            extrato.desfazer(linha, request.user, versao=versao)
             messages.success(request, 'Conciliação desfeita.')
         else:
             raise Http404

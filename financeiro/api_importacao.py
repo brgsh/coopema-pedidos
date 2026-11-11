@@ -64,8 +64,10 @@ def planilha(request):
 
 @contrato(metodo='POST', permissao='financeiro.editar')
 def criar(request):
+    if len(request.FILES.getlist('arquivo')) != 1 or sum(len(request.FILES.getlist(k)) for k in request.FILES) != 1:
+        raise ValidationError('Envie um único extrato por vez pelo campo Enviar extrato.')
     conta = get_object_or_404(Conta, pk=request.POST.get('conta'), ativa=True, tipo=Conta.BANCO)
-    lote = servico.criar(conta, request.FILES.get('arquivo'), request.user, request.FILES.get('pdf_origem'))
+    lote = servico.criar(conta, request.FILES['arquivo'], request.user, referencia_origem=request.POST.get('referencia_origem', ''))
     # A receipt for a previous import is still subject to current access.
     lote = _lote(request, lote.pk)
     return JsonResponse(_publico(lote))

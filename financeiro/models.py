@@ -406,3 +406,14 @@ class IdentidadeExtrato(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['conta', 'identificador'], name='identidade_bancaria_por_conta')]
+
+
+class OrigemLinhaExtrato(models.Model):
+    """Immutable first imported values, preserved before a later correction."""
+    linha = models.OneToOneField(LinhaExtrato, primary_key=True, on_delete=models.PROTECT, related_name='origem_preservada')
+    data = models.DateField()
+    descricao = models.CharField(max_length=300)
+    valor = _dinheiro()
+    id_externo = models.CharField(max_length=80)
+    capturada_em = models.DateTimeField(auto_now_add=True)
+    capturada_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')

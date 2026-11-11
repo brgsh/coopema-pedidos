@@ -216,9 +216,6 @@ export default function ImportarExtrato({ ctx, expirou }: Props) {
     >
       <header>
         <h2>Importar extrato bancário</h2>
-        <a className="button" href={API + 'planilha.xlsx'}>
-          Baixar modelo Excel (.xlsx)
-        </a>
       </header>
       {erro && (
         <div role="alert" tabIndex={-1} ref={alerta} className="alert erro">
@@ -250,18 +247,27 @@ export default function ImportarExtrato({ ctx, expirou }: Props) {
                 ))}
               </select>
             </label>
+            <div className="imp-upload">
+              <label>
+                Enviar extrato
+                <input
+                  type="file"
+                  name="arquivo"
+                  required
+                  accept=".ofx,.csv,.xlsx,.pdf"
+                />
+              </label>
+              <a className="button" href={API + 'planilha.xlsx'}>
+                Baixar modelo Excel (.xlsx)
+              </a>
+            </div>
             <label>
-              Arquivo do extrato
+              Referência textual do documento de origem (opcional)
               <input
-                type="file"
-                name="arquivo"
-                required
-                accept=".ofx,.csv,.xlsx,.pdf"
+                name="referencia_origem"
+                maxLength={2000}
+                placeholder="Exemplo fictício — extrato de novembro, páginas 1 a 3"
               />
-            </label>
-            <label>
-              PDF de origem da planilha manual (opcional)
-              <input type="file" name="pdf_origem" accept=".pdf" />
             </label>
             <p className="fin-nota">
               A planilha contém as abas Movimentações e Instruções. Preencha uma
@@ -272,7 +278,7 @@ export default function ImportarExtrato({ ctx, expirou }: Props) {
                 className="primary"
                 disabled={ocupado || !lista(inicio.contas).length}
               >
-                Enviar e preparar prévia
+                Preparar prévia
               </button>
             </div>
           </form>
@@ -325,7 +331,7 @@ export default function ImportarExtrato({ ctx, expirou }: Props) {
                 api<Registro>(API).then(setInicio).catch(erroApi);
               }}
             >
-              Escolher outro arquivo
+              Substituir arquivo
             </button>
           </div>
           <dl className="fin-fatos">
@@ -352,6 +358,11 @@ export default function ImportarExtrato({ ctx, expirou }: Props) {
               </dd>
             </div>
           </dl>
+          {!!config.referencia_origem && (
+            <p className="fin-nota">
+              Referência de origem · {String(config.referencia_origem)}
+            </p>
+          )}
           <div className="fin-acoes">
             <a href={String(lote.arquivo_url)}>Baixar arquivo original</a>
             {!!lote.pdf_url && (

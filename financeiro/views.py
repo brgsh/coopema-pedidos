@@ -323,7 +323,7 @@ def resultado(request):
     r = servicos.resultado(inicio, fim, so_pagos)
     return render(request, 'financeiro/resultado.html', {
         **AREA, 'aba': 'resultado', 'ano': ano, 'mes': mes, 'r': r,
-        'meses_ano': servicos.resultado_por_mes(ano), 'so_pagos': so_pagos, 'anos': range(date.today().year - 4,
+        'meses_ano': servicos.resultado_por_mes(ano), 'inicio_periodo': inicio, 'fim_periodo': fim, 'so_pagos': so_pagos, 'anos': range(date.today().year - 4,
                                                                                      date.today().year + 2),
         'nomes_meses': list(enumerate(MESES))[1:], 'periodo': f'{MESES[mes]} de {ano}' if mes else f'ano de {ano}',
         'blocos': [('Receitas', r['receitas'], r['total_receitas']), ('Despesas', r['despesas'], r['total_despesas'])]})

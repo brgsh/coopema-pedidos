@@ -78,7 +78,7 @@ def analisar(projeto):
             'retorno': round(retorno, 1) if retorno is not None else None,
             'retorno_descontado': round(retorno_desc, 1) if retorno_desc is not None else None,
             'viavel': vpl > 0, 'taxa': projeto.taxa_desconto,
-            'total_fluxo': _d(sum(fluxos))}
+            'total_fluxo': _d(sum(fluxos)), 'ganho_operacional': projeto.receita_anual - projeto.custo_anual}
 
 
 # ─── Projeção do fluxo de caixa ──────────────────────────────────────────────
@@ -148,10 +148,10 @@ CABECALHO = ['Data (vencimento/competência)', 'Data do pagamento', 'Tipo', 'Cat
              'De/para quem', 'Documento', 'Conta', 'Conta destino', 'Valor', 'Situação', 'Código da categoria']
 
 
-def linhas_para_o_contador(inicio, fim):
+def linhas_para_o_contador(inicio, fim, *, limite=None):
     movimentos = (Movimento.objects.filter(data__range=(inicio, fim)).select_related('categoria', 'conta', 'conta_destino')
                   .order_by('data', 'pk'))
-    for m in movimentos:
+    for m in movimentos[:limite]:
         yield [m.data, m.data_pagamento, m.get_tipo_display().split(' (')[0],
                m.categoria.nome if m.categoria else '', m.categoria.grupo if m.categoria else '', m.descricao,
                m.contraparte, m.documento, m.conta.nome if m.conta else '', m.conta_destino.nome if m.conta_destino else '',

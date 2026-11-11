@@ -1,10 +1,12 @@
 'use client';
 import {FormEvent,useEffect,useRef,useState} from 'react';
+import type {ReactNode} from 'react';
 import {api,Contexto,ErroAPI} from '../lib/contracts';
 import {Registro,registro,lista,texto,Valor,titulo,AcoesFiltro} from './recibos-comum';
+import {Financeiro,MenuFinanceiro,tituloFinanceiro} from './financeiro';
 import CapturaCampo from './captura-campo';
 import PedidosFormulario,{campos} from './pedidos-formulario';
-const tarefas={gestao:[['Números e fontes','numeros/']],auditoria:[['Eventos e filtros','']],administracao:[['Cadastros e operações','']],caderno:[['Ciclos','caderno/'],['Novo compromisso','caderno/ciclos/novo/'],['Reuniões','caderno/reunioes/'],['Culturas','caderno/culturas/'],['Responsáveis','caderno/responsaveis/'],['Previsão','caderno/previsao/']],trator:[['Agenda','trator/'],['Serviços','trator/servicos/'],['Vistoria','trator/vistoria/'],['Equipamentos','trator/equipamentos/'],['Checklist','trator/checklist/'],['Preços e atendimento','trator/precos/']],cooperados:[['Cooperados','cooperados/'],['Unidades','unidades/'],['Setores','setores/'],['Admissões','admissoes/'],['Desligamentos','desligamentos/'],['Capital','capital/'],['Livro de Matrícula','capital/livro-de-matricula/'],['Importar','cooperados/importar/']],assembleias:[['Encontros','assembleias/'],['Novo encontro','assembleias/novo/'],['Livros','assembleias/livros/'],['Modelos','assembleias/modelos/'],['Dados da cooperativa','assembleias/cooperativa/']],atendimento:[['Fila da equipe','atendimento/'],['Abrir pela equipe','atendimento/nova/'],['Avisos da equipe','atendimento/avisos/'],['Minhas solicitações','minhas-solicitacoes/'],['Meus avisos','avisos/']],fiscal:[['Notas','notas/'],['Nova nota','notas/nova/?tipo=1'],['Nota do empenho','notas/empenho/'],['Destinatários','notas/destinatarios/'],['Produtos fiscais','notas/produtos/'],['Regras','notas/regras/'],['Programas','notas/programas/'],['Inutilização','notas/inutilizacoes/'],['Configuração','notas/configuracao/']],financeiro:[['Painel',''],['Lançamentos','lancamentos/'],['Contas e categorias','contas/'],['Extrato e conciliação','extrato/'],['Resultado','resultado/'],['Fluxo','fluxo/'],['Orçamento','orcamento/'],['Projeções','projecao/'],['Projetos','viabilidade/'],['Sobras','sobras/'],['Exportações','exportar/']]};
+const tarefas={gestao:[['Números e fontes','numeros/']],auditoria:[['Eventos e filtros','']],administracao:[['Cadastros e operações','']],caderno:[['Ciclos','caderno/'],['Novo compromisso','caderno/ciclos/novo/'],['Reuniões','caderno/reunioes/'],['Culturas','caderno/culturas/'],['Responsáveis','caderno/responsaveis/'],['Previsão','caderno/previsao/']],trator:[['Agenda','trator/'],['Serviços','trator/servicos/'],['Vistoria','trator/vistoria/'],['Equipamentos','trator/equipamentos/'],['Checklist','trator/checklist/'],['Preços e atendimento','trator/precos/']],cooperados:[['Cooperados','cooperados/'],['Unidades','unidades/'],['Setores','setores/'],['Admissões','admissoes/'],['Desligamentos','desligamentos/'],['Capital','capital/'],['Livro de Matrícula','capital/livro-de-matricula/'],['Importar','cooperados/importar/']],assembleias:[['Encontros','assembleias/'],['Novo encontro','assembleias/novo/'],['Livros','assembleias/livros/'],['Modelos','assembleias/modelos/'],['Dados da cooperativa','assembleias/cooperativa/']],atendimento:[['Fila da equipe','atendimento/'],['Abrir pela equipe','atendimento/nova/'],['Avisos da equipe','atendimento/avisos/'],['Minhas solicitações','minhas-solicitacoes/'],['Meus avisos','avisos/']],fiscal:[['Notas','notas/'],['Nova nota','notas/nova/?tipo=1'],['Nota do empenho','notas/empenho/'],['Destinatários','notas/destinatarios/'],['Produtos fiscais','notas/produtos/'],['Regras','notas/regras/'],['Programas','notas/programas/'],['Inutilização','notas/inutilizacoes/'],['Configuração','notas/configuracao/']],financeiro:[] as string[][]};
 const rotulos:Record<string,string>={c:'Associado selecionado',texto:'Texto registrado',aptos:'Associados aptos',integralizado_centavos:'Capital integralizado',a_integralizar_centavos:'Capital a integralizar',nota:'Documento selecionado',emitente_configurado:'Emitente e ambiente',pendencias:'Pendências para resolver',itens:'Itens e quantidades',itens_xml:'Itens do XML autorizado',impostos:'Apuração tributária',obs_icms:'Observações do ICMS',obs_demais:'Informações complementares',cartas:'Cartas de correção',referencias_produtor:'Documentos do produtor referenciados',pendente:'Nota em preparação',cooperativa:'Cadastro do emitente',certificado:'Certificado no servidor',r:'Resultado calculado',do_mes:'Resultado do mês',contas:'Contas e saldos',aberto:'A pagar e a receber',n_pendentes:'Linhas aguardando conciliação',para_resolver:'Pendências da origem fiscal',repasses:'Repasses ainda não trazidos',lancamentos:'Lançamentos do período',tabela:'Valores previstos por categoria e mês',analise:'Comparação com o realizado',a:'Indicadores do projeto',apuracao:'Apuração do exercício',detalhe_apurado:'Resultado registrado na apuração',reserva:'Fundo de Reserva',fates:'FATES',sem_conta:'Falta cadastrar conta ativa',historico_resumido:'Histórico',valor_centavos:'Valor',valor_total_centavos:'Valor total',valor_unitario_centavos:'Valor unitário',saldo_inicial_centavos:'Saldo inicial',situacao_financeira:'Situação do movimento'};
 const rotulo=(k:string)=>rotulos[k]||titulo(k.replace(/_centavos$/,''));
 function resumoRegistro(r:Registro,i:number){
@@ -24,22 +26,66 @@ export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[url,epoch,local]);
  useEffect(()=>{if(erro)alert.current?.focus();},[erro]);
- function filtrar(e:FormEvent<HTMLFormElement>){e.preventDefault();const p=new URLSearchParams();for(const [k,v] of new FormData(e.currentTarget))if(v)p.append(k,String(v));const q=p.size?'?'+p:'';history.pushState(null,'',location.pathname+q);setLocal({...local!,query:q});setMensagem('');}
+ function navegar(p:URLSearchParams){
+  const q=p.size?'?'+p:'';
+  history.pushState(null,'',location.pathname+q);
+  setLocal({...local!,query:q});
+  setMensagem('');
+ }
+ function filtrar(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();
+  const p=new URLSearchParams();
+  for(const [k,v] of new FormData(e.currentTarget))if(v)p.append(k,String(v));
+  navegar(p);
+ }
  function destino(p:string){if(modulo==='fiscal'&&p.startsWith('/notas/'))return '/app/fiscal'+p;if(modulo==='financeiro'&&p.startsWith('/financeiro/'))return '/app'+p;if(modulo==='administracao')return prefix+p.replace(/^\//,'');if(['caderno','trator'].includes(modulo)){if(p==='/portal/pedidos/')return '/app/fornecimentos/meus/';const m=p.match(/^\/fornecimentos\/(\d+)\/$/);if(m)return '/app/fornecimentos/detalhe/'+m[1]+'/';return prefix+p.replace(/^\//,'');}if(['cooperados','assembleias','atendimento'].includes(modulo)){if(p==='/cadastros/acesso-criado/')return '/app/cooperados/acesso-gerado/';return prefix+p.replace(/^\//,'');}return prefix;}
  const portal=ctx.usuario.perfil==='cooperado'||(modulo==='cooperados'&&path==='meu-cadastro/')||(modulo==='atendimento'&&(path.startsWith('minhas-solicitacoes/')||path.startsWith('avisos/')));
  const disponiveis=modulo==='caderno'?(portal||path.startsWith('portal/')?[['Meu caderno','portal/caderno/'],['Registrar no campo','portal/caderno/campo/']]:tarefas.caderno.filter(([,p])=>p!=='caderno/ciclos/novo/'||ctx.permissoes.includes('caderno.editar'))):modulo==='trator'?(portal||path.startsWith('portal/')?[['Meus serviços','portal/trator/']]:tarefas.trator.filter(([,p])=>p==='trator/vistoria/'?ctx.permissoes.includes('trator.operar'):p==='trator/checklist/'?ctx.permissoes.includes('trator.gerir'):p==='trator/precos/'?ctx.permissoes.includes('configuracao'):true)):modulo==='cooperados'?(portal?[['Meu cadastro','meu-cadastro/']]:tarefas[modulo].filter(([,p])=>p!=='cooperados/importar/'||ctx.permissoes.includes('cooperados.editar'))):modulo==='atendimento'?tarefas[modulo].filter(([,p])=>portal?!p.startsWith('atendimento/'):p.startsWith('atendimento/')&&(!p.endsWith('nova/')||ctx.permissoes.includes('atendimento.editar'))):modulo==='assembleias'?tarefas[modulo].filter(([,p])=>p==='assembleias/novo/'?ctx.permissoes.includes('assembleias.editar'):p==='assembleias/cooperativa/'?ctx.permissoes.includes('assembleias.configurar'):true):tarefas[modulo];
  const links=disponiveis.filter(([,p])=>!(p.includes('nova/')||modulo==='fiscal'&&p==='notas/empenho/')||ctx.permissoes.includes(modulo+'.'+(modulo==='fiscal'?'emitir':'editar')));
- return <><nav className="task-nav" aria-label={'Tarefas de '+modulo}>{links.map(([n,p])=><a key={p} href={prefix+p} aria-current={p===path?'page':undefined}>{n}</a>)}</nav><div className="page-heading"><div><span className="eyebrow">{modulo==='fiscal'?'NF-e · documentos e eventos':modulo==='financeiro'?'Financeiro · competências e origens':modulo==='cooperados'?'Cooperados · cadastro e capital':modulo==='assembleias'?'Assembleias · registros e documentos':modulo==='gestao'?'Gestão · fontes por situação':modulo==='auditoria'?'Auditoria · fontes e histórico':modulo==='administracao'?'Cadastros · permissões e efeitos':modulo==='caderno'?'Caderno de campo · planejamento e registros':modulo==='trator'?'Trator · agenda e execução':'Atendimento · solicitações e avisos'}</span><h1>{String(dados?.titulo||(erro?(erro.includes('Seu perfil')?'Acesso não permitido':'Não foi possível abrir esta tarefa'):'Consultando tarefa…'))}</h1><p className="lead">Confira o documento, a origem, o responsável e o efeito antes de confirmar.</p></div></div>
+ const financeiro=modulo==='financeiro';
+ const tituloTela=financeiro?tituloFinanceiro(path):undefined;
+ const financeiroVisual=financeiro&&(tituloTela!==undefined||/^viabilidade\/\d+\/$/.test(path));
+ function operacao(a:Registro,conferencia?:(dados:FormData)=>ReactNode){
+  return <details className="task-operation" key={String(a.titulo)+'-'+epoch}><summary>{String(a.titulo)}</summary>
+   <PedidosFormulario titulo={String(a.titulo)} url={String(a.url)} acao={String(a.acao||'')} campos={campos(a.campos)} ctx={ctx}
+    confirmacao={String(a.confirmacao)} conferencia={conferencia} expirou={expirou} botao="Conferir e continuar" concluiu={r=>{
+     if(r.dados){setDados(r);setMensagem(String(r.mensagem||'Consulta disponível somente nesta sessão.'));return;}
+     const alvo=r.destino?destino(String(r.destino)):'';
+     if(financeiro&&alvo.startsWith(prefix)){
+      const u=new URL(alvo,location.origin);
+      if(u.pathname!==location.pathname){
+       history.pushState(null,'',u.pathname+u.search);
+       setLocal({path:u.pathname.slice(prefix.length),query:u.search});
+       window.scrollTo(0,0);
+      }
+     }else if(alvo&&alvo!==location.pathname+location.search){
+      location.assign(alvo);
+      return;
+     }
+     setMensagem(String(r.mensagem||'Ação registrada.'));
+     setEpoch(x=>x+1);
+    }}/>
+  </details>;
+ }
+ return <>
+ {financeiro
+  ?ctx.permissoes.includes('financeiro.ver')&&<MenuFinanceiro path={path}/>
+  :<nav className="task-nav" aria-label={'Tarefas de '+modulo}>{links.map(([n,p])=><a key={p} href={prefix+p} aria-current={p===path?'page':undefined}>{n}</a>)}</nav>}
+ <div className={'page-heading'+(financeiro?' fin-cabecalho':'')}><div>
+  <span className="eyebrow">{modulo==='fiscal'?'NF-e · documentos e eventos':financeiro?'Financeiro':modulo==='cooperados'?'Cooperados · cadastro e capital':modulo==='assembleias'?'Assembleias · registros e documentos':modulo==='gestao'?'Gestão · fontes por situação':modulo==='auditoria'?'Auditoria · fontes e histórico':modulo==='administracao'?'Cadastros · permissões e efeitos':modulo==='caderno'?'Caderno de campo · planejamento e registros':modulo==='trator'?'Trator · agenda e execução':'Atendimento · solicitações e avisos'}</span>
+  <h1>{erro?(erro.includes('Seu perfil')?'Acesso não permitido':'Não foi possível abrir esta tarefa'):String(tituloTela??dados?.titulo??'Consultando tarefa…')}</h1>
+  {!financeiro&&<p className="lead">Confira o documento, a origem, o responsável e o efeito antes de confirmar.</p>}
+ </div></div>
  {dados?.simulado===true&&<p className="alert warning" role="status">Ensaio com transporte fiscal simulado. Respostas e documentos sem valor fiscal; nenhuma transmissão oficial.</p>}
- {!!dados?.limites&&<p className="card">{String(dados.limites)}</p>}
+ {!financeiroVisual&&!!dados?.limites&&<p className="card">{String(dados.limites)}</p>}
  {erro&&<div role="alert" tabIndex={-1} ref={alert} className="alert erro">{erro}<button onClick={()=>setEpoch(x=>x+1)}>Tentar novamente</button><a href="/app/">Voltar à minha rotina</a></div>}{mensagem&&<p className="alert success" role="status">{mensagem}</p>}
  {!dados&&!erro&&<p role="status">Consultando permissões e dados…</p>}
- {dados&&<>
+ {dados&&(financeiroVisual?<Financeiro path={path} resposta={dados} filtrar={filtrar} navegar={navegar} operacao={operacao}/>:<>
  {!!dados.captura&&<CapturaCampo dados={registro(dados.captura)} ctx={ctx}/>} {lista(dados.filtros).length>0&&<form className="card pedidos-filtros" onSubmit={filtrar} key={query}>{campos(dados.filtros).map(f=><label key={f.nome}>{f.label}{f.tipo==='select'?<select name={f.nome} aria-label={f.label} defaultValue={String(f.valor??'')}><option value="">Todas / escolha…</option>{(f.opcoes||[]).map(o=><option key={String(o.id)} value={String(o.id)}>{texto(o.rotulo)}</option>)}</select>:<input name={f.nome} aria-label={f.label} type={f.tipo==='date'?'date':'text'} defaultValue={String(f.valor??'')}/>}</label>)}<AcoesFiltro limpar={prefix+path}/></form>}
  {lista(dados.links).length>0&&<section className="card"><h2>Próximas tarefas</h2><div className="actions">{lista(dados.links).map((l,i)=><a key={i} href={String(l.url)}>{String(l.titulo)}</a>)}</div></section>}
  <div className="domain-sections">{Object.entries(registro(dados.dados)).filter(([k])=>!(k+'_centavos' in registro(dados.dados))).map(([k,v])=><section key={k} className={"card task-section "+(typeof v==='object'&&v!==null?'domain-wide':'domain-fact')}><h2>{rotulo(k)}</h2><Conteudo v={v} campo={k}/></section>)}</div>
  {lista(dados.arquivos).length>0&&<section className="card"><h2>Documentos selecionados</h2><div className="actions">{lista(dados.arquivos).map((f,i)=><a key={i} href={String(f.url)} target="_blank" rel="noopener">{String(f.titulo)}</a>)}</div></section>}
- {lista(dados.acoes).map((a,i)=><details className="task-operation" key={String(a.titulo)+'-'+epoch}><summary>{String(a.titulo)}</summary><PedidosFormulario titulo={String(a.titulo)} url={String(a.url)} acao={String(a.acao||'')} campos={campos(a.campos)} ctx={ctx} confirmacao={String(a.confirmacao)} expirou={expirou} botao="Conferir e continuar" concluiu={r=>{if(r.dados){setDados(r);setMensagem(String(r.mensagem||'Consulta disponível somente nesta sessão.'));return;}if(r.destino&&destino(String(r.destino))!==location.pathname+location.search)location.assign(destino(String(r.destino)));else {setMensagem(String(r.mensagem||'Ação registrada.'));setEpoch(x=>x+1);}}}/></details>)}
+ {lista(dados.acoes).map(a=>operacao(a))}
  {!!dados.paginacao&&<nav className="pagination" aria-label="Páginas do servidor"><span>Página {String(registro(dados.paginacao).pagina)} de {String(registro(dados.paginacao).paginas)}</span>{[-1,1].map(d=><button key={d} disabled={d===-1?Number(registro(dados.paginacao).pagina)<=1:Number(registro(dados.paginacao).pagina)>=Number(registro(dados.paginacao).paginas)} onClick={()=>{const q=new URLSearchParams(query);q.set('pagina',String(Number(registro(dados.paginacao).pagina)+d));history.pushState(null,'',location.pathname+'?'+q);setLocal({...local!,query:'?'+q});}}>{d===-1?'Anterior':'Próxima'}</button>)}</nav>}
- </>}</>;
+ </>)}</>;
 }

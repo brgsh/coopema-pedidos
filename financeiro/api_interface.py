@@ -1,5 +1,5 @@
 """Financial tasks: native views/services own all calculations and writes."""
-from datetime import date
+from django.utils import timezone
 from django import forms
 from django.urls import path
 from django.http import FileResponse,Http404
@@ -9,6 +9,7 @@ from pedidos.api_projecao import executar
 from pedidos.projecao_interface import publico,esquema,campo,oculto,escolha,acao
 from pedidos.perfis import pode
 from . import servicos
+from .apresentacao import construir_apresentacao
 from .models import Movimento,Categoria,Conta
 from .forms import BaixaForm
 P='/api/v1/financeiro/'
@@ -24,8 +25,16 @@ def construir(request,match,c):
         elif name=='lancamento_novo' and pode(request.user,'financeiro.autorizar'):
             from .forms import MovimentoForm
             c['form']=MovimentoForm(initial=c['form'].initial,mostrar_justificativa=True)
-        add('Importar extrato' if name=='extrato_banco' else 'Salvar '+('lançamento' if name.startswith('lancamento_') else 'cadastro'),esquema(c['form']))
-    if name=='financeiro' and editar:add('Trazer repasses de Fornecimentos',[escolha('conta','Conta para os repasses',Conta.objects.filter(ativa=True))],u=P+'repasses/',e='Importa vínculos dos repasses ainda não trazidos; não é transferência bancária e não autoriza NF-e.')
+        campos_form = esquema(c['form'])
+        if name == 'lancamento_novo':
+            campos_form.append(campo('outro', 'Abrir outro lançamento após salvar', False, tipo='checkbox'))
+        add('Importar extrato' if name=='extrato_banco' else 'Salvar '+('lançamento' if name.startswith('lancamento_') else 'cadastro'), campos_form)
+    if name == 'financeiro' and editar:
+        links.extend([
+            {'titulo': 'Nova despesa', 'url': '/app/financeiro/lancamentos/novo/?tipo=despesa'},
+            {'titulo': 'Nova receita', 'url': '/app/financeiro/lancamentos/novo/?tipo=receita'},
+        ])
+    if name=='financeiro' and editar:add('Trazer repasses de Fornecimentos',[dict(escolha('conta','Conta para os repasses',Conta.objects.filter(ativa=True)), obrigatorio=True)],u=P+'repasses/',e='Importa vínculos dos repasses ainda não trazidos; não é transferência bancária e não autoriza NF-e.')
     if name=='contas_financeiras' and editar:links += [{'titulo':'Nova conta','url':'/app/financeiro/contas/nova/'},{'titulo':'Nova categoria','url':'/app/financeiro/categorias/nova/'}]
     if name=='projetos' and editar:links.append({'titulo':'Novo projeto','url':'/app/financeiro/viabilidade/novo/'})
     if name=='lancamentos':
@@ -37,7 +46,7 @@ def construir(request,match,c):
         for m in movements:
             if m.cancelado:continue
             pre=f'Movimento {m.pk}: {m.descricao}; R$ {m.valor:.2f}; competência {m.data}; origem {m.origem}. '
-            if not m.pago():add('Registrar baixa — '+str(m.pk),esquema(BaixaForm(initial={'data':date.today(),'conta':m.conta})),u=P+f'lancamentos/{m.pk}/baixar/',e=pre+'Registra pagamento/recebimento nesta cópia; não transfere dinheiro.')
+            if not m.pago():add('Registrar baixa — '+str(m.pk),esquema(BaixaForm(initial={'data':timezone.localdate(),'conta':m.conta})),u=P+f'lancamentos/{m.pk}/baixar/',e=pre+'Registra a baixa no controle financeiro da cooperativa.')
             else:add('Estornar baixa — '+str(m.pk),[campo('motivo','Motivo do estorno',tipo='textarea',obrigatorio=True)],u=P+f'lancamentos/{m.pk}/estornar/',e=pre+'Desfaz a baixa conforme origem, conciliação e exercício; preserva histórico.')
             add('Cancelar movimento — '+str(m.pk),[campo('motivo','Motivo do cancelamento',tipo='textarea',obrigatorio=True)],u=P+f'lancamentos/{m.pk}/cancelar/',e=pre+'Cancela conforme regras de origem/baixa/exercício, sem apagar histórico.')
     for m in movements:
@@ -48,8 +57,8 @@ def construir(request,match,c):
             for l,sugestoes in c['linhas']:
                 u=P+f'extrato/{l.pk}/';prefix=f'Linha {l.pk} — {l.data}: {l.descricao}; R$ {l.valor:.2f}. '
                 if l.pendente():
-                    add('Conciliar linha '+str(l.pk),[escolha('movimento','Movimento do mesmo valor e sentido',sugestoes)],u=u+'conciliar/',e=prefix+'Vincula ao movimento selecionado e registra a baixa; diferença de valor não permite conciliação parcial automática.')
-                    add('Criar e conciliar linha '+str(l.pk),[escolha('categoria','Categoria',Categoria.objects.filter(ativa=True,tipo='receita' if l.valor>0 else 'despesa')),campo('descricao','Descrição',l.descricao),campo('contraparte','Contraparte')],u=u+'criar/',e=prefix+'Cria movimento de origem banco, registra baixa e vínculo na mesma transação.')
+                    add('Conciliar linha '+str(l.pk),[dict(escolha('movimento','Movimento do mesmo valor e sentido',sugestoes), obrigatorio=True)],u=u+'conciliar/',e=prefix+'Vincula ao movimento selecionado e registra a baixa; diferença de valor não permite conciliação parcial automática.')
+                    add('Criar e conciliar linha '+str(l.pk),[dict(escolha('categoria','Categoria',Categoria.objects.filter(ativa=True,tipo='receita' if l.valor>0 else 'despesa')), obrigatorio=True),campo('descricao','Descrição',l.descricao),campo('contraparte','Contraparte')],u=u+'criar/',e=prefix+'Cria movimento de origem banco, registra baixa e vínculo na mesma transação.')
                     add('Ignorar linha '+str(l.pk),u=u+'ignorar/',e=prefix+'Preserva a linha e a decisão de ignorar, inclusive em reimportação.')
                 elif l.movimento_id:add('Desfazer conciliação '+str(l.pk),u=u+'desfazer/',e=prefix+'Desfaz vínculo/baixa; se origem banco, estorna e cancela o movimento conforme serviço nativo.')
                 else:add('Restaurar linha '+str(l.pk),u=u+'restaurar/',e=prefix+'Reabre a linha ignorada para conciliação.')
@@ -68,15 +77,20 @@ def construir(request,match,c):
         add('Copiar orçamento de outro exercício',[campo('copiar','Exercício de origem',str(c['ano']-1),obrigatorio=True)])
     if name=='sobras' and editar:
         ano=c['ano'];a=c.get('apuracao')
-        add('Apurar sobras do exercício',[campo('perc_reserva','Percentual de reserva','10'),campo('perc_fates','Percentual de FATES','5')],u=P+f'sobras/{ano}/apurar/',e=f'Apura o exercício {ano} com percentuais nativos. Confira as fontes do exercício antes de confirmar.')
+        if not a or a.status != 'aprovada':
+            add('Apurar sobras do exercício', [
+                campo('perc_reserva', 'Percentual de reserva (mínimo de 10%)', str(a.perc_reserva) if a else '10'),
+                campo('perc_fates', 'Percentual de FATES (mínimo de 5%)', str(a.perc_fates) if a else '5'),
+            ], u=P+f'sobras/{ano}/apurar/', e=f'Apura o exercício {ano}. Confira as fontes antes de confirmar.')
         if a and a.status!='aprovada':add('Registrar aprovação da assembleia',[escolha('encontro','Assembleia ordinária',c['assembleias']),campo('a_distribuir','Distribuir','0'),campo('a_reserva','Reforçar reserva','0'),campo('retido','Retido',str(a.restante))],u=P+f'sobras/{ano}/aprovar/',e=f'Encerra o exercício {ano} e gera os lançamentos de sobras/perdas previstos pelo serviço. Exige assembleia válida; confira a decisão oficial antes de confirmar.')
     if name=='projecao':filtros=[campo('meses','Meses',str(c['meses'])),*[campo(k,k.replace('_',' ').capitalize(),str(c[k])) for k in ('pess_r','pess_d','otim_r','otim_d')]]
     if name=='exportar_financeiro':
         filtros=[campo('inicio','Desde',c['inicio'].isoformat(),tipo='date'),campo('fim','Até',c['fim'].isoformat(),tipo='date')]
         files += [{'titulo':'Exportar '+ext.upper(),'url':P+'exportar/?inicio='+c['inicio'].isoformat()+'&fim='+c['fim'].isoformat()+'&formato='+ext} for ext in ('csv','xlsx')]
     if name=='projeto' and editar:links.append({'titulo':'Editar projeto','url':'/app/financeiro/viabilidade/'+str(c['projeto'].pk)+'/editar/'})
+    apresentacao = construir_apresentacao(request, name, c)
     safe={k:v for k,v in c.items() if k not in ('form','area','aba','titulo','anos','nomes','nomes_meses','opcoes') and not isinstance(v,forms.BaseForm)}
-    return {'versao':1,'titulo':c.get('titulo') or TITULOS.get(name,'Financeiro'),'dados':publico(safe),'acoes':actions,'arquivos':files,'links':links,'filtros':filtros,'limites':'Controle gerencial; nota fiscal, movimento financeiro, repasse no extrato e pagamento bancário são fatos distintos.'}
+    return {'versao':1,'titulo':c.get('titulo') or TITULOS.get(name,'Financeiro'),'dados':publico(safe),'apresentacao':publico(apresentacao),'acoes':actions,'arquivos':files,'links':links,'filtros':filtros,'limites':'Controle gerencial; nota fiscal, movimento financeiro, repasse no extrato e pagamento bancário são fatos distintos.'}
 
 @contrato(metodo=('GET','POST'),permissao='financeiro.ver')
 def interface(request,caminho=''):

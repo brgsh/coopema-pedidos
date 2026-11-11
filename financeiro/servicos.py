@@ -593,15 +593,15 @@ def totais_em_aberto(hoje=None):
 
 # ─── Resultado (DRE gerencial) ───────────────────────────────────────────────
 
-def resultado(inicio, fim, so_pagos=False):
-    """
-    Receitas e despesas do período por categoria (regime de competência: pela data de vencimento/competência;
-    `so_pagos` mostra só o que já foi pago ou recebido). Transferências e categorias patrimoniais (capital social) não entram.
-    """
+def movimentos_do_resultado(inicio, fim, so_pagos=False):
     movimentos = (Movimento.objects.filter(cancelado=False, data__range=(inicio, fim))
                   .exclude(tipo=Movimento.TRANSFERENCIA).exclude(categoria__patrimonial=True))
-    if so_pagos:
-        movimentos = movimentos.filter(data_pagamento__isnull=False)
+    return movimentos.filter(data_pagamento__isnull=False) if so_pagos else movimentos
+
+
+def resultado(inicio, fim, so_pagos=False):
+    """Receitas e despesas por competência, com opção de considerar somente os movimentos baixados."""
+    movimentos = movimentos_do_resultado(inicio, fim, so_pagos)
     por_categoria = defaultdict(lambda: ZERO)
     for m in movimentos.select_related('categoria'):
         por_categoria[m.categoria] += m.valor
@@ -617,21 +617,25 @@ def resultado(inicio, fim, so_pagos=False):
             'resultado': total_r - total_d}
 
 
-def resultado_por_mes(ano):
-    """Receitas, despesas e resultado de cada mês do ano (competência)."""
+def resultado_por_mes(ano, so_pagos=False):
+    """Receitas, despesas e resultado de cada mês do ano."""
     meses = []
     for mes in range(1, 13):
         inicio = date(ano, mes, 1)
         fim = _mais_meses(inicio, 1) - timedelta(days=1)
-        r = resultado(inicio, fim)
+        r = resultado(inicio, fim, so_pagos)
         meses.append({'mes': mes, 'receitas': r['total_receitas'], 'despesas': r['total_despesas'],
                       'resultado': r['resultado']})
     return meses
 
 
+def movimentos_do_fluxo(ano):
+    return Movimento.objects.filter(cancelado=False, data_pagamento__year=ano).exclude(tipo=Movimento.TRANSFERENCIA)
+
+
 def fluxo_de_caixa(ano):
     """Entradas e saídas efetivamente pagas em cada mês do ano (regime de caixa) e o saldo acumulado."""
-    pagos = Movimento.objects.filter(cancelado=False, data_pagamento__year=ano).exclude(tipo=Movimento.TRANSFERENCIA)
+    pagos = movimentos_do_fluxo(ano)
     entradas, saidas = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
     for m in pagos:
         (entradas if m.tipo == Movimento.RECEITA else saidas)[m.data_pagamento.month] += m.valor

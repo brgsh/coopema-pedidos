@@ -1,5 +1,6 @@
 'use client';
 import {FormEvent,useEffect,useRef,useState} from 'react';
+import type {ReactNode} from 'react';
 import {api,Contexto,ErroAPI} from '../lib/contracts';
 import {Registro,registro,lista,texto} from './recibos-comum';
 export type CampoPedido={nome:string;label:string;tipo?:string;valor?:string|boolean|string[];obrigatorio?:boolean;desabilitado?:boolean;ajuda?:string;opcoes?:Registro[];multiplo?:boolean;aceita?:string;tem_atual?:boolean};
@@ -18,7 +19,7 @@ function gruposCampos(fields:CampoPedido[]):GrupoCampos[]{
  }
  return groups;
 }
-export default function PedidosFormulario({titulo,url,acao,campos:fields,ctx,confirmacao,concluiu,expirou,botao='Salvar'}:{titulo:string;url:string;acao:string;campos:CampoPedido[];ctx:Contexto;confirmacao?:string;concluiu:(r:Registro)=>void;expirou:()=>void;botao?:string}){
+export default function PedidosFormulario({titulo,url,acao,campos:fields,ctx,confirmacao,conferencia,concluiu,expirou,botao='Salvar'}:{titulo:string;url:string;acao:string;campos:CampoPedido[];ctx:Contexto;confirmacao?:string;conferencia?:(dados:FormData)=>ReactNode;concluiu:(r:Registro)=>void;expirou:()=>void;botao?:string}){
  const [ocupado,setOcupado]=useState(false),[erro,setErro]=useState(''),[pendente,setPendente]=useState<FormData|null>(null);
  const alert=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDialogElement>(null);const id=titulo.replace(/[^a-zA-Z0-9]/g,'-');
  useEffect(()=>{if(erro)alert.current?.focus();},[erro]);
@@ -40,5 +41,5 @@ export default function PedidosFormulario({titulo,url,acao,campos:fields,ctx,con
  return <section className="card pedidos-form"><h2>{titulo}</h2>{erro&&<div ref={alert} tabIndex={-1} className="alert erro" role="alert">{erro}</div>}
  <form onSubmit={submeter} encType="multipart/form-data" className="task-form">
  {gruposCampos(fields).map(g=>g.titulo?<fieldset className="form-related-group" key={g.key}><legend>{g.titulo}</legend><div className="related-fields">{g.fields.map(renderCampo)}</div></fieldset>:g.fields.map(renderCampo))}<div className="form-submit"><button className="primary" disabled={ocupado}>{ocupado?'Processando…':botao}</button></div>
- </form><dialog ref={dialog} aria-labelledby={'confirmar-'+id}><h2 id={'confirmar-'+id}>Confirmar: {titulo}</h2><p>{confirmacao}</p><div className="actions"><button onClick={()=>{dialog.current?.close();setPendente(null);}}>Voltar</button><button className="primary" disabled={ocupado||!pendente} onClick={()=>pendente&&enviar(pendente)}>Confirmar ação</button></div></dialog></section>;
+ </form><dialog ref={dialog} aria-labelledby={'confirmar-'+id}><h2 id={'confirmar-'+id}>Confirmar: {titulo}</h2><p>{confirmacao}</p>{pendente&&conferencia?.(pendente)}<div className="actions"><button onClick={()=>{dialog.current?.close();setPendente(null);}}>Voltar</button><button className="primary" disabled={ocupado||!pendente} onClick={()=>pendente&&enviar(pendente)}>Confirmar ação</button></div></dialog></section>;
 }

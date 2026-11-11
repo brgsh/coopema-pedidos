@@ -7,6 +7,23 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def capturar_sequencias(apps, schema_editor):
+    # SQLite rebuilds a table when adding a non-null column. Preserve sequence
+    # positions that may be higher than the remaining rows after deletions.
+    if schema_editor.connection.vendor == 'sqlite':
+        with schema_editor.connection.cursor() as cursor:
+            schema_editor.sequencias_financeiro = dict(cursor.execute('SELECT name, seq FROM sqlite_sequence').fetchall())
+
+
+def restaurar_sequencias(apps, schema_editor):
+    if schema_editor.connection.vendor == 'sqlite':
+        with schema_editor.connection.cursor() as cursor:
+            for tabela, sequencia in schema_editor.sequencias_financeiro.items():
+                cursor.execute('UPDATE sqlite_sequence SET seq = MAX(seq, %s) WHERE name = %s', [sequencia, tabela])
+                if not cursor.rowcount:
+                    cursor.execute('INSERT INTO sqlite_sequence(name, seq) VALUES (%s, %s)', [tabela, sequencia])
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -15,45 +32,46 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunPython(capturar_sequencias, migrations.RunPython.noop),
         migrations.AddField(
             model_name='conta',
             name='agencia',
-            field=models.CharField(blank=True, default='', max_length=20),
+            field=models.CharField(blank=True, db_default='', default='', max_length=20),
         ),
         migrations.AddField(
             model_name='conta',
             name='banco',
-            field=models.CharField(blank=True, default='', max_length=100),
+            field=models.CharField(blank=True, db_default='', default='', max_length=100),
         ),
         migrations.AddField(
             model_name='conta',
             name='digito',
-            field=models.CharField(blank=True, default='', max_length=5),
+            field=models.CharField(blank=True, db_default='', default='', max_length=5),
         ),
         migrations.AddField(
             model_name='conta',
             name='numero',
-            field=models.CharField(blank=True, default='', max_length=30),
+            field=models.CharField(blank=True, db_default='', default='', max_length=30),
         ),
         migrations.AddField(
             model_name='historicalconta',
             name='agencia',
-            field=models.CharField(blank=True, default='', max_length=20),
+            field=models.CharField(blank=True, db_default='', default='', max_length=20),
         ),
         migrations.AddField(
             model_name='historicalconta',
             name='banco',
-            field=models.CharField(blank=True, default='', max_length=100),
+            field=models.CharField(blank=True, db_default='', default='', max_length=100),
         ),
         migrations.AddField(
             model_name='historicalconta',
             name='digito',
-            field=models.CharField(blank=True, default='', max_length=5),
+            field=models.CharField(blank=True, db_default='', default='', max_length=5),
         ),
         migrations.AddField(
             model_name='historicalconta',
             name='numero',
-            field=models.CharField(blank=True, default='', max_length=30),
+            field=models.CharField(blank=True, db_default='', default='', max_length=30),
         ),
         migrations.CreateModel(
             name='HistoricalModeloExtrato',
@@ -181,4 +199,18 @@ class Migration(migrations.Migration):
             model_name='revisaoextrato',
             constraint=models.UniqueConstraint(fields=('lote', 'numero'), name='revisao_extrato_unica'),
         ),
+        migrations.CreateModel(
+            name='IdentidadeExtrato',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('identificador', models.CharField(max_length=200)),
+                ('confiavel', models.BooleanField(default=False)),
+                ('conta', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='financeiro.conta')),
+                ('linha', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='financeiro.linhaextrato')),
+            ],
+            options={
+                'constraints': [models.UniqueConstraint(fields=('conta', 'identificador'), name='identidade_bancaria_por_conta')],
+            },
+        ),
+        migrations.RunPython(restaurar_sequencias, migrations.RunPython.noop),
     ]

@@ -1,0 +1,87 @@
+/* Componentes Mata compartilhados pelos módulos Django e Next. */
+.modelo-coopema.estilo-b { font-size: 14px; line-height: 1.5; }
+.modelo-coopema.estilo-b :is(.main, .conteudo-nativo) { overflow-wrap: anywhere; }
+.modelo-coopema.estilo-b :is(.page-heading, .cabecalho) { padding: 22px 26px; border-radius: 12px; gap: 16px; margin-bottom: 14px; }
+.modelo-coopema.estilo-b :is(.page-heading, .cabecalho) h1 { margin: 6px 0; font: 700 30px/1.12 var(--sans); letter-spacing: -.02em; }
+.modelo-coopema.estilo-b :is(.page-heading, .cabecalho) .eyebrow { color: var(--eyebrow); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.modelo-coopema.estilo-b :is(.page-heading, .cabecalho) :is(p, .lead, .today-label) { font-size: 14px; color: var(--head-sub); margin: 0; max-width: 62ch; }
+.modelo-coopema.estilo-b :is(.page-heading, .cabecalho) :is(.primary, .btn-primary) { background: var(--sun); color: var(--on-sun); border-color: var(--sun); }
+.modelo-coopema.estilo-b :is(h2, h3) { color: var(--ink); font-family: var(--sans); }
+.modelo-coopema.estilo-b h2 { font-size: 18px; line-height: 1.35; }
+.modelo-coopema.estilo-b h3 { font-size: 16px; line-height: 1.4; }
+.modelo-coopema.estilo-b :is(.card, .task-operation) { background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; box-shadow: none; }
+.modelo-coopema.estilo-b .card { padding: 16px; margin-bottom: 14px; }
+.modelo-coopema.estilo-b :is(.task-nav, .abas, .subabas) { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--rule); margin: 0 0 14px; padding: 0 0 8px; }
+.modelo-coopema.estilo-b :is(.task-nav, .abas, .subabas) :is(a, button) { display: inline-flex; align-items: center; border: 0; border-radius: 8px; padding: 8px 12px; min-height: 40px; background: transparent; color: var(--dim); font: 600 13px/1.4 var(--sans); text-decoration: none; }
+.modelo-coopema.estilo-b :is(.task-nav, .abas, .subabas) :is([aria-current=page], .ativo) { color: var(--forest); background: var(--mint); font-weight: 700; }
+.modelo-coopema.estilo-b :is(.filtros, .pedidos-filtros, .context-filter) { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 0 0 14px; padding: 12px; background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; }
+.modelo-coopema.estilo-b :is(.filtros, .pedidos-filtros, .context-filter) > label { flex: 1 1 170px; min-width: 0; }
+.modelo-coopema.estilo-b :is(label, .campo > label) { color: var(--dim); font: 600 12px/1.45 var(--sans); }
+.modelo-coopema.estilo-b :is(input, select, textarea) { color: var(--ink); background: var(--paper); border: 1px solid var(--field-border); font: 400 14px/1.45 var(--sans); border-radius: 8px; padding: 9px 10px; min-width: 0; max-width: 100%; }
+.modelo-coopema.estilo-b :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select) { min-height: 40px; }
+.modelo-coopema.estilo-b textarea { width: 100%; min-height: 110px; }
+.modelo-coopema.estilo-b :is(button, .button, .btn) { background: var(--paper); color: var(--forest); border: 1px solid var(--rule); box-shadow: none; }
+.modelo-coopema.estilo-b :is(button, .button, .btn):hover { background: var(--mint); }
+.modelo-coopema.estilo-b :is(.primary, .btn-primary) { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.modelo-coopema.estilo-b :is(.primary, .btn-primary):hover { background: var(--side); color: var(--side-ink); }
+.modelo-coopema.estilo-b :is(.btn-danger, .danger-button) { color: var(--danger); background: var(--danger-bg); border-color: var(--danger); }
+.modelo-coopema.estilo-b :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.modelo-coopema.estilo-b :is(.muted, .discreto, small, .data-grid dt, .table-help) { color: var(--dim); }
+.modelo-coopema.estilo-b :is(.task-section, .task-operation) { margin-block: 14px; }
+.modelo-coopema.estilo-b :is(.task-operation, .nested-details) > summary { padding: 12px 14px; color: var(--forest); font-size: 14px; font-weight: 700; cursor: pointer; min-height: 44px; }
+.modelo-coopema.estilo-b .task-operation[open] > summary { border-bottom: 1px solid var(--rule); }
+.modelo-coopema.estilo-b .task-operation > .card { border: 0; margin: 0; }
+.modelo-coopema.estilo-b .data-grid { gap: 12px 20px; }
+.modelo-coopema.estilo-b .data-grid dt { font-size: 12px; font-weight: 600; }
+.modelo-coopema.estilo-b .data-grid dd { color: var(--ink); font-size: 14px; }
+.modelo-coopema.estilo-b :is(.table-scroll, .tabela, .task-table) { overflow-x: auto; max-width: 100%; min-width: 0; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); overscroll-behavior-x: contain; }
+.modelo-coopema.estilo-b :is(.table-scroll, .tabela, .task-table) table { display: table; width: max-content; min-width: 100%; border-collapse: collapse; margin: 0; font-size: 14px; }
+.modelo-coopema.estilo-b :is(.table-scroll, .tabela, .task-table) thead { display: table-header-group; position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+.modelo-coopema.estilo-b :is(.table-scroll, .tabela, .task-table) tbody { display: table-row-group; padding: 0; }
+.modelo-coopema.estilo-b :is(.table-scroll, .tabela, .task-table) tr { display: table-row; padding: 0; border: 0; }
+.modelo-coopema.estilo-b :is(.table-scroll, .tabela, .task-table) :is(th, td) { display: table-cell; width: auto; min-width: 90px; max-width: 300px; padding: 12px 14px; border-bottom: 1px solid var(--rule); font-size: 14px; background: var(--paper); color: var(--ink); vertical-align: top; }
+.modelo-coopema.estilo-b :is(.table-scroll, .tabela, .task-table) thead th { background: var(--base); color: var(--dim); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.modelo-coopema.estilo-b :is(.table-scroll, .tabela, .task-table) [data-label]::before { display: none; }
+.modelo-coopema.estilo-b :is(.table-scroll, .tabela, .task-table) .cell-money { text-align: right; font-variant-numeric: tabular-nums; }
+.modelo-coopema.estilo-b .task-table.has-actions :is(thead th:last-child, td[data-label="Ações"]) { position: static; box-shadow: none; }
+.modelo-coopema.estilo-b :is(.badge, .selo) { border: 0; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; line-height: 1.5; }
+.modelo-coopema.estilo-b :is(.badge.ok, .badge.pronto, .selo-ok) { color: var(--ok-ink); background: var(--ok-bg); }
+.modelo-coopema.estilo-b :is(.badge.pendente, .selo-atencao) { color: var(--amber-ink); background: var(--amber-bg); }
+.modelo-coopema.estilo-b :is(.badge.neutro, .selo-neutro) { color: var(--neutral-ink); background: var(--neutral); }
+.modelo-coopema.estilo-b :is(.badge.erro, .selo-bloqueado, .selo-cancelado) { color: var(--danger); background: var(--danger-bg); }
+.modelo-coopema.estilo-b :is(.alert, .aviso, .msg) { border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; background: var(--neutral); color: var(--neutral-ink); }
+.modelo-coopema.estilo-b :is(.alert.warning, .aviso-atencao, .msg-warning) { color: var(--amber-ink); background: var(--amber-bg); }
+.modelo-coopema.estilo-b :is(.alert.erro, .aviso-erro, .msg-error) { color: var(--danger); background: var(--danger-bg); }
+.modelo-coopema.estilo-b :is(.alert.success, .aviso-ok, .msg-success) { color: var(--ok-ink); background: var(--ok-bg); }
+.modelo-coopema.estilo-b :is(.indicators, .indicadores, .indicadores-grid) { gap: 10px; }
+.modelo-coopema.estilo-b :is(.metric-source, .indicador) { border: 1px solid var(--rule); border-top: 4px solid var(--primary); padding: 14px 16px; border-radius: 12px; background: var(--paper); }
+.modelo-coopema.estilo-b :is(.metric-value, .indicador .valor) { font: 700 26px/1.2 var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+.modelo-coopema.estilo-b :is(.metric-source h2, .indicador .rotulo-ind) { font-size: 12px; font-weight: 600; color: var(--dim); }
+.modelo-coopema.estilo-b .linha-lista { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); }
+.modelo-coopema.estilo-b .linha-lista > .info { flex: 1 1 280px; min-width: 0; }
+.modelo-coopema.estilo-b .linha-lista .titulo { color: var(--forest); font-size: 16px; font-weight: 700; }
+.modelo-coopema.estilo-b .linha-lista .discreto { font-size: 13px; }
+.modelo-coopema.estilo-b .empty-small { padding: 20px 16px; border: 1px dashed var(--field-border); border-radius: 12px; color: var(--dim); }
+.modelo-coopema.estilo-b dialog { color: var(--ink); background: var(--paper); border: 1px solid var(--field-border); border-radius: 12px; max-width: min(700px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+@media(max-width:740px) {
+ .modelo-coopema.estilo-b :is(.page-heading, .cabecalho) { padding: 16px; gap: 12px; }
+ .modelo-coopema.estilo-b :is(.page-heading, .cabecalho) h1 { font-size: 24px; }
+ .modelo-coopema.estilo-b :is(a, button, .btn, .button, summary, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden])) { min-height: 44px; }
+ .modelo-coopema.estilo-b :is(.caixa, .pedido-check, label:has(input[type=checkbox]), label:has(input[type=radio])) { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+ .modelo-coopema.estilo-b :is(.filtros, .pedidos-filtros, .context-filter) > label { flex-basis: 100%; }
+ .modelo-coopema.estilo-b .data-grid { grid-template-columns: minmax(0,1fr); }
+ .modelo-coopema.estilo-b .linha-lista > .botoes { width: 100%; }
+}
+@media print {
+ .modelo-coopema.estilo-b :is(.page-heading, .cabecalho) { background: white; color: black; padding: 0; }
+ .modelo-coopema.estilo-b :is(.page-heading, .cabecalho) :is(h1, p, .lead) { color: black; }
+}
+
+/* Recibos — fontes, decisões, documentos e trilha. */
+.estilo-b .recibos-tarefas > .task-section { background: transparent; }
+.estilo-b .recibos-tarefas > .task-section > h2 { margin-bottom: 10px; }
+.modelo-coopema.estilo-b .recibos-steps { gap: 8px; border: 0; }
+.modelo-coopema.estilo-b .recibos-steps > section { flex: 1 1 220px; padding: 12px; background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; }
+.modelo-coopema.estilo-b .recibos-steps h2 { margin: 0 0 8px; font-size: 14px; color: var(--forest); }
+.modelo-coopema.estilo-b .recibos-steps h2 span { margin-right: 6px; }
+.modelo-coopema.estilo-b .recibos-steps [aria-current=page] { background: var(--side); color: var(--side-ink); }

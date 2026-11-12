@@ -40,7 +40,7 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
     const v='?'+q;history.pushState(null,'',location.pathname+v);setLocal({...local!,query:v});setMensagem('');
   }
   const concluiu=()=>{setMensagem('Ação registrada. Confira abaixo o estado e as pendências atualizados.');setEpoch(v=>v+1);};
-  return <>
+  return <section className="recibos-tarefas">
     <div className="page-heading"><div><span className="eyebrow">Recibos de entrega / {nomes[recurso]||'Tarefa'}</span><h1>{nomes[recurso]||'Tarefa não encontrada'}</h1><p className="lead">Programação, documentos e decisões com origem e responsável.</p></div><a className="button" href={'/app/recibos/'+(query||local.query)}>Voltar à conferência</a></div>
     {erro&&<div className="alert erro" role="alert" tabIndex={-1} ref={alerta}>{erro}<button onClick={()=>setEpoch(v=>v+1)}>Tentar novamente</button></div>}
     {mensagem&&<div className="alert success" role="status">{mensagem}</div>}
@@ -113,5 +113,5 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
         {acoesRecibos(recurso,id,dados,contexto.permissoes,query).map(def=><details key={def.id+'-'+epoch} className="task-operation"><summary>{def.titulo}</summary><FormAcao def={def} contexto={contexto} url={'/api/v1/recibos/'+recurso+'/'+(id?id+'/':'')+query} concluido={concluiu} expirou={expirou}/></details>)}
       </section>
     </>}
-  </>;
+  </section>;
 }

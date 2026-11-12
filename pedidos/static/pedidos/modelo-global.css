@@ -113,7 +113,7 @@
 .modelo-coopema .breadcrumb{font-size:11px;color:var(--dim);margin-bottom:10px}
 .modelo-coopema .conferencia-marca svg{width:16px;height:16px}
 /* Acesso e estados públicos usam os mesmos componentes, sem contexto privado. */
-.acesso-modelo{max-width:none!important;width:100%;min-height:100dvh;margin:0!important;padding:clamp(16px,5vw,48px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+.acesso-modelo{max-width:none!important;width:100%;min-height:100dvh;margin:0;padding:clamp(16px,5vw,48px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
 .modelo-coopema .marca-publica{display:flex;align-items:center;gap:9px;color:var(--ink);font-size:18px;letter-spacing:.08em;text-decoration:none;max-width:440px;width:100%;margin:0}
 .modelo-coopema .marca-publica .conferencia-marca{display:grid;place-items:center;flex:none;width:32px;height:32px;margin:0;border-radius:9px;background:var(--forest);color:var(--on-forest)}
 .modelo-coopema .marca-publica .marca-nome{display:grid;margin:0;max-width:none;font-weight:750;font-size:18px;line-height:1.2}

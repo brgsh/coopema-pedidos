@@ -1,5 +1,56 @@
 /* Identidade compartilhada pela interface, telas nativas e administração. */
-.modelo-coopema{color-scheme:light dark;--paper:light-dark(#fffefb,#1d2822);--base:light-dark(#f3f6f1,#151e19);--ink:light-dark(#182b21,#eaf3eb);--dim:light-dark(#506657,#b0c2b4);--rule:light-dark(#d7e2d7,#3b4b40);--forest:light-dark(#204734,#aee3ba);--on-forest:light-dark(#fffefb,#15281c);--mint:light-dark(#e1eee3,#2d4636);--amber-bg:light-dark(#f9edd4,#49391f);--amber-ink:light-dark(#67440d,#f4d39c);--neutral:light-dark(#eaf0f3,#303e45);--neutral-ink:light-dark(#354d59,#ccdee7);--head:light-dark(#214634,#203b2b);--head-ink:light-dark(#f1f8ef,#edf7ec);--head-sub:light-dark(#d0e4d2,#c9dfcc);--danger:light-dark(#922d28,#ffbbb3);--danger-bg:light-dark(#fff1ee,#452923);--line:var(--rule);--muted:var(--dim);--cream:var(--base);--white:var(--paper);--green:var(--forest);--selection:var(--mint);--bg:var(--base);--surface:var(--paper);--surface-2:var(--base);--border:var(--rule);--text:var(--ink);--marrom:var(--forest);--marrom-escuro:var(--forest);--marrom-claro:var(--mint);--verde:var(--forest);--verde-claro:var(--mint);--perigo:var(--danger);--perigo-claro:var(--danger-bg);--amarelo:var(--amber-ink);--amarelo-claro:var(--amber-bg);--radius:12px;--radius-sm:7px;--sombra:none;--serif:system-ui,sans-serif;background:var(--base);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+.modelo-coopema{
+  color-scheme:light dark;
+  /* superfícies e texto — claro | escuro (escuro = proposta, sem prévia: conferir contraste) */
+  --base:       light-dark(#F1F6F1,#0F1A13);   /* fundo da página */
+  --paper:      light-dark(#FFFFFF,#17241C);   /* cartões, campos */
+  --ink:        light-dark(#14301F,#E6F2E8);   /* texto */
+  --dim:        light-dark(#44604D,#A9C0B0);   /* texto secundário */
+  --rule:       light-dark(#D3E3D7,#2E4436);   /* bordas */
+  --mint:       light-dark(#E1EEE3,#22372A);   /* hover, aba ativa, selo "pronto" */
+  /* marca */
+  --forest:     light-dark(#0F5A2B,#9FDDAF);   /* links e texto de destaque (era #204734) */
+  --primary:    light-dark(#187838,#2E9A55);   /* (nova) botão primário, faixa do título, foco */
+  --on-primary: light-dark(#FFFFFF,#07140C);   /* (nova) texto sobre --primary */
+  --on-forest:  var(--on-primary);             /* compatibilidade com o nome antigo */
+  --side:       light-dark(#0F4F27,#0A3A1C);   /* (nova) menu lateral */
+  --side-ink:   #E8F5EC;                       /* (nova) item do menu */
+  --side-title: #A9D9B8;                       /* (nova) título do grupo do menu */
+  --side-rule:  #2A6B40;                       /* (nova) linhas dentro do menu */
+  --sun:        #F8D838;                       /* (nova) amarelo da logo: item ativo do menu, botão sobre a faixa */
+  --on-sun:     #3A2106;                       /* (nova) texto sobre --sun */
+  /* faixa do título de cada página (o ".cabecalho"/".page-heading") */
+  --head:       light-dark(#187838,#1C5E33);
+  --head-ink:   #FFFFFF;
+  --head-sub:   light-dark(#E1F3E6,#CFE6D4);
+  --eyebrow:    #FFF2A8;                       /* (nova) rótulo pequeno acima do h1 */
+  /* estados */
+  --amber-bg:   light-dark(#FDF3D0,#49391F);
+  --amber-ink:  light-dark(#5A3C06,#F4D39C);
+  --amber-bd:   light-dark(#EBD58A,#6B5427);   /* (nova) */
+  --ok-bg:      light-dark(#D6EFDC,#1E4A2C);   /* (nova) */
+  --ok-ink:     light-dark(#0F5A2B,#B6EBC3);   /* (nova) */
+  --neutral:    light-dark(#E3EDF8,#25384A);
+  --neutral-ink:light-dark(#214F82,#C3D9F0);
+  --danger:     light-dark(#922D28,#FFBBB3);
+  --danger-bg:  light-dark(#FFF1EE,#452923);
+  --danger-bd:  light-dark(#F0C2BA,#7A4038);   /* (nova) */
+  /* forma e tipo */
+  --radius:12px; --radius-sm:8px; --sombra:none;
+  --sans:'DM Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --marca-fonte:'Saira Condensed','DM Sans',sans-serif;   /* só para a palavra COOPEMA */
+  font-family:var(--sans); background:var(--base); color:var(--ink);
+  --field-border: light-dark(#748978,#759B81);
+  --overlay: light-dark(#102C2080,#00000099);
+  --amber: var(--amber-bg);
+  --line: var(--rule); --muted: var(--dim); --cream: var(--base); --white: var(--paper);
+  --green: var(--forest); --selection: var(--mint); --bg: var(--base); --surface: var(--paper);
+  --surface-2: var(--base); --border: var(--rule); --text: var(--ink);
+  --marrom: var(--forest); --marrom-escuro: var(--forest); --marrom-claro: var(--mint);
+  --verde: var(--forest); --verde-claro: var(--mint); --perigo: var(--danger);
+  --perigo-claro: var(--danger-bg); --amarelo: var(--amber-ink); --amarelo-claro: var(--amber-bg);
+  --serif: var(--sans); font: 14px/1.45 var(--sans);
+}
 .modelo-coopema,.modelo-coopema *{box-sizing:border-box}
 .modelo-coopema [hidden]{display:none!important}
 .modelo-coopema :is(h1,h2,h3,p,a,summary,legend,dd){overflow-wrap:anywhere}

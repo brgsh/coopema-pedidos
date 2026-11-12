@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import '../../pedidos/static/pedidos/fontes.css';
 import './styles.css';
 import './conferencia.css';
 import './editor.css';

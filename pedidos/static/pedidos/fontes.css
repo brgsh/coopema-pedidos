@@ -1,0 +1,13 @@
+/* Fontes locais sob SIL Open Font License 1.1. Licenças em fontes/. */
+@font-face {
+  font-family: 'DM Sans'; font-style: normal; font-weight: 100 1000; font-display: swap;
+  src: url('/static/pedidos/fontes/DM-Sans.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Saira Condensed'; font-style: normal; font-weight: 600; font-display: swap;
+  src: url('/static/pedidos/fontes/SairaCondensed-SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Saira Condensed'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('/static/pedidos/fontes/SairaCondensed-Bold.ttf') format('truetype');
+}

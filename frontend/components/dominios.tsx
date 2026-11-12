@@ -14,6 +14,10 @@ function resumoRegistro(r:Registro,i:number){
  return texto(r.rotulo||r.descricao||r.nome||r.motivo||r.instante||`Registro ${i+1}`);
 }
 const camposLista: Record<string, Record<string, string[]>> = {
+ atendimento: {
+  solicitacoes: ['cooperado', 'categoria', 'status', 'prazo'],
+  avisos: ['tipo', 'evento_em', 'publicado_em', 'local'],
+ },
  trator: {
   solicitados: ['cooperado', 'data_desejada', 'prioridade', 'status'],
   agendados: ['cooperado', 'data_agendada', 'operador', 'status'],

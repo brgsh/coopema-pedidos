@@ -144,3 +144,8 @@
 .modelo-coopema.estilo-b .captura .gps-status { color: var(--neutral-ink); background: var(--neutral); }
 .modelo-coopema.estilo-b .captura .photo-control { border-color: var(--field-border); background: var(--mint); color: var(--forest); }
 .modelo-coopema.estilo-b .captura .foto-previa { max-width: 100%; border-radius: 8px; }
+
+/* Atendimento — protocolos, mensagens e avisos. */
+.modelo-coopema.estilo-b [data-modulo=atendimento] .dominio-lista .linha-lista { border-left: 4px solid var(--primary); }
+.modelo-coopema.estilo-b [data-modulo=atendimento] .task-prose { padding: 12px; background: var(--base); border-radius: 8px; color: var(--ink); }
+.modelo-coopema.estilo-b [data-modulo=atendimento] .domain-fact { border-top: 4px solid var(--primary); }

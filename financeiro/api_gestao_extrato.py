@@ -35,7 +35,7 @@ def escopo(request):
 
 @contrato(permissao='financeiro.ver')
 def inicio(request):
-    lotes = LoteExtrato.objects.select_related('conta').prefetch_related('linhas_registradas', 'exclusoes').order_by('-criado_em')
+    lotes = LoteExtrato.objects.select_related('conta').defer('conteudo', 'pdf_origem').prefetch_related('linhas_registradas', 'exclusoes').order_by('-criado_em')
     pagina = request.GET.get('pagina', '1')
     servico.exigir(pagina.isdigit() and 0 < int(pagina) <= 100000, 'Página inválida.')
     pos = (int(pagina) - 1) * 30

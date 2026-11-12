@@ -14,6 +14,12 @@ function resumoRegistro(r:Registro,i:number){
  return texto(r.rotulo||r.descricao||r.nome||r.motivo||r.instante||`Registro ${i+1}`);
 }
 const camposLista: Record<string, Record<string, string[]>> = {
+ caderno: {
+  ciclos: ['cooperado', 'cultura', 'plantio_previsto', 'status'],
+  reunioes: ['data', 'local', 'status'],
+  culturas: ['nome', 'unidade'],
+  responsaveis: ['nome', 'registro', 'ativo'],
+ },
  assembleias: {
   encontros: ['tipo', 'data', 'hora', 'status'],
   proximos: ['data', 'hora', 'local', 'status'],
@@ -136,7 +142,7 @@ export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|
  {dados&&(financeiroVisual?<Financeiro atualizou={mensagem=>{setMensagem(mensagem);setEpoch(v=>v+1);}} contexto={ctx} expirou={expirou} path={path} resposta={dados} filtrar={filtrar} navegar={navegar} operacao={operacao}/>:<>
  {!!dados.captura&&<CapturaCampo dados={registro(dados.captura)} ctx={ctx}/>} {lista(dados.filtros).length>0&&<form className="card pedidos-filtros" onSubmit={filtrar} key={query}>{campos(dados.filtros).map(f=><label key={f.nome}>{f.label}{f.tipo==='select'?<select name={f.nome} aria-label={f.label} defaultValue={String(f.valor??'')}><option value="">Todas / escolha…</option>{(f.opcoes||[]).map(o=><option key={String(o.id)} value={String(o.id)}>{texto(o.rotulo)}</option>)}</select>:<input name={f.nome} aria-label={f.label} type={f.tipo==='date'?'date':'text'} defaultValue={String(f.valor??'')}/>}</label>)}<AcoesFiltro limpar={prefix+path}/></form>}
  {lista(dados.links).length>0&&<section className="card"><h2>Próximas tarefas</h2><div className="actions">{lista(dados.links).map((l,i)=><a key={i} href={String(l.url)}>{String(l.titulo)}</a>)}</div></section>}
- <div className="domain-sections">{Object.entries(registro(dados.dados)).filter(([k])=>!(k+'_centavos' in registro(dados.dados))).map(([k,v])=><section key={k} className={"card task-section "+(typeof v==='object'&&v!==null?'domain-wide':'domain-fact')}><h2>{rotulo(k)}</h2><ConteudoModulo modulo={modulo} campo={k} value={v}/></section>)}</div>
+ <div className="domain-sections">{Object.entries(registro(dados.dados)).filter(([k])=>!(k+'_centavos' in registro(dados.dados))).map(([k,v])=><section key={k} className={"card task-section "+(typeof v==='object'&&v!==null?'domain-wide':k.startsWith('n_')?'domain-fact domain-counter':'domain-fact')}><h2>{rotulo(k)}</h2><ConteudoModulo modulo={modulo} campo={k} value={v}/></section>)}</div>
  {lista(dados.arquivos).length>0&&<section className="card"><h2>Documentos selecionados</h2><div className="actions">{lista(dados.arquivos).map((f,i)=><a key={i} href={String(f.url)} target="_blank" rel="noopener">{String(f.titulo)}</a>)}</div></section>}
  {lista(dados.acoes).map(a=>operacao(a))}
  {!!dados.paginacao&&<nav className="pagination" aria-label="Páginas do servidor"><span>Página {String(registro(dados.paginacao).pagina)} de {String(registro(dados.paginacao).paginas)}</span>{[-1,1].map(d=><button key={d} disabled={d===-1?Number(registro(dados.paginacao).pagina)<=1:Number(registro(dados.paginacao).pagina)>=Number(registro(dados.paginacao).paginas)} onClick={()=>{const q=new URLSearchParams(query);q.set('pagina',String(Number(registro(dados.paginacao).pagina)+d));history.pushState(null,'',location.pathname+'?'+q);setLocal({...local!,query:'?'+q});}}>{d===-1?'Anterior':'Próxima'}</button>)}</nav>}

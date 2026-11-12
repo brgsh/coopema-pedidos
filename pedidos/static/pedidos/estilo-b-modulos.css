@@ -154,3 +154,11 @@
 .modelo-coopema.estilo-b [data-modulo=assembleias] .dominio-lista .titulo { font-size: 16px; }
 .modelo-coopema.estilo-b [data-modulo=assembleias] .task-prose { white-space: pre-wrap; line-height: 1.65; }
 .modelo-coopema.estilo-b [data-modulo=assembleias] .domain-fact { border-top: 4px solid var(--primary); }
+
+/* Caderno de campo — compromissos, colheita e captura local. */
+.modelo-coopema.estilo-b .domain-counter { border-top: 4px solid var(--primary); font: 700 26px/1.3 var(--sans); font-variant-numeric: tabular-nums; }
+.modelo-coopema.estilo-b .domain-counter h2 { font: 600 12px/1.4 var(--sans); color: var(--dim); }
+.modelo-coopema.estilo-b .captura #acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.modelo-coopema.estilo-b .captura #acoes h2 { flex-basis: 100%; }
+.modelo-coopema.estilo-b .captura [hidden] { display: none !important; }
+.modelo-coopema.estilo-b .captura .campo-form { padding-top: 14px; border-top: 1px solid var(--rule); }

@@ -2,7 +2,7 @@
 import {FormEvent,useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import {api,Contexto,ErroAPI} from '../lib/contracts';
-import {Registro,registro,lista,texto,Valor,titulo,AcoesFiltro} from './recibos-comum';
+import {Registro,registro,lista,texto,Valor,titulo,AcoesFiltro,Tabela} from './recibos-comum';
 import {Financeiro,MenuFinanceiro,tituloFinanceiro} from './financeiro';
 import CapturaCampo from './captura-campo';
 import PedidosFormulario,{campos} from './pedidos-formulario';
@@ -14,6 +14,11 @@ function resumoRegistro(r:Registro,i:number){
  return texto(r.rotulo||r.descricao||r.nome||r.motivo||r.instante||`Registro ${i+1}`);
 }
 const camposLista: Record<string, Record<string, string[]>> = {
+ fiscal: {
+  participantes: ['documento', 'municipio', 'uf'],
+  operacoes: ['tipo', 'natureza', 'cfop'],
+  programas: ['nome', 'ativo'],
+ },
  cooperados: {
   cooperados: ['matricula', 'cpf', 'telefone', 'situacao'],
   unidades: ['caf_numero', 'caf_validade', 'municipio', 'localidade'],
@@ -37,6 +42,10 @@ function Conteudo({v,campo=''}:{v:unknown;campo?:string}){
  return <Valor campo={campo} value={v}/>;
 }
 function ConteudoModulo({modulo, campo, value}: {modulo: string; campo: string; value: unknown}) {
+ if (modulo === 'fiscal' && campo === 'notas' && Array.isArray(value)) {
+  return <Tabela nome="Notas fiscais" rows={lista(value)} colunas={['rotulo', 'participante', 'emissao', 'status', 'valor_total_centavos']}
+   acoes={item => <>{typeof item.url_tarefa === 'string' && <a href={item.url_tarefa}>Abrir nota</a>}<details><summary>Todos os dados</summary><Conteudo v={item}/></details></>}/>;
+ }
  const campos = camposLista[modulo]?.[campo];
  if (campos && Array.isArray(value) && value.every(item => item && typeof item === 'object' && !Array.isArray(item))) {
   return value.length ? <LinhasDominio itens={lista(value)} campos={campos}/> : <p className="empty-small">Sem registros neste contexto. Confira os filtros acima.</p>;

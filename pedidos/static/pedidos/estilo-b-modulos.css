@@ -109,3 +109,9 @@
 .estilo-b .fornecimentos-mata .task-section > .data-grid { margin-block: 10px 0; }
 .estilo-b .fornecimentos-mata .cell-date { white-space: nowrap; }
 .estilo-b .fornecimentos-mata .pagination { justify-content: flex-end; flex-wrap: wrap; }
+
+/* Notas fiscais — documentos, itens e estados de transmissão. */
+.estilo-b [data-modulo=fiscal] .domain-wide > .task-section { margin: 0; }
+.estilo-b [data-modulo=fiscal] .task-table .cell-money { font-weight: 700; }
+.estilo-b [data-modulo=fiscal] .task-operation summary { color: var(--forest); }
+.estilo-b [data-modulo=fiscal] .task-table details { min-width: 190px; }

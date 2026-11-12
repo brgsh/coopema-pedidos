@@ -136,3 +136,11 @@
  .modelo-coopema.estilo-b .fin-tabela :is(th, td) { display: table-cell; min-width: 100px; max-width: 280px; }
  .modelo-coopema.estilo-b .fin-tabela td[data-label]::before { display: none; }
 }
+
+/* Trator — agenda, execução e vistoria no campo. */
+.modelo-coopema.estilo-b .vistoria-equipamento { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.modelo-coopema.estilo-b .captura :is(fieldset, .foto-campo) { min-width: 0; border: 1px solid var(--rule); border-radius: 10px; padding: 12px; }
+.modelo-coopema.estilo-b .captura legend { color: var(--forest); padding: 0 6px; font-weight: 700; }
+.modelo-coopema.estilo-b .captura .gps-status { color: var(--neutral-ink); background: var(--neutral); }
+.modelo-coopema.estilo-b .captura .photo-control { border-color: var(--field-border); background: var(--mint); color: var(--forest); }
+.modelo-coopema.estilo-b .captura .foto-previa { max-width: 100%; border-radius: 8px; }

@@ -32,9 +32,10 @@ export default function Fornecimentos({contexto:ctx,expirou}:{contexto:Contexto;
  if(ctx.usuario.cooperado)nav.push(['Meu início','portal/'],['Meus fornecimentos','meus/'],['Minhas notas','minhas-notas/'],['Meu extrato','meu-extrato/']);
  if(ctx.permissoes.includes('fornecimentos.editar'))nav.push(['Empenhos','cadastros/empenhos/']);
  if(ctx.permissoes.includes('configuracao'))nav.push(['Tabelas de preços','cadastros/tabelas/'],['Grupos','cadastros/grupos/'],['Programas','cadastros/programas/'],['Limites','cadastros/limites/']);
- return <>
- <nav className="task-nav" aria-label="Tarefas de Fornecimentos">{nav.map(([n,p])=><a href={href(p,queryNav)} key={p} aria-current={path+'/'===p?'page':undefined}>{n}</a>)}</nav>
+ return <section className="fornecimentos-mata">
+
  <div className="page-heading"><div><span className="eyebrow">Fornecimentos · {equipe?'Equipe':'Meu trabalho'}</span><h1>{String(dados?.titulo||'Fornecimentos')}</h1><p className="lead">Demanda, resposta do produtor e documentos com origem e responsável.</p></div>{(path.startsWith('detalhe/')||path.startsWith('notas/'))&&<a className="button" href={href(path.startsWith('notas/')?(equipe?'notas/':'minhas-notas/'):(equipe?'lista/':'meus/'))}>Voltar ao resultado</a>}</div>
+ <nav className="task-nav" aria-label="Tarefas de Fornecimentos">{nav.map(([n,p])=><a href={href(p,queryNav)} key={p} aria-current={path+'/'===p?'page':undefined}>{n}</a>)}</nav>
  {erro&&<div className="alert erro" ref={alert} role="alert" tabIndex={-1}>{erro}<button onClick={()=>setEpoch(v=>v+1)}>Tentar novamente</button></div>}
  {mensagem&&<div className="alert success" role="status">{mensagem}</div>}
  {!dados&&!erro&&<p className="card" role="status">Consultando dados e permissões…</p>}
@@ -50,5 +51,5 @@ export default function Fornecimentos({contexto:ctx,expirou}:{contexto:Contexto;
  {!!dados.paginacao&&<nav className="pagination" aria-label="Páginas do servidor"><span>Página {String(registro(dados.paginacao).pagina)} de {String(registro(dados.paginacao).paginas)}</span>{[-1,1].map(delta=><button key={delta} disabled={delta===-1?Number(registro(dados.paginacao).pagina)<=1:Number(registro(dados.paginacao).pagina)>=Number(registro(dados.paginacao).paginas)} onClick={()=>{const q=new URLSearchParams(query);q.set('pagina',String(Number(registro(dados.paginacao).pagina)+delta));history.pushState(null,'',location.pathname+'?'+q);setLocal({...local!,query:'?'+q});}}>{delta===-1?'Anterior':'Próxima'}</button>)}</nav>}
  {lista(dados.continuidade).length>0&&<section className="card"><h2>Próximas tarefas</h2><p>Continue na tarefa autorizada, mantendo a origem dos registros e as permissões.</p><div className="actions">{lista(dados.continuidade).map((r,k)=><a key={k} href={String(r.url)}>{String(r.titulo)}</a>)}</div></section>}
  </>}
- </>;
+ </section>;
 }

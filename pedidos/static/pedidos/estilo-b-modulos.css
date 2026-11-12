@@ -103,3 +103,9 @@
 .modelo-coopema.estilo-b .dominio-registro { flex-basis: 100%; border-top: 1px solid var(--rule); padding-top: 6px; }
 .modelo-coopema.estilo-b .dominio-registro > summary { color: var(--forest); font-size: 13px; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .modelo-coopema.estilo-b [data-modulo=cooperados] .domain-fact { border-top: 4px solid var(--primary); }
+
+/* Fornecimentos — distribuição, recebimento e portal. */
+.estilo-b .fornecimentos-mata > .task-section { background: transparent; }
+.estilo-b .fornecimentos-mata .task-section > .data-grid { margin-block: 10px 0; }
+.estilo-b .fornecimentos-mata .cell-date { white-space: nowrap; }
+.estilo-b .fornecimentos-mata .pagination { justify-content: flex-end; flex-wrap: wrap; }

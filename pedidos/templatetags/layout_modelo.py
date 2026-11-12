@@ -23,3 +23,22 @@ def navegacao_modelo(context):
   add('Pedidos e entregas','Fazer pedido','painel','pedidos',name=='painel');add('Pedidos e entregas','Meus pedidos','historico','documentos',name=='historico')
  mobile=[items[0],*items[1:3],{'titulo':'Menu','href':'#menu','icone':'menu'}]
  return {'grupos':[{'titulo':title,'itens':rows} for title,rows in groups.items()],'mobile':mobile}
+
+
+@register.filter
+def grupos_estilo_b(grupos):
+ """Apresenta os mesmos destinos autorizados na ordem visual aprovada."""
+ ordem = ['Rotina', 'Pedidos', 'Recibos', 'Financeiro e fiscal', 'Campo', 'Cooperados', 'Gestão']
+ resultado = {}
+ for grupo in grupos:
+  for item in grupo['itens']:
+   icone = item.get('icone')
+   if icone == 'inicio':titulo = 'Rotina'
+   elif icone in ('trator', 'caderno'):titulo = 'Campo'
+   elif icone in ('cooperados', 'assembleias', 'atendimento'):titulo = 'Cooperados'
+   elif icone in ('gestao', 'cadastro', 'auditoria', 'conta'):titulo = 'Gestão'
+   elif icone == 'recibos':titulo = 'Recibos'
+   elif icone == 'financeiro' or 'fiscal' in item['href']:titulo = 'Financeiro e fiscal'
+   else:titulo = 'Pedidos'
+   resultado.setdefault(titulo, []).append(item)
+ return [{'titulo': titulo, 'itens': resultado[titulo]} for titulo in ordem if titulo in resultado]

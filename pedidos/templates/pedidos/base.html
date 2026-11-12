@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#204734">
+  <meta name="theme-color" content="#187838">
   <title>{% block title %}Sistema de Pedidos{% endblock %} — COOPEMA</title>
   <link rel="stylesheet" href="{% static 'pedidos/fontes.css' %}">
   <link rel="stylesheet" href="{% static 'pedidos/estilo.css' %}">
   <link rel="stylesheet" href="{% static 'pedidos/modelo-global.css' %}">
   <link rel="stylesheet" href="{% static 'pedidos/modelo-nativo.css' %}">
+  <link rel="stylesheet" href="{% static 'pedidos/estilo-b-shell.css' %}">
   <link rel="manifest" href="{% url 'manifesto' %}">
   <link rel="icon" type="image/png" sizes="192x192" href="{% static 'pedidos/icone-192.png' %}">
   <link rel="apple-touch-icon" href="{% static 'pedidos/apple-touch-icon.png' %}">
@@ -18,31 +19,33 @@
   <script>document.documentElement.classList.add('js');</script>
   <script src="{% static 'pedidos/offline-sessao.js' %}"></script>
 </head>
-<body class="modelo-coopema nativo-coopema {% if not user.is_authenticated %}sem-sessao{% endif %}" data-layout="conferencia-integral-v1">
+<body class="modelo-coopema nativo-coopema estilo-b {% if not user.is_authenticated %}sem-sessao{% endif %}" data-layout="conferencia-integral-v1">
 <a href="#conteudo" class="pular-conteudo">Pular para o conteúdo</a>
 {% navegacao_modelo as layout %}
 {% if user.is_authenticated %}
 <header class="topo"><div class="topo-interno">
   <button type="button" class="menu-botao" aria-expanded="false" aria-controls="menu">☰ Menu</button>
-  <a class="marca-publica" href="{% url 'inicio' %}"><span class="conferencia-marca" aria-hidden="true">{% include 'pedidos/marca.html' %}</span>COOPEMA</a>
-  <div class="topo-usuario"><strong>{% if user.cliente %}{{ user.cliente }}{% elif user.cooperado %}{{ user.cooperado }}{% else %}{{ user.get_full_name|default:user.username }}{% endif %}</strong><span>{{ nome_perfil|default:"Escola" }}</span></div>
-  <a href="{% url 'trocar_senha' %}" class="conta-topo">Minha senha</a>
-  <form method="post" action="{% url 'logout' %}" class="logout-modelo">{% csrf_token %}<button type="submit" class="sair">Sair</button></form>
+  <a class="marca-publica" href="{% url 'inicio' %}"><img src="{% static 'pedidos/marca-estilo-b.jpg' %}" alt="" width="46" height="28">COOPEMA</a>
+  <span class="sistema-titulo">Sistema COOPEMA</span>
+  <details class="usuario-menu"><summary><span class="avatar-nativo" aria-hidden="true">{{ user.get_full_name|default:user.username|first|upper }}</span><span class="topo-usuario"><strong>{% if user.cliente %}{{ user.cliente }}{% elif user.cooperado %}{{ user.cooperado }}{% else %}{{ user.get_full_name|default:user.username }}{% endif %}</strong><span>{{ nome_perfil|default:"Escola" }}</span></span></summary>
+    <nav aria-label="Opções da conta"><a href="/app/conta/">Minha conta</a><a href="{% url 'trocar_senha' %}">Trocar minha senha</a><form method="post" action="{% url 'logout' %}" class="logout-modelo">{% csrf_token %}<button type="submit" class="sair">Sair</button></form></nav>
+  </details>
 </div></header>
 <button type="button" class="fundo-menu" aria-label="Fechar menu" tabindex="-1" hidden></button>
 <aside class="menu-lateral" aria-label="Menu principal" id="painel-menu">
+ <div class="marca-lateral"><a class="brand" href="{% url 'inicio' %}"><img src="{% static 'pedidos/marca-estilo-b.jpg' %}" alt="" width="58" height="35"><span class="marca-textos"><strong>COOPEMA</strong><small>O pequeno produtor unido é mais forte.</small></span></a></div>
  <button type="button" class="menu-fechar">Fechar menu ×</button>
  <nav class="menu" id="menu" aria-label="Tarefas da cooperativa">
- {% for grupo in layout.grupos %}<section><h2>{{ grupo.titulo }}</h2>{% for item in grupo.itens %}<a href="{{ item.href }}" {% if item.ativo %}class="ativo" aria-current="page"{% endif %}><span aria-hidden="true" class="sinal-menu">{% include 'pedidos/marca-menu.html' %}</span>{{ item.titulo }}</a>{% endfor %}</section>{% endfor %}
+ {% for grupo in layout.grupos|grupos_estilo_b %}<section><h2>{{ grupo.titulo }}</h2>{% for item in grupo.itens %}<a href="{{ item.href }}" {% if item.ativo %}class="ativo" aria-current="page"{% endif %}><span aria-hidden="true" class="sinal-menu">{% include 'pedidos/marca-menu.html' %}</span>{{ item.titulo }}</a>{% endfor %}</section>{% endfor %}
  </nav>
- <div class="menu-rodape"><a href="{% url 'trocar_senha' %}">Minha senha</a><p>Cultivando cooperação.<br>Organizando o dia a dia.</p></div>
+ <div class="menu-rodape"><a href="/app/conta/">Minha conta</a><p>Cultivando cooperação.<br>Organizando o dia a dia.</p></div>
 </aside>
 {% endif %}
 <main id="conteudo" class="conteudo-nativo" tabindex="-1">
   {% if messages %}<ul class="mensagens">{% for message in messages %}<li class="msg msg-{{ message.tags|default:'info' }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
   {% block content %}{% endblock %}
 </main>
-<footer class="rodape-nativo">COOPEMA — Cooperativa dos Pequenos Produtores de Morungava · O Pequeno Produtor Unido, É Mais Forte!</footer>
+<footer class="rodape-nativo">COOPEMA · Cooperativa dos Pequenos Produtores de Morungava</footer>
 {% if user.is_authenticated %}<nav class="atalhos-modelo" aria-label="Atalhos da rotina">{% for item in layout.mobile %}{% if item.href == '#menu' %}<button type="button" class="abrir-menu" aria-expanded="false" aria-controls="menu">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></button>{% else %}<a href="{{ item.href }}">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></a>{% endif %}{% endfor %}</nav>{% endif %}
 <script src="{% static 'pedidos/modelo-nativo.js' %}"></script>
 {% if user.is_staff or perfil_usuario == 'cooperado' %}<script src="{% static 'pedidos/fila-nucleo.js' %}"></script><script src="{% static 'pedidos/fila.js' %}"></script>{% endif %}

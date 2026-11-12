@@ -12,7 +12,6 @@ import {donoEditor,type MemoriaEditor} from '../lib/editor-visual';
 import FilaAparelho,{EstadoFila} from './fila-aparelho';
 import CadastrosGerais from './cadastros-gerais';
 import Icone from './icone';
-import Sinal from './recibos-icone';
 import {EstadoPublico} from './modelo-publico';
 import {prepararOffline,ativarFila} from '../lib/offline';
 import TarefasRecibos from './recibos-tarefas';
@@ -102,9 +101,9 @@ export default function Workspace({ recibos = false, login = false, senha = fals
     finally { setOcupado(false); }
   }
   const aviso = erro && <div ref={mensagem} tabIndex={-1} role="alert" className="alert erro">{erro}{Object.entries(campos).map(([k,v]) => <p key={k}>{v.join(' ')}</p>)}<button onClick={() => {setEsperando(true); setErro(''); carregar();}}>Tentar novamente</button></div>;
-  if (esperando) return <main className="login modelo-coopema acesso-modelo"><a className="brand marca-publica" href="/app/"><span className="conferencia-marca"><Sinal nome="sprout"/></span>COOPEMA</a><p className="card" role="status">Abrindo seu espaço de trabalho…</p></main>;
-  if (anonimo || (senha && ctx)) return <main className="login modelo-coopema acesso-modelo">
-    <a className="brand marca-publica" href="/app/"><span className="conferencia-marca"><Sinal nome="sprout"/></span><span className="marca-nome">COOPEMA<small>Cooperativa dos Pequenos Produtores de Morungava</small></span></a>
+  if (esperando) return <main className="login modelo-coopema estilo-b acesso-modelo"><a className="brand marca-publica" href="/app/"><img className="marca-acesso" src="/static/pedidos/marca-estilo-b.jpg" width="110" height="66" alt=""/>COOPEMA</a><p className="card" role="status">Abrindo seu espaço de trabalho…</p></main>;
+  if (anonimo || (senha && ctx)) return <main className="login modelo-coopema estilo-b acesso-modelo">
+    <a className="brand marca-publica" href="/app/"><img className="marca-acesso" src="/static/pedidos/marca-estilo-b.jpg" width="110" height="66" alt=""/><span className="marca-nome">COOPEMA<small>Cooperativa dos Pequenos Produtores de Morungava</small></span></a>
     <section className="card"><div className="auth-hero"><span className="eyebrow">Seu trabalho, em um só lugar</span><h1>{senha ? 'Minha senha' : 'Bem-vindo à COOPEMA'}</h1>
       <p>{senha ? 'Informe sua senha atual e escolha a nova senha.' : 'Entre com o mesmo usuário e senha do sistema.'}</p></div>{aviso}
       <form onSubmit={autenticar}>

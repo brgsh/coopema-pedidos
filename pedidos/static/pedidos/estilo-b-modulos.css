@@ -162,3 +162,18 @@
 .modelo-coopema.estilo-b .captura #acoes h2 { flex-basis: 100%; }
 .modelo-coopema.estilo-b .captura [hidden] { display: none !important; }
 .modelo-coopema.estilo-b .captura .campo-form { padding-top: 14px; border-top: 1px solid var(--rule); }
+
+/* Acesso, senha, conta e erros — marca oficial e formulário único. */
+.modelo-coopema.estilo-b.acesso-modelo { display: block; width: min(460px, calc(100% - 24px)); margin: 40px auto; padding: 0; min-height: 0; color: var(--ink); background: var(--base); font-family: var(--sans); }
+.modelo-coopema.estilo-b.acesso-modelo > .marca-publica { display: flex; flex-direction: column; gap: 10px; margin: 0 auto 20px; text-align: center; color: var(--forest); font: 700 28px/1.2 var(--marca-fonte); letter-spacing: .04em; }
+.modelo-coopema.estilo-b.acesso-modelo .marca-acesso { display: block; width: 110px; height: auto; background: var(--paper); border-radius: 10px; }
+.modelo-coopema.estilo-b.acesso-modelo .marca-nome small { display: block; margin-top: 5px; font: 400 12px/1.4 var(--sans); letter-spacing: 0; color: var(--dim); }
+.modelo-coopema.estilo-b.acesso-modelo .card { padding: 22px; }
+.modelo-coopema.estilo-b.acesso-modelo .auth-hero { padding: 0; margin-bottom: 20px; border: 0; background: var(--paper); color: var(--ink); }
+.modelo-coopema.estilo-b.acesso-modelo .auth-hero h1 { margin: 0 0 8px; font: 700 24px/1.2 var(--sans); color: var(--ink); }
+.modelo-coopema.estilo-b.acesso-modelo .auth-hero p { color: var(--dim); font-size: 14px; }
+.modelo-coopema.estilo-b.acesso-modelo .auth-hero .eyebrow { display: none; }
+.modelo-coopema.estilo-b.acesso-modelo form { display: grid; gap: 16px; }
+.modelo-coopema.estilo-b.acesso-modelo form button { width: 100%; }
+.modelo-coopema.estilo-b.acesso-modelo :is(footer, .ambiente) { text-align: center; padding: 14px 0; color: var(--dim); font-size: 12px; }
+@media(max-width:740px) { .modelo-coopema.estilo-b.acesso-modelo { margin-block: 24px; } }

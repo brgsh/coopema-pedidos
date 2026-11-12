@@ -284,7 +284,7 @@ class GestaoConcorrenciaTests(TransactionTestCase):
 
     def test_exclusao_e_conciliacao_preservam_consistencia(self):
         plano = gestao.prever(None, self.conta, {'modo': 'todas'}, self.usuario)
-        movimento = servicos.lancar(Movimento(tipo='despesa', descricao='CANDIDATO FICTÍCIO', categoria=Categoria.objects.get(chave='energia'), valor=10, data=timezone.localdate()), self.usuario)[0]
+        movimento = servicos.lancar(Movimento(tipo='despesa', descricao='CANDIDATO FICTÍCIO', categoria=Categoria.objects.get(chave='energia'), valor=Decimal('10'), data=timezone.localdate()), self.usuario)[0]
         pedidos = [(P+'excluir/', {'token': plano['token']}, 'json'),
                    ('/api/v1/financeiro/extrato/'+str(self.linha.pk)+'/conciliar/',
                     {'movimento': movimento.pk, 'versao_linha': extrato.versao_linha(self.linha)}, 'form')]

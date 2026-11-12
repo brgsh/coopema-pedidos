@@ -34,12 +34,13 @@ export default function Pedidos({contexto:ctx,expirou}:{contexto:Contexto;expiro
  const form=(titulo:string,acao:string,fs:CampoPedido[],confirmacao?:string,destino?:(r:Registro)=>void,actionUrl=url)=><PedidosFormulario key={titulo+'-'+epoch} titulo={titulo} acao={acao} campos={fs} url={actionUrl} ctx={ctx} botao={acao==='enviar'?'Enviar pedido':acao==='cancelar'?'Cancelar pedido':acao==='af'?'Salvar AF':'Salvar'} confirmacao={confirmacao} concluiu={destino||concluiu} expirou={expirou}/>;
  const docs=(contratos:unknown)=><Tabela rows={lista(contratos)} nome="Contratos disponíveis" colunas={['rotulo','inicio','fim','situacao','tem_arquivo']} acoes={r=><>{r.tem_arquivo?<a target="_blank" rel="noopener" href={'/api/v1/pedidos/contratos/'+r.id+'/arquivo/'}>Abrir contrato assinado</a>:<span>Sem anexo.</span>}</>}/>;
  const titulo=kind==='cadastros'?nomes[tipo]||'Cadastro':kind==='pedidos'?'Detalhe do pedido':kind==='auditoria'?'Auditoria':kind==='credenciais'?'Acesso gerado':formulario?'Pedido da semana':history?'Histórico de pedidos':'Pedidos das escolas';
- return <>
+ return <section className="pedidos-mata">
+
+ <div className="page-heading"><div><span className="eyebrow">Pedidos das escolas · {equipe?'Equipe':ctx.usuario.perfil==='cliente'?'Minha escola':'Consulta autorizada'}</span><h1>{titulo}</h1></div></div>
  <nav className="task-nav" aria-label="Tarefas de Pedidos">
  {equipe?<><a href={href('equipe/','')}>Conferência da equipe</a>{Object.entries(nomes).filter(([k])=>k!=='equipe'||ctx.permissoes.includes('equipe')).map(([k,n])=><a key={k} href={href('cadastros/'+k+'/','')}>{n}</a>)}<a href={href('credenciais/','')}>Acesso gerado</a></>:ctx.usuario.perfil==='cliente'?<><a href={href('escola/','')}>Fazer pedido</a><a href={href('escola/historico/','')}>Meus pedidos</a></>:null}
  {ctx.permissoes.includes('auditoria')&&<a href="/app/auditoria/">Auditoria</a>}
  </nav>
- <div className="page-heading"><div><span className="eyebrow">Pedidos das escolas · {equipe?'Equipe':ctx.usuario.perfil==='cliente'?'Minha escola':'Consulta autorizada'}</span><h1>{titulo}</h1><p className="lead">Produtos, cotas e documentos com as mesmas regras do sistema.</p></div></div>
  {erro&&<div className="alert erro" role="alert" tabIndex={-1} ref={alert}>{erro}<button onClick={()=>setEpoch(v=>v+1)}>Tentar novamente</button></div>}
  {mensagem&&<div className="alert success" role="status">{mensagem}</div>}
  {!dados&&!erro&&kind!=='credenciais'&&<p role="status" className="card">Consultando seu acesso e os pedidos…</p>}
@@ -102,7 +103,7 @@ export default function Pedidos({contexto:ctx,expirou}:{contexto:Contexto;expiro
  {kind==='auditoria'&&<Tabela rows={lista(dados.eventos)} nome="Alterações, responsáveis e motivos" colunas={['quando','quem','acao','alvo','detalhes']}/>}
  {!!dados.paginacao&&<nav className="pagination" aria-label="Páginas do servidor"><span>Página {String(pag.pagina)} de {String(pag.paginas)} · {String(pag.total)} registro(s)</span><button disabled={Number(pag.pagina)<=1} onClick={()=>pagina(Number(pag.pagina)-1)}>Anterior</button><button disabled={Number(pag.pagina)>=Number(pag.paginas)} onClick={()=>pagina(Number(pag.pagina)+1)}>Próxima</button></nav>}
  </>}
- </>;
+ </section>;
 }
 function locationPath(local:Local|null){return '/app/pedidos/'+(local?.partes.length?local.partes.join('/')+'/':'');}
 

@@ -85,3 +85,9 @@
 .modelo-coopema.estilo-b .recibos-steps h2 { margin: 0 0 8px; font-size: 14px; color: var(--forest); }
 .modelo-coopema.estilo-b .recibos-steps h2 span { margin-right: 6px; }
 .modelo-coopema.estilo-b .recibos-steps [aria-current=page] { background: var(--side); color: var(--side-ink); }
+
+/* Pedidos — escola, equipe, cotas e cadastros. */
+.estilo-b .pedidos-mata > .task-section { background: transparent; }
+.estilo-b .pedidos-mata .task-form { gap: 14px 18px; }
+.estilo-b .pedidos-mata .form-submit { padding-top: 14px; border-top: 1px solid var(--rule); }
+.estilo-b .pedidos-mata .table-help { margin: 8px 0; font-size: 12px; }

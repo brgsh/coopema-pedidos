@@ -14,6 +14,12 @@ function resumoRegistro(r:Registro,i:number){
  return texto(r.rotulo||r.descricao||r.nome||r.motivo||r.instante||`Registro ${i+1}`);
 }
 const camposLista: Record<string, Record<string, string[]>> = {
+ assembleias: {
+  encontros: ['tipo', 'data', 'hora', 'status'],
+  proximos: ['data', 'hora', 'local', 'status'],
+  livros: ['tipo', 'abertura', 'encerramento'],
+  modelos: ['tipo', 'nome'],
+ },
  atendimento: {
   solicitacoes: ['cooperado', 'categoria', 'status', 'prazo'],
   avisos: ['tipo', 'evento_em', 'publicado_em', 'local'],

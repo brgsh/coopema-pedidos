@@ -149,3 +149,8 @@
 .modelo-coopema.estilo-b [data-modulo=atendimento] .dominio-lista .linha-lista { border-left: 4px solid var(--primary); }
 .modelo-coopema.estilo-b [data-modulo=atendimento] .task-prose { padding: 12px; background: var(--base); border-radius: 8px; color: var(--ink); }
 .modelo-coopema.estilo-b [data-modulo=atendimento] .domain-fact { border-top: 4px solid var(--primary); }
+
+/* Assembleias — encontros, quórum e documentos. */
+.modelo-coopema.estilo-b [data-modulo=assembleias] .dominio-lista .titulo { font-size: 16px; }
+.modelo-coopema.estilo-b [data-modulo=assembleias] .task-prose { white-space: pre-wrap; line-height: 1.65; }
+.modelo-coopema.estilo-b [data-modulo=assembleias] .domain-fact { border-top: 4px solid var(--primary); }

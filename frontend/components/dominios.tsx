@@ -13,10 +13,35 @@ function resumoRegistro(r:Registro,i:number){
  if(r.quando){const acao=({'+':'Inclusão','~':'Alteração','-':'Exclusão'} as Record<string,string>)[String(r.acao)]||texto(r.acao);return `${texto(r.quando)} · ${acao} · ${texto(r.alvo||r.modelo||r.quem||r.autor||'Registro')}`;}
  return texto(r.rotulo||r.descricao||r.nome||r.motivo||r.instante||`Registro ${i+1}`);
 }
+const camposLista: Record<string, Record<string, string[]>> = {
+ cooperados: {
+  cooperados: ['matricula', 'cpf', 'telefone', 'situacao'],
+  unidades: ['caf_numero', 'caf_validade', 'municipio', 'localidade'],
+  setores: ['coordenador', 'descricao'],
+ },
+};
+function LinhasDominio({itens, campos}: {itens: Registro[]; campos: string[]}) {
+ return <div className="lista dominio-lista">{itens.map((item, i) => <article className="linha-lista" key={String(item.id ?? i)}>
+  <div className="info">
+   <h3 className="titulo">{texto(item.assunto || item.titulo || item.nome || item.rotulo || `Registro ${i + 1}`)}</h3>
+   <dl className="lista-fatos">{campos.filter(k => item[k] !== null && item[k] !== undefined && item[k] !== '').map(k => <div key={k}><dt>{rotulo(k)}</dt><dd><Valor campo={k} value={item[k]}/></dd></div>)}</dl>
+   {Array.isArray(item.pendencias_cadastrais) && item.pendencias_cadastrais.length > 0 && <Valor value={item.pendencias_cadastrais}/>}
+  </div>
+  {typeof item.url_tarefa === 'string' && <div className="botoes"><a className="button" href={item.url_tarefa}>Abrir registro</a></div>}
+  <details className="dominio-registro"><summary>Todos os dados de {texto(item.rotulo || item.nome || `registro ${i + 1}`)}</summary><Conteudo v={item}/></details>
+ </article>)}</div>;
+}
 function Conteudo({v,campo=''}:{v:unknown;campo?:string}){
  if(Array.isArray(v))return v.length?<div>{v.map((x,i)=><details className="nested-details" key={i}><summary>{resumoRegistro(registro(Array.isArray(x)?x[0]:x),i)}</summary><Conteudo v={x}/></details>)}</div>:<p className="muted">Sem registros neste contexto.</p>;
  const r=registro(v);if(Object.keys(r).length){const {url_tarefa,url_continuidade,...data}=r;return <>{typeof url_tarefa==='string'&&<p><a href={url_tarefa}>Abrir tarefa: {texto(r.rotulo)}</a></p>}{typeof url_continuidade==='string'&&<p><a href={url_continuidade}>Continuar na interface anterior</a></p>}<dl className="data-grid">{Object.entries(data).filter(([k])=>!k.endsWith('_id')&&k!=='grupo_parcelas'&&!(k+'_centavos' in data)).map(([k,x])=><div key={k} className={typeof x==='string'&&x.length>250?'data-wide':undefined}><dt>{k==='data'&&'data_pagamento' in data?'Competência':rotulo(k)}</dt><dd>{typeof x==='object'&&x!==null?<Conteudo v={x}/>:typeof x==='string'&&x.length>250?<div className="task-prose">{texto(x)}</div>:k.startsWith('url_')&&typeof x==='string'&&x.startsWith('/')&&!x.startsWith('//')?<a href={x}>{k==='url_detalhe'?'Abrir evento':k==='url_origem'?'Consultar origem':'Abrir referência'}</a>:<Valor campo={k} value={x}/>}</dd></div>)}</dl></>;}
  return <Valor campo={campo} value={v}/>;
+}
+function ConteudoModulo({modulo, campo, value}: {modulo: string; campo: string; value: unknown}) {
+ const campos = camposLista[modulo]?.[campo];
+ if (campos && Array.isArray(value) && value.every(item => item && typeof item === 'object' && !Array.isArray(item))) {
+  return value.length ? <LinhasDominio itens={lista(value)} campos={campos}/> : <p className="empty-small">Sem registros neste contexto. Confira os filtros acima.</p>;
+ }
+ return <Conteudo v={value} campo={campo}/>;
 }
 export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|'financeiro'|'cooperados'|'assembleias'|'atendimento'|'caderno'|'trator'|'auditoria'|'administracao'|'gestao';contexto:Contexto;expirou:()=>void}){
  const prefix='/app/'+modulo+'/',[local,setLocal]=useState<{path:string;query:string}|null>(null),[dados,setDados]=useState<Registro|null>(null),[erro,setErro]=useState(''),[mensagem,setMensagem]=useState(''),[epoch,setEpoch]=useState(0),alert=useRef<HTMLDivElement>(null);
@@ -68,15 +93,15 @@ export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|
     }}/>
   </details>;
  }
- return <>
- {financeiro
-  ?ctx.permissoes.includes('financeiro.ver')&&<MenuFinanceiro path={path}/>
-  :<nav className="task-nav" aria-label={'Tarefas de '+modulo}>{links.map(([n,p])=><a key={p} href={prefix+p} aria-current={p===path?'page':undefined}>{n}</a>)}</nav>}
+ return <section className="dominio-mata" data-modulo={modulo}>
  <div className={'page-heading'+(financeiro?' fin-cabecalho':'')}><div>
   <span className="eyebrow">{modulo==='fiscal'?'NF-e · documentos e eventos':financeiro?'Financeiro':modulo==='cooperados'?'Cooperados · cadastro e capital':modulo==='assembleias'?'Assembleias · registros e documentos':modulo==='gestao'?'Gestão · fontes por situação':modulo==='auditoria'?'Auditoria · fontes e histórico':modulo==='administracao'?'Cadastros · permissões e efeitos':modulo==='caderno'?'Caderno de campo · planejamento e registros':modulo==='trator'?'Trator · agenda e execução':'Atendimento · solicitações e avisos'}</span>
   <h1>{erro?(erro.includes('Seu perfil')?'Acesso não permitido':'Não foi possível abrir esta tarefa'):String(tituloTela??dados?.titulo??'Consultando tarefa…')}</h1>
-  {!financeiro&&<p className="lead">Confira o documento, a origem, o responsável e o efeito antes de confirmar.</p>}
+
  </div></div>
+ {financeiro
+  ?ctx.permissoes.includes('financeiro.ver')&&<MenuFinanceiro path={path}/>
+  :<nav className="task-nav" aria-label={'Tarefas de '+modulo}>{links.map(([n,p])=><a key={p} href={prefix+p} aria-current={p===path?'page':undefined}>{n}</a>)}</nav>}
  {dados?.simulado===true&&<p className="alert warning" role="status">Ensaio com transporte fiscal simulado. Respostas e documentos sem valor fiscal; nenhuma transmissão oficial.</p>}
  {!financeiroVisual&&!!dados?.limites&&<p className="card">{String(dados.limites)}</p>}
  {erro&&<div role="alert" tabIndex={-1} ref={alert} className="alert erro">{erro}<button onClick={()=>setEpoch(x=>x+1)}>Tentar novamente</button><a href="/app/">Voltar à minha rotina</a></div>}{mensagem&&<p className="alert success" role="status">{mensagem}</p>}
@@ -84,9 +109,9 @@ export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|
  {dados&&(financeiroVisual?<Financeiro atualizou={mensagem=>{setMensagem(mensagem);setEpoch(v=>v+1);}} contexto={ctx} expirou={expirou} path={path} resposta={dados} filtrar={filtrar} navegar={navegar} operacao={operacao}/>:<>
  {!!dados.captura&&<CapturaCampo dados={registro(dados.captura)} ctx={ctx}/>} {lista(dados.filtros).length>0&&<form className="card pedidos-filtros" onSubmit={filtrar} key={query}>{campos(dados.filtros).map(f=><label key={f.nome}>{f.label}{f.tipo==='select'?<select name={f.nome} aria-label={f.label} defaultValue={String(f.valor??'')}><option value="">Todas / escolha…</option>{(f.opcoes||[]).map(o=><option key={String(o.id)} value={String(o.id)}>{texto(o.rotulo)}</option>)}</select>:<input name={f.nome} aria-label={f.label} type={f.tipo==='date'?'date':'text'} defaultValue={String(f.valor??'')}/>}</label>)}<AcoesFiltro limpar={prefix+path}/></form>}
  {lista(dados.links).length>0&&<section className="card"><h2>Próximas tarefas</h2><div className="actions">{lista(dados.links).map((l,i)=><a key={i} href={String(l.url)}>{String(l.titulo)}</a>)}</div></section>}
- <div className="domain-sections">{Object.entries(registro(dados.dados)).filter(([k])=>!(k+'_centavos' in registro(dados.dados))).map(([k,v])=><section key={k} className={"card task-section "+(typeof v==='object'&&v!==null?'domain-wide':'domain-fact')}><h2>{rotulo(k)}</h2><Conteudo v={v} campo={k}/></section>)}</div>
+ <div className="domain-sections">{Object.entries(registro(dados.dados)).filter(([k])=>!(k+'_centavos' in registro(dados.dados))).map(([k,v])=><section key={k} className={"card task-section "+(typeof v==='object'&&v!==null?'domain-wide':'domain-fact')}><h2>{rotulo(k)}</h2><ConteudoModulo modulo={modulo} campo={k} value={v}/></section>)}</div>
  {lista(dados.arquivos).length>0&&<section className="card"><h2>Documentos selecionados</h2><div className="actions">{lista(dados.arquivos).map((f,i)=><a key={i} href={String(f.url)} target="_blank" rel="noopener">{String(f.titulo)}</a>)}</div></section>}
  {lista(dados.acoes).map(a=>operacao(a))}
  {!!dados.paginacao&&<nav className="pagination" aria-label="Páginas do servidor"><span>Página {String(registro(dados.paginacao).pagina)} de {String(registro(dados.paginacao).paginas)}</span>{[-1,1].map(d=><button key={d} disabled={d===-1?Number(registro(dados.paginacao).pagina)<=1:Number(registro(dados.paginacao).pagina)>=Number(registro(dados.paginacao).paginas)} onClick={()=>{const q=new URLSearchParams(query);q.set('pagina',String(Number(registro(dados.paginacao).pagina)+d));history.pushState(null,'',location.pathname+'?'+q);setLocal({...local!,query:'?'+q});}}>{d===-1?'Anterior':'Próxima'}</button>)}</nav>}
- </>)}</>;
+ </>)}</section>;
 }

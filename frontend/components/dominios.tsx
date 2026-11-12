@@ -105,8 +105,8 @@ export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|
  const financeiro=modulo==='financeiro';
  const tituloTela=financeiro?tituloFinanceiro(path):undefined;
  const financeiroVisual=financeiro&&(tituloTela!==undefined||/^viabilidade\/\d+\/$/.test(path));
- function operacao(a:Registro,conferencia?:(dados:FormData)=>ReactNode){
-  return <details className="task-operation" key={String(a.titulo)+'-'+epoch}><summary>{String(a.titulo)}</summary>
+ function operacao(a:Registro,conferencia?:(dados:FormData)=>ReactNode,aberto=false){
+  return <details className="task-operation" key={String(a.titulo)+'-'+epoch} open={aberto}><summary>{String(a.titulo)}</summary>
    <PedidosFormulario titulo={String(a.titulo)} url={String(a.url)} acao={String(a.acao||'')} campos={campos(a.campos)} ctx={ctx}
     confirmacao={String(a.confirmacao)} conferencia={conferencia} expirou={expirou} botao="Conferir e continuar" concluiu={r=>{
      if(r.dados){setDados(r);setMensagem(String(r.mensagem||'Consulta disponível somente nesta sessão.'));return;}
@@ -146,7 +146,7 @@ export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|
  <div className="domain-sections">{Object.entries(registro(dados.dados)).filter(([k])=>!contextoDaTela.has(k)&&!(k+'_centavos' in registro(dados.dados))).sort(([a],[b])=>Number(b.startsWith('n_'))-Number(a.startsWith('n_'))).map(([k,v])=><section key={k} className={"card task-section "+(typeof v==='object'&&v!==null?'domain-wide':k.startsWith('n_')?'domain-fact domain-counter':'domain-fact')}><h2>{rotulo(k)}</h2><ConteudoModulo modulo={modulo} campo={k} value={v}/></section>)}</div>
  {Object.keys(registro(dados.dados)).some(k=>contextoDaTela.has(k))&&<details className="task-operation"><summary>Contexto da consulta</summary><div className="card"><Conteudo v={Object.fromEntries(Object.entries(registro(dados.dados)).filter(([k])=>contextoDaTela.has(k)))}/></div></details>}
  {lista(dados.arquivos).length>0&&<section className="card"><h2>Documentos selecionados</h2><div className="actions">{lista(dados.arquivos).map((f,i)=><a key={i} href={String(f.url)} target="_blank" rel="noopener">{String(f.titulo)}</a>)}</div></section>}
- {lista(dados.acoes).map(a=>operacao(a))}
+ {lista(dados.acoes).map((a,i)=>operacao(a,undefined,i===0&&/\/(novo|nova|editar)\/$/.test(path)))}
  {!!dados.paginacao&&<nav className="pagination" aria-label="Páginas do servidor"><span>Página {String(registro(dados.paginacao).pagina)} de {String(registro(dados.paginacao).paginas)}</span>{[-1,1].map(d=><button key={d} disabled={d===-1?Number(registro(dados.paginacao).pagina)<=1:Number(registro(dados.paginacao).pagina)>=Number(registro(dados.paginacao).paginas)} onClick={()=>{const q=new URLSearchParams(query);q.set('pagina',String(Number(registro(dados.paginacao).pagina)+d));history.pushState(null,'',location.pathname+'?'+q);setLocal({...local!,query:'?'+q});}}>{d===-1?'Anterior':'Próxima'}</button>)}</nav>}
  </>)}</section>;
 }

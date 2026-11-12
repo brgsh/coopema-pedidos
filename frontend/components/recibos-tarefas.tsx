@@ -40,6 +40,15 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
     const v='?'+q;history.pushState(null,'',location.pathname+v);setLocal({...local!,query:v});setMensagem('');
   }
   const concluiu=()=>{setMensagem('Ação registrada. Confira abaixo o estado e as pendências atualizados.');setEpoch(v=>v+1);};
+  const preparar = !id && ['importacoes', 'smed', 'alteracoes'].includes(recurso);
+  const disponiveis = dados ? acoesRecibos(recurso, id, dados, contexto.permissoes, query) : [];
+  const operacoes = disponiveis.length > 0 && <section className="task-section">
+    <h2>{preparar ? 'Receber fontes' : 'Ações disponíveis para seu perfil'}</h2>
+    {disponiveis.map((def, i) => <details key={def.id + '-' + epoch} className="task-operation" open={preparar && i === 0}>
+      <summary>{def.titulo}</summary>
+      <FormAcao def={def} contexto={contexto} url={'/api/v1/recibos/' + recurso + '/' + (id ? id + '/' : '') + query} concluido={concluiu} expirou={expirou}/>
+    </details>)}
+  </section>;
   return <section className="recibos-tarefas">
     <div className="page-heading"><div><span className="eyebrow">Recibos de entrega / {nomes[recurso]||'Tarefa'}</span><h1>{nomes[recurso]||'Tarefa não encontrada'}</h1><p className="lead">Programação, documentos e decisões com origem e responsável.</p></div><a className="button" href={'/app/recibos/'+(query||local.query)}>Voltar à conferência</a></div>
     {erro&&<div className="alert erro" role="alert" tabIndex={-1} ref={alerta}>{erro}<button onClick={()=>setEpoch(v=>v+1)}>Tentar novamente</button></div>}
@@ -52,6 +61,7 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
         {recurso==='controle-fiscal'&&<label>Buscar NF por número ou chave<input name="busca_nf" defaultValue={new URLSearchParams(query).get('busca_nf')||''}/></label>}
         <button>Consultar contexto</button>
       </form>
+      {preparar && operacoes}
       {recurso==='importacoes'&&!id&&<><p>Recebimento síncrono. O arquivo original é preservado; aplicar é uma decisão separada.</p><Tabela rows={lista(dados.importacoes)} nome="Histórico de recebimentos" colunas={['nome_original','tipo','status','semana','revisao','criada_por_nome','criada_em']} acoes={r=><><a href={href('importacoes/'+r.id,r)}>Conferir arquivo</a><a href={anexo('importacao',r.id)}>Baixar original</a></>}/></>}
       {recurso==='importacoes'&&id&&<>
         <section className="card"><h2>{texto(registro(dados.importacao).nome_original)}</h2><Valor value={dados.importacao}/><a href={anexo('importacao',id)}>Baixar planilha original</a></section>
@@ -109,9 +119,7 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
         <Tabela rows={lista(dados.pendencias)} nome="Pendências fiscais atuais"/>
         {lista(dados.casos).map((r,k)=><section className="card task-section" key={k}><h2>Regularização #{String(registro(r.caso).id)} · {texto(registro(r.caso).estado)}</h2><Valor value={r}/><div className="actions"><a href={anexo('regularizacao',registro(r.caso).id)}>Baixar fonte</a><a target="_blank" rel="noopener" href={'/api/v1/recibos/controle-fiscal/'+registro(r.caso).id+'/demonstrativo.pdf'+query}>Demonstrativo complementar PDF</a></div></section>)}
       </>}
-      <section className="task-section"><h2>Ações disponíveis para seu perfil</h2><p className="muted">Abrir um formulário não altera dados. As ações com efeito relevante pedem confirmação.</p>
-        {acoesRecibos(recurso,id,dados,contexto.permissoes,query).map(def=><details key={def.id+'-'+epoch} className="task-operation"><summary>{def.titulo}</summary><FormAcao def={def} contexto={contexto} url={'/api/v1/recibos/'+recurso+'/'+(id?id+'/':'')+query} concluido={concluiu} expirou={expirou}/></details>)}
-      </section>
+      {!preparar && operacoes}
     </>}
   </section>;
 }

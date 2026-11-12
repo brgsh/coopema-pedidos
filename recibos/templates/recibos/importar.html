@@ -3,10 +3,10 @@
 {% block content %}
 <div class="cabecalho"><div><h1>Importar planilhas</h1><p>O arquivo é guardado como veio. Nada é aplicado antes da conferência.</p></div></div>
 {% with aba='importar' %}{% include 'recibos/_abas.html' %}{% endwith %}
-<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
-  <select name="rede">{% for r in redes %}<option value="{{ r.codigo }}" {% if r == rede %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
-  <select name="tipo"><option value="semana">Pedidos da semana (aba PEDIDOS)</option><option value="cadastros">Cadastro de escolas (aba CADASTROS)</option></select>
-  <input type="file" name="arquivo" accept=".xlsx" required> <button class="btn btn-primary">Enviar para conferência</button>
+<form method="post" enctype="multipart/form-data" class="card grade-form">{% csrf_token %}
+  <label for="rede-importacao">Rede<select id="rede-importacao" name="rede">{% for r in redes %}<option value="{{ r.codigo }}" {% if r == rede %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+  <label for="tipo-importacao">Tipo de planilha<select id="tipo-importacao" name="tipo"><option value="semana">Pedidos da semana (aba PEDIDOS)</option><option value="cadastros">Cadastro de escolas (aba CADASTROS)</option></select></label>
+  <label for="arquivo-importacao">Planilha Excel<input id="arquivo-importacao" type="file" name="arquivo" accept=".xlsx" required></label> <button class="btn btn-primary">Enviar para conferência</button>
   <p class="discreto">As planilhas individuais da SMED (por produto e programa) ainda não são lidas: importe a planilha consolidada da semana.</p>
 </form>
 <div class="card card-tabela tabela"><table><thead><tr><th>Arquivo</th><th>Tipo</th><th>Semana</th><th>Situação</th><th>Recebido</th></tr></thead><tbody>

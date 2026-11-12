@@ -200,3 +200,25 @@
 .modelo-coopema.estilo-b .inicio-mata .routine-link span > span { color: var(--dim); font-size: 12px; }
 .modelo-coopema.estilo-b .inicio-mata .section-heading h2 { font-size: 18px; }
 @media(max-width:740px) { .modelo-coopema.estilo-b .inicio-mata .routine-grid { grid-template-columns: minmax(0,1fr); } }
+
+/* O texto da marca usa a paleta própria da navegação lateral. */
+.modelo-coopema.estilo-b .marca-textos small { color: var(--side-title); }
+.modelo-coopema.estilo-b :is(.page-heading, .cabecalho) .primary { background: var(--sun); color: var(--on-sun); border-color: var(--sun); }
+/* Mantém os rótulos acessíveis e a rolagem dentro da tabela financeira. */
+.modelo-coopema.estilo-b .fin-tabela { position: relative; isolation: isolate; }
+
+/* Listas mantêm os campos de consulta disponíveis na expansão de cada registro. */
+.modelo-coopema.estilo-b .domain-wide:has(> .dominio-lista) { padding: 0; border: 0; background: transparent; }
+.modelo-coopema.estilo-b .dominio-lista .linha-lista { align-items: center; }
+.modelo-coopema.estilo-b .lista-fatos > div { display: flex; align-items: baseline; gap: 5px; }
+.modelo-coopema.estilo-b .dominio-pendencias { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; }
+.modelo-coopema.estilo-b .dominio-registro { flex-basis: auto; border: 0; padding: 0; }
+.modelo-coopema.estilo-b .dominio-registro > summary { font-size: 12px; }
+.modelo-coopema.estilo-b .dominio-registro[open] { flex-basis: 100%; border-top: 1px solid var(--rule); padding-top: 6px; }
+
+.modelo-coopema.estilo-b .cabecalho .saldo-zero { color: var(--eyebrow); }
+.modelo-coopema.estilo-b .grade-form > label { display: grid; gap: 4px; }
+@media(max-width:740px) {
+ .modelo-coopema.estilo-b.admin-coopema a { display: inline-flex; align-items: center; min-height: 44px; }
+ .modelo-coopema.estilo-b.admin-coopema input[type=checkbox] { width: 44px; height: 44px; min-height: 44px; }
+}

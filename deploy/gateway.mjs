@@ -11,8 +11,11 @@ const hosts=new Set((process.env.COOPEMA_PUBLIC_HOSTS||'pedidos.bastosborges.adv
 const release=process.env.COOPEMA_RELEASE||'nao-identificada';
 const maintenancePath=resolve(process.env.COOPEMA_MAINTENANCE_FILE||'/var/lib/coopema-pedidos/manutencao-frontend');
 const configPath=resolve(process.env.COOPEMA_ROUTES_FILE||'/etc/coopema-pedidos/rotas-online.json');
-const visualCSS=readFileSync(new URL('../pedidos/static/pedidos/modelo-global.css',import.meta.url),'utf8');
-function paginaSistema(titulo,mensagem){return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>COOPEMA</title><style>'+visualCSS+'</style><body class="modelo-coopema acesso-modelo" data-layout="conferencia-integral-v1"><a class="marca-publica" href="/app/">COOPEMA</a><main class="card"><div class="auth-hero"><h1>'+titulo+'</h1><p>'+mensagem+'</p></div><div class="estado-publico-conteudo"><a class="button" href="/app/">Tentar novamente</a></div></main></body></html>';}
+const visualCSS = ['fontes.css', 'modelo-global.css', 'estilo-b-modulos.css']
+  .map(arquivo => readFileSync(new URL('../pedidos/static/pedidos/' + arquivo, import.meta.url), 'utf8'))
+  .join('\n');
+const marcaSistema = readFileSync(new URL('../pedidos/static/pedidos/marca-estilo-b.jpg', import.meta.url)).toString('base64');
+function paginaSistema(titulo,mensagem){return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>COOPEMA</title><style>'+visualCSS+'</style><body class="modelo-coopema estilo-b acesso-modelo" data-layout="conferencia-integral-v1"><a class="marca-publica" href="/app/"><img class="marca-acesso" src="data:image/jpeg;base64,'+marcaSistema+'" alt="" width="110" height="66">COOPEMA</a><main class="card"><div class="auth-hero"><h1>'+titulo+'</h1><p>'+mensagem+'</p></div><div class="estado-publico-conteudo"><a class="button" href="/app/">Tentar novamente</a></div></main></body></html>';}
 const server = http.createServer((req, res) => {
   if (!hosts.has((req.headers.host || '').toLowerCase())) {
     res.writeHead(400); return res.end('Origem inválida.');

@@ -20,6 +20,7 @@ from pedidos.perfis import pode, requer
 
 from . import analise, extrato, servicos
 from .forms import (BaixaForm, CategoriaForm, ContaForm, ImportarForm, MovimentoForm, ProjetoForm)
+from assembleias.models import Encontro
 from .models import Apuracao, Categoria, Conta, ItemOrcamento, LinhaExtrato, Movimento, Projeto
 
 AREA = {'area': 'financeiro'}
@@ -57,7 +58,7 @@ def painel(request):
         'do_mes': do_mes, 'mes_nome': MESES[hoje.month], 'hoje': hoje,
         'vencidos': servicos.em_aberto(Movimento.DESPESA, hoje, 7)[:8],
         'a_receber': servicos.em_aberto(Movimento.RECEITA, hoje, 7)[:8],
-        'a_conciliar': LinhaExtrato.objects.filter(movimento__isnull=True, ignorada=False).count(),
+        'a_conciliar': LinhaExtrato.objects.filter(movimento__isnull=True, ignorada=False, excluida_em__isnull=True).count(),
         'repasses': servicos.repasses_nao_trazidos().count(),
         'sem_conta': not Conta.objects.filter(ativa=True).exists(),
         'projecao': analise.projetar(meses=4),
@@ -243,7 +244,7 @@ def extrato_banco(request):
         else:
             _erros(request, form)
     mostrar = request.GET.get('ver', 'pendentes')
-    linhas = LinhaExtrato.objects.select_related('conta', 'movimento')
+    linhas = LinhaExtrato.objects.filter(excluida_em__isnull=True).select_related('conta', 'movimento')
     linhas = linhas.filter(movimento__isnull=True, ignorada=False) if mostrar == 'pendentes' else (
         linhas.filter(ignorada=True) if mostrar == 'ignoradas' else linhas.filter(movimento__isnull=False)
         if mostrar == 'conciliadas' else linhas)
@@ -253,7 +254,7 @@ def extrato_banco(request):
         'linhas': [(l, extrato.sugestoes(l) if l.pendente() else []) for l in linhas],
         'categorias': Categoria.objects.filter(ativa=True),
         'opcoes': [('pendentes', 'Para conciliar'), ('conciliadas', 'Conciliadas'), ('ignoradas', 'Ignoradas'), ('todas', 'Todas')],
-        'n_pendentes': LinhaExtrato.objects.filter(movimento__isnull=True, ignorada=False).count()})
+        'n_pendentes': LinhaExtrato.objects.filter(movimento__isnull=True, ignorada=False, excluida_em__isnull=True).count()})
 
 
 @requer('financeiro.editar')
@@ -265,12 +266,13 @@ def extrato_acao(request, linha_id, acao):
     versao = request.POST.get('versao_linha')
     try:
         if acao == 'conciliar':
-            extrato.conciliar(linha, get_object_or_404(Movimento, pk=request.POST.get('movimento')), request.user, versao=versao)
+            extrato.conciliar(linha, get_object_or_404(Movimento, pk=request.POST.get('movimento')), request.user, versao=versao, versao_movimento=request.POST.get('versao_movimento'))
             messages.success(request, 'Conciliado.')
         elif acao == 'criar':
             categoria = get_object_or_404(Categoria, pk=request.POST.get('categoria'))
             extrato.criar_lancamento(linha, request.user, categoria, request.POST.get('descricao', ''),
-                                     request.POST.get('contraparte', ''), versao=versao)
+                                     request.POST.get('contraparte', ''), versao=versao,
+                                     autorizacao=get_object_or_404(Encontro, pk=request.POST['autorizacao']) if request.POST.get('autorizacao') else None)
             messages.success(request, 'Lançamento criado e conciliado.')
         elif acao == 'ignorar':
             extrato.ignorar(linha, True, request.user, versao=versao)

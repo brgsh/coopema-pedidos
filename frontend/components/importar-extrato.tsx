@@ -807,7 +807,7 @@ export default function ImportarExtrato({ ctx, expirou }: Props) {
                         >
                           <option value="">Escolha após conferir…</option>
                           <option value="existente">
-                            Já importada, vincular ao registro existente
+                            Usar correspondência ou reimportar a linha retirada
                           </option>
                           {inicio?.autorizar_duplicidade === true && (
                             <option value="nova">
@@ -827,7 +827,9 @@ export default function ImportarExtrato({ ctx, expirou }: Props) {
                             <option key={String(c.id)} value={String(c.id)}>
                               #{texto(c.id)} · {texto(c.data)} ·{' '}
                               {moeda(c.valor)} ·{' '}
-                              {c.conciliada
+                              {c.excluida
+                                ? 'Retirada — conferir reimportação'
+                                : c.conciliada
                                 ? 'Conciliada'
                                 : c.ignorada
                                   ? 'Ignorada'

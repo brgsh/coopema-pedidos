@@ -21,7 +21,9 @@ export default function EditarLinhaExtrato({
   ctx,
   expirou,
   atualizou,
+  modo,
 }: {
+  modo?: 'editar' | 'origem' | 'historico';
   id: string;
   ctx: Contexto;
   expirou: () => void;
@@ -137,7 +139,7 @@ export default function EditarLinhaExtrato({
       {!linha && !erro && <p role="status">Consultando origem e histórico…</p>}
       {linha && (
         <>
-          <details className="fin-recolhivel">
+          {(!modo || modo === 'origem') && <details open={modo === 'origem'} className="fin-recolhivel">
             <summary>Valores originalmente importados</summary>
             <dl className="fin-fatos">
               <div>
@@ -159,8 +161,8 @@ export default function EditarLinhaExtrato({
                 </dd>
               </div>
             </dl>
-          </details>
-          {editar && (
+          </details>}
+          {editar && !linha.excluida_em && (!modo || modo === 'editar') && (
             <form
               className="task-form"
               key={String(linha.versao_linha)}
@@ -303,7 +305,7 @@ export default function EditarLinhaExtrato({
               </button>
             </section>
           )}
-          <details className="fin-recolhivel">
+          {(!modo || modo === 'historico') && <details open={modo === 'historico'} className="fin-recolhivel">
             <summary>Histórico de alterações e vínculos</summary>
             <ol>
               {lista(linha.historico).map((h) => (
@@ -329,7 +331,7 @@ export default function EditarLinhaExtrato({
                 </li>
               ))}
             </ol>
-          </details>
+          </details>}
         </>
       )}
     </section>

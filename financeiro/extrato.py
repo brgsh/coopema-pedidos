@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.db.models.functions import Coalesce
 
 from . import servicos
@@ -166,6 +166,8 @@ def corresponde_origem(linha, data, descricao, valor):
 
 
 def _conferir_versao(linha, versao):
+    if linha.excluida_em:
+        raise ValidationError('Esta linha foi retirada da importação. Use a prévia de reimportação para conferi-la.')
     if versao is not None and versao_linha(linha) != str(versao):
         raise ValidationError('A linha bancária mudou durante a conferência. Atualize e confira novamente.')
 
@@ -183,8 +185,10 @@ def importar(conta, nome_arquivo, conteudo):
                 base = f'{data:%Y%m%d}|{valor}|{descricao}'
                 contagem[base] = contagem.get(base, 0) + 1
                 identificador = hashlib.sha1(f'{base}|{contagem[base]}'.encode()).hexdigest()[:40]
+            if not LinhaExtrato.objects.filter(conta=conta, id_externo=identificador, excluida_em__isnull=True).exists() and LinhaExtrato.objects.filter(conta=conta, id_externo=identificador, excluida_em__isnull=False).exists():
+                raise ValidationError('Há uma linha retirada. Envie pelo assistente e confira a reimportação antes de confirmar.')
             existente, criada = LinhaExtrato.objects.get_or_create(
-                conta=conta, id_externo=identificador,
+                conta=conta, id_externo=identificador, excluida_em__isnull=True,
                 defaults={'data': data, 'descricao': descricao[:300], 'valor': valor})
             if not criada and not corresponde_origem(existente, data, descricao[:300], valor):
                 raise ValidationError('O identificador do banco já existe com data, valor ou descrição diferente. Confira a fonte; decisões anteriores foram preservadas e nada deste arquivo foi aplicado.')
@@ -198,13 +202,14 @@ def sugestoes(linha):
     """Lançamentos em aberto do mesmo tipo, valor e data próxima que podem ser esta linha."""
     tipo = Movimento.RECEITA if linha.valor > 0 else Movimento.DESPESA
     return list(Movimento.objects.annotate(vence=Coalesce('vencimento', 'data')).filter(
-        tipo=tipo, cancelado=False, data_pagamento__isnull=True, valor=abs(linha.valor),
+        Q(conta__isnull=True) | Q(conta_id=linha.conta_id),
+        tipo=tipo, cancelado=False, data_pagamento__isnull=True, valor=abs(linha.valor), linha_extrato__isnull=True,
         vence__range=(linha.data - timedelta(days=JANELA_DIAS * 6), linha.data + timedelta(days=JANELA_DIAS * 6)))
-        .select_related('categoria').order_by('vence')[:5])
+        .select_related('categoria').order_by('vence')[:20])
 
 
 
-def conciliar(linha, movimento, usuario, *, versao=None):
+def conciliar(linha, movimento, usuario, *, versao=None, versao_movimento=None):
     """Link the current bank row explicitly, recording the operator and movement."""
     with transaction.atomic():
         atual = LinhaExtrato.objects.select_for_update().get(pk=linha.pk)
@@ -212,6 +217,10 @@ def conciliar(linha, movimento, usuario, *, versao=None):
         if not atual.pendente():
             raise ValidationError('Esta linha já foi conciliada ou ignorada.')
         m = servicos.travar(movimento)
+        if versao_movimento is not None and servicos.versao(m) != str(versao_movimento):
+            raise ValidationError('O lançamento mudou. Confira novamente a correspondência.')
+        if m.conta_id and m.conta_id != atual.conta_id:
+            raise ValidationError('Escolha um lançamento desta conta ou sem conta definida.')
         if m.pago() or m.cancelado:
             raise ValidationError('Este lançamento já está pago ou foi cancelado.')
         if abs(atual.valor) != m.valor:
@@ -230,7 +239,7 @@ def conciliar(linha, movimento, usuario, *, versao=None):
     linha.refresh_from_db()
 
 
-def criar_lancamento(linha, usuario, categoria, descricao='', contraparte='', *, versao=None):
+def criar_lancamento(linha, usuario, categoria, descricao='', contraparte='', *, versao=None, autorizacao=None):
     with transaction.atomic():
         atual = LinhaExtrato.objects.select_for_update().get(pk=linha.pk)
         _conferir_versao(atual, versao)
@@ -239,7 +248,7 @@ def criar_lancamento(linha, usuario, categoria, descricao='', contraparte='', *,
         tipo = Movimento.RECEITA if atual.valor > 0 else Movimento.DESPESA
         movimento = Movimento(tipo=tipo, descricao=(descricao or atual.descricao)[:250], categoria=categoria,
                               valor=abs(atual.valor), data=atual.data, data_pagamento=atual.data, conta=atual.conta,
-                              contraparte=contraparte, origem='banco', origem_id=atual.pk)
+                              contraparte=contraparte, origem='banco', origem_id=atual.pk, autorizacao=autorizacao)
         servicos.lancar(movimento, usuario)
         atual.movimento = movimento
         atual._history_user = usuario

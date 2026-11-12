@@ -221,6 +221,13 @@ class LinhaExtrato(models.Model):
     movimento = models.OneToOneField(Movimento, on_delete=models.PROTECT, null=True, blank=True,
                                      related_name='linha_extrato')
     ignorada = models.BooleanField(default=False)
+    importacao = models.ForeignKey('LoteExtrato', null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name='linhas_registradas')
+    excluida_em = models.DateTimeField(null=True, blank=True)
+    excluida_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                     on_delete=models.PROTECT, related_name='+')
+    reimportada_de = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT,
+                                       related_name='reimportacoes')
     importada_em = models.DateTimeField(auto_now_add=True)
     history = HistoricalRecords()
 
@@ -228,13 +235,14 @@ class LinhaExtrato(models.Model):
         verbose_name = 'Linha do extrato'
         verbose_name_plural = 'Linhas do extrato'
         ordering = ['-data', '-pk']
-        constraints = [models.UniqueConstraint(fields=['conta', 'id_externo'], name='linha_extrato_unica')]
+        constraints = [models.UniqueConstraint(fields=['conta', 'id_externo'],
+                                               condition=Q(excluida_em__isnull=True), name='linha_extrato_unica')]
 
     def __str__(self):
         return f'{self.data:%d/%m/%Y} {self.descricao} {self.valor}'
 
     def pendente(self):
-        return self.movimento_id is None and not self.ignorada
+        return self.excluida_em is None and self.movimento_id is None and not self.ignorada
 
 
 class ItemOrcamento(models.Model):
@@ -417,3 +425,22 @@ class OrigemLinhaExtrato(models.Model):
     id_externo = models.CharField(max_length=80)
     capturada_em = models.DateTimeField(auto_now_add=True)
     capturada_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
+
+
+class ExclusaoExtrato(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    lote = models.ForeignKey(LoteExtrato, null=True, on_delete=models.PROTECT, related_name='exclusoes')
+    conta = models.ForeignKey(Conta, on_delete=models.PROTECT)
+    operador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    criada_em = models.DateTimeField(auto_now_add=True)
+    resultado = models.JSONField(default=dict)
+
+
+class RegraClassificacaoExtrato(models.Model):
+    conta = models.ForeignKey(Conta, on_delete=models.PROTECT)
+    padrao = models.CharField(max_length=200)
+    categoria = models.ForeignKey(Categoria, on_delete=models.PROTECT)
+    ativa = models.BooleanField(default=True)
+    criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    criada_em = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()

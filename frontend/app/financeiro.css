@@ -315,3 +315,9 @@
 .imp-edicao .imp-identidade { overflow-wrap: anywhere; }
 .imp-edicao li { overflow-wrap: anywhere; }
 .imp-operacoes-linha { padding: 10px; }
+
+.imp-gestao, .imp-gestao .imp-revisar { display: grid; gap: 16px; min-width: 0; }
+.imp-gestao .imp-revisar { padding: 16px; background: var(--fin-fundo); border: 1px solid var(--fin-linha); border-radius: 10px; }
+.fin-tela dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
+.fin-tela dialog :is(p, ul, h2, h3, form, section) { margin-block-end: 14px; }
+.fin-tela dialog .task-form > :is(h3, p) { grid-column: 1/-1; }

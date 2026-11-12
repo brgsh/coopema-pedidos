@@ -69,7 +69,7 @@ def modelo_excel():
 
 def hash_estado(conta):
     linhas = list(LinhaExtrato.objects.filter(conta=conta).order_by('pk').values_list(
-        'pk', 'data', 'descricao', 'valor', 'id_externo', 'movimento_id', 'ignorada'))
+        'pk', 'data', 'descricao', 'valor', 'id_externo', 'movimento_id', 'ignorada', 'excluida_em', 'importacao_id'))
     aliases = list(IdentidadeExtrato.objects.filter(conta=conta).order_by('pk').values_list('identificador', 'linha_id', 'confiavel'))
     return hashlib.sha256(json.dumps([linhas, aliases, [conta.banco, conta.agencia, conta.numero, conta.digito, conta.ativa]], default=str).encode()).hexdigest()
 
@@ -151,18 +151,18 @@ def _revisar_linhas(lote, registros, config, usuario):
                 continue
             vistos_id[ident] = conteudo
             alias = IdentidadeExtrato.objects.filter(conta=lote.conta, identificador=ident).select_related('linha').first()
-            banco = LinhaExtrato.objects.filter(conta=lote.conta, id_externo=ident).first() if lote.formato == 'ofx' else None
+            banco = LinhaExtrato.objects.filter(conta=lote.conta, id_externo=ident).order_by('excluida_em', '-pk').first() if lote.formato == 'ofx' else None
             existente = alias.linha if alias else banco
             if existente and not extrato.corresponde_origem(existente, d, desc, valor):
                 r.update(situacao='conflito', motivo='Identificador já utilizado com dados diferentes. Confira a origem antes de prosseguir.')
                 continue
-            if existente and (banco or alias.confiavel) and lote.origem != 'manual':
+            if existente and not existente.excluida_em and (banco or alias.confiavel) and lote.origem != 'manual':
                 r.update(situacao='repetida', linha_id=existente.pk, motivo='Identificador bancário já importado')
                 continue
         criterio = Q(data=d, valor=valor, descricao=desc) | Q(origem_preservada__data=d, origem_preservada__valor=valor, origem_preservada__descricao=desc)
         candidatos = list(LinhaExtrato.objects.filter(criterio, conta=lote.conta).order_by('pk'))
         r['candidatos'] = [{'id': c.pk, 'descricao': c.descricao, 'data': str(c.data), 'valor': str(c.valor),
-                            'conciliada': c.movimento_id is not None, 'ignorada': c.ignorada} for c in candidatos]
+                            'conciliada': c.movimento_id is not None, 'ignorada': c.ignorada, 'excluida': c.excluida_em is not None} for c in candidatos]
         escolha = decisao.get('duplicidade')
         if escolha == 'existente':
             candidato = next((c for c in candidatos if str(c.pk) == str(decisao.get('linha_id'))), None)
@@ -170,7 +170,8 @@ def _revisar_linhas(lote, registros, config, usuario):
                 r.update(situacao='ambigua', motivo='Escolha uma linha correspondente que ainda não foi usada neste lote.')
             else:
                 candidatos_usados.add(candidato.pk)
-                r.update(situacao='repetida', linha_id=candidato.pk, motivo='Correspondência conferida pelo operador')
+                r.update(situacao='reativar' if candidato.excluida_em else 'repetida', linha_id=candidato.pk,
+                         motivo='Reimportação da linha retirada conferida pelo operador' if candidato.excluida_em else 'Correspondência conferida pelo operador')
         elif candidatos and escolha != 'nova':
             r.update(situacao='ambigua', motivo='Há movimento semelhante importado. Confira se é a mesma movimentação ou outra ocorrência legítima.')
         elif candidatos and escolha == 'nova' and not pode(usuario, 'financeiro.autorizar'):
@@ -263,12 +264,17 @@ def revisar(lote, config, usuario):
     return lote
 
 
+def _tem_retiradas(lote):
+    ids = [r['linha_id'] for r in lote.linhas if r.get('linha_id')]
+    return LinhaExtrato.objects.filter(pk__in=ids, excluida_em__isnull=False).exists()
+
+
 @transaction.atomic
 def criar(conta, arquivo, usuario, pdf_origem=None, *, referencia_origem=''):
     nome, formato, conteudo = leitura.upload(arquivo)
     sha = hashlib.sha256(conteudo).hexdigest()
-    anterior = LoteExtrato.objects.filter(conta=conta, sha256=sha, confirmado_em__isnull=False).first()
-    if anterior:
+    anterior = LoteExtrato.objects.filter(conta=conta, sha256=sha, confirmado_em__isnull=False).order_by('-confirmado_em').first()
+    if anterior and not _tem_retiradas(anterior):
         return anterior
     pdf_nome, pdf = '', None
     if pdf_origem:
@@ -299,8 +305,8 @@ def confirmar(lote, revisao, usuario):
     lote = LoteExtrato.objects.select_for_update().select_related('conta').get(pk=lote.pk)
     if lote.confirmado_em:
         return lote, False
-    existente = LoteExtrato.objects.filter(conta=lote.conta, sha256=lote.sha256, confirmado_em__isnull=False).first()
-    if existente:
+    existente = LoteExtrato.objects.filter(conta=lote.conta, sha256=lote.sha256, confirmado_em__isnull=False).order_by('-confirmado_em').first()
+    if existente and not _tem_retiradas(existente):
         return existente, False
     if lote.revisao != revisao:
         raise ValidationError('A prévia foi atualizada. Confira a revisão atual antes de confirmar.')
@@ -322,9 +328,11 @@ def confirmar(lote, revisao, usuario):
             repetidas += 1
         else:
             ident = r['id_legado']
-            if LinhaExtrato.objects.filter(conta=lote.conta, id_externo=ident).exists():
+            if LinhaExtrato.objects.filter(conta=lote.conta, id_externo=ident, excluida_em__isnull=True).exists():
                 ident = 'assistente:' + str(lote.pk) + ':' + str(r['numero'])
-            linha = LinhaExtrato(conta=lote.conta, data=r['data'], descricao=r['descricao'], valor=Decimal(r['valor']), id_externo=ident)
+            anterior_id = r.get('linha_id') if r['situacao'] == 'reativar' else None
+            linha = LinhaExtrato(conta=lote.conta, data=r['data'], descricao=r['descricao'], valor=Decimal(r['valor']),
+                                  id_externo=ident, importacao=lote, reimportada_de_id=anterior_id)
             linha._history_user = usuario
             linha.save()
             r['linha_id'] = linha.pk
@@ -332,6 +340,9 @@ def confirmar(lote, revisao, usuario):
         if r.get('identificador') and _identificador_confiavel(lote):
             alias, created = IdentidadeExtrato.objects.get_or_create(conta=lote.conta, identificador=r['identificador'],
                            defaults={'linha': linha, 'confiavel': lote.origem != 'manual'})
+            if not created and alias.linha_id != linha.pk and linha.reimportada_de_id == alias.linha_id:
+                alias.linha = linha
+                alias.save(update_fields=['linha'])
             if not created and alias.linha_id != linha.pk:
                 raise ValidationError('O identificador passou a pertencer a outra movimentação. Confira a prévia.')
             if not alias.confiavel and lote.origem != 'manual':

@@ -44,7 +44,8 @@ class LinhaExtratoAdmin(SimpleHistoryAdmin):
     """A ligação com o lançamento só nasce de "conciliar" e "criar lançamento" nas telas do extrato."""
 
     list_display = ('data', 'descricao', 'valor', 'conta', 'movimento', 'ignorada')
-    readonly_fields = ('conta', 'data', 'descricao', 'valor', 'id_externo', 'movimento')
+    readonly_fields = ('conta', 'data', 'descricao', 'valor', 'id_externo', 'movimento', 'importacao',
+                       'excluida_em', 'excluida_por', 'reimportada_de')
 
     def has_add_permission(self, request):
         return False

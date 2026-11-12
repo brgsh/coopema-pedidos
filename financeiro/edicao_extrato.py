@@ -21,13 +21,13 @@ def publico(linha):
     historico = []
     anterior = None
     for h in linha.history.select_related('history_user').order_by('history_id'):
-        valores = {'data': str(h.data), 'descricao': h.descricao, 'valor': str(h.valor), 'movimento': h.movimento_id, 'ignorada': h.ignorada}
+        valores = {'data': str(h.data), 'descricao': h.descricao, 'valor': str(h.valor), 'movimento': h.movimento_id, 'ignorada': h.ignorada, 'excluida_em': str(h.excluida_em or ''), 'importacao': str(h.importacao_id or ''), 'reimportada_de': h.reimportada_de_id}
         alteracoes = {k: {'antes': anterior[k], 'depois': v} for k, v in valores.items() if anterior is not None and anterior[k] != v}
         historico.append({'id': h.history_id, 'operador': str(h.history_user) if h.history_user else 'Sistema',
                           'quando': h.history_date.isoformat(), 'acao': h.history_change_reason or 'Registro', 'alteracoes': alteracoes})
         anterior = valores
     return {'id': linha.pk, 'data': str(linha.data), 'descricao': linha.descricao, 'valor': str(linha.valor),
-            'conta': str(linha.conta), 'movimento': linha.movimento_id, 'ignorada': linha.ignorada,
+            'excluida_em': str(linha.excluida_em or ''), 'conta': str(linha.conta), 'movimento': linha.movimento_id, 'ignorada': linha.ignorada,
             'versao_linha': extrato.versao_linha(linha),
             'original': {**original, 'data': str(original['data']), 'valor': str(original['valor'])}, 'historico': historico}
 
@@ -66,13 +66,14 @@ def _contribuicao(m, conta):
 
 
 def _plano(linha, dados):
+    extrato._conferir_versao(linha, None)
     data, descricao, valor = _valores(dados)
     desvincular = linha.movimento_id is not None and not _compativel(linha, data, valor)
     origens = Q(data=data, descricao=descricao, valor=valor) | Q(origem_preservada__data=data, origem_preservada__descricao=descricao, origem_preservada__valor=valor)
-    duplicadas = list(LinhaExtrato.objects.filter(origens, conta=linha.conta).exclude(pk=linha.pk).order_by('pk').values('id', 'data', 'descricao', 'valor', 'movimento_id', 'ignorada'))
+    duplicadas = list(LinhaExtrato.objects.filter(origens, conta=linha.conta, excluida_em__isnull=True).exclude(pk=linha.pk).order_by('pk').values('id', 'data', 'descricao', 'valor', 'movimento_id', 'ignorada'))
     for r in duplicadas:
         r['data'], r['valor'] = str(r['data']), str(r['valor'])
-    soma = LinhaExtrato.objects.filter(conta=linha.conta).aggregate(s=Sum('valor'))['s'] or Decimal('0')
+    soma = LinhaExtrato.objects.filter(conta=linha.conta, excluida_em__isnull=True).aggregate(s=Sum('valor'))['s'] or Decimal('0')
     contas = {linha.conta_id}
     movimento = linha.movimento
     if desvincular and movimento:

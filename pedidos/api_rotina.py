@@ -43,7 +43,7 @@ def primeira(user):
   return tarefa('Equipe e acessos','Consulta disponível','Confira as responsabilidades, a situação dos acessos e os cadastros de apoio da cooperativa.','Consultar equipe e acessos','/app/pedidos/cadastros/equipe/','Cadastro de equipe autorizado')
  if p=='tesoureiro' and pode(user,'financeiro.ver'):
   from financeiro.models import Movimento,LinhaExtrato
-  n=LinhaExtrato.objects.filter(movimento__isnull=True,ignorada=False).count()
+  n=LinhaExtrato.objects.filter(movimento__isnull=True,ignorada=False,excluida_em__isnull=True).count()
   if n:return tarefa('Conferir o extrato bancário','Aguardando conciliação',f'{n} linha(s) sem conciliação ou decisão de ignorar. Repasse e pagamento continuam em etapas separadas.','Abrir conciliação','/app/financeiro/extrato/','Linhas do extrato sem vínculo e não ignoradas')
   n=Movimento.objects.filter(cancelado=False,data_pagamento__isnull=True,tipo__in=['receita','despesa']).count()
   return tarefa('Movimentos a acompanhar','Em aberto' if n else 'Consulta disponível',f'{n} movimento(s) em aberto. Confira competência, vencimento, repasse e pagamento na origem.','Consultar financeiro','/app/financeiro/','Movimentos financeiros não cancelados e sem baixa')

@@ -115,3 +115,24 @@
 .estilo-b [data-modulo=fiscal] .task-table .cell-money { font-weight: 700; }
 .estilo-b [data-modulo=fiscal] .task-operation summary { color: var(--forest); }
 .estilo-b [data-modulo=fiscal] .task-table details { min-width: 190px; }
+
+/* Financeiro — indicadores, conciliação e importação de extratos. */
+.modelo-coopema.estilo-b .fin-nav { background: transparent; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 0 0 8px; margin-bottom: 14px; }
+.modelo-coopema.estilo-b .fin-nav a { font-size: 13px; border-radius: 8px; }
+.modelo-coopema.estilo-b .fin-indicadores > div { background: var(--paper); border: 1px solid var(--rule); border-top: 4px solid var(--primary); border-radius: 12px; padding: 14px 16px; }
+.modelo-coopema.estilo-b .fin-indicadores > .fin-atencao { border-top-color: var(--sun); }
+.modelo-coopema.estilo-b .fin-indicadores dd { font: 700 26px/1.2 var(--sans); }
+.modelo-coopema.estilo-b .fin-card { border-radius: 12px; padding: 16px; }
+.modelo-coopema.estilo-b .fin-tabela thead th { color: var(--dim); font-size: 12px; }
+.modelo-coopema.estilo-b .fin-tabela table { min-width: 650px; }
+.modelo-coopema.estilo-b .fin-tabela :is(th, td) { padding: 12px 14px; }
+@media(max-width:740px) {
+ .modelo-coopema.estilo-b :is(.fin-nav a, .fin-mais-filtros > summary, .fin-recolhivel > summary, .fin-botao-link) { min-height: 44px; }
+ .modelo-coopema.estilo-b .fin-indicadores dd { font-size: 24px; }
+ .modelo-coopema.estilo-b .fin-tabela table { display: table; width: max-content; min-width: 100%; }
+ .modelo-coopema.estilo-b .fin-tabela thead { display: table-header-group; position: static; width: auto; height: auto; clip-path: none; overflow: visible; }
+ .modelo-coopema.estilo-b .fin-tabela tbody { display: table-row-group; }
+ .modelo-coopema.estilo-b .fin-tabela tr { display: table-row; padding: 0; }
+ .modelo-coopema.estilo-b .fin-tabela :is(th, td) { display: table-cell; min-width: 100px; max-width: 280px; }
+ .modelo-coopema.estilo-b .fin-tabela td[data-label]::before { display: none; }
+}

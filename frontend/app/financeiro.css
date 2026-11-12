@@ -5,8 +5,8 @@
   flex-wrap: wrap;
   margin-block: 0 24px;
   padding: 12px;
-  background: #fff;
-  border: 1px solid #dbe5db;
+  background: var(--paper);
+  border: 1px solid var(--rule);
   border-radius: 12px;
 }
 .fin-nav-home, .fin-nav-grupo a {
@@ -15,7 +15,7 @@
   min-height: 40px;
   padding: 6px 10px;
   border-radius: 7px;
-  color: #254f3b;
+  color: var(--forest);
   font-size: 13px;
   font-weight: 650;
   text-decoration: none;
@@ -24,12 +24,12 @@
 .fin-nav-grupo {
   min-width: 0;
   padding-inline-start: 11px;
-  border-inline-start: 1px solid #dbe5db;
+  border-inline-start: 1px solid var(--rule);
 }
 .fin-nav-grupo > span {
   display: block;
   padding-inline: 10px;
-  color: #506458;
+  color: var(--dim);
   font-size: 12px;
   font-weight: 650;
 }
@@ -40,18 +40,18 @@
   margin: 0;
   padding: 0;
 }
-.fin-nav a:hover, .fin-nav a[aria-current="location"] { background: #e9f2e8; }
-.fin-nav a[aria-current="page"] { background: #23533d; color: #fff; }
+.fin-nav a:hover, .fin-nav a[aria-current="location"] { background: var(--mint); }
+.fin-nav a[aria-current="page"] { background: var(--mint); color: var(--forest); }
 
 .fin-cabecalho { margin-bottom: 17px; }
 .fin-tela {
-  --fin-tinta: #192d21;
-  --fin-suave: #4c6354;
-  --fin-linha: #dbe5db;
-  --fin-fundo: #f3f7f2;
-  --fin-verde: #22553b;
-  --fin-areia: #fff0e8;
-  --fin-alerta: #873d25;
+  --fin-tinta: var(--ink);
+  --fin-suave: var(--dim);
+  --fin-linha: var(--rule);
+  --fin-fundo: var(--base);
+  --fin-verde: var(--forest);
+  --fin-areia: var(--amber-bg);
+  --fin-alerta: var(--amber-ink);
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -61,7 +61,7 @@
 .fin-card {
   min-width: 0;
   padding: clamp(12px, 2vw, 20px);
-  background: #fff;
+  background: var(--paper);
   border: 1px solid var(--fin-linha);
   border-radius: 13px;
 }
@@ -94,12 +94,12 @@
 .fin-indicadores > div {
   min-width: 0;
   padding: clamp(12px, 1.6vw, 19px);
-  background: #fff;
+  background: var(--paper);
   border: 1px solid var(--fin-linha);
   border-radius: 11px;
 }
-.fin-indicadores > .fin-principal { background: #e7f1e7; border-color: #ccdccc; }
-.fin-indicadores > .fin-atencao { background: var(--fin-areia); border-color: #f0d5c6; }
+.fin-indicadores > .fin-principal { background: var(--mint); border-color: var(--rule); }
+.fin-indicadores > .fin-atencao { background: var(--fin-areia); border-color: var(--rule); }
 .fin-indicadores dt {
   color: var(--fin-suave);
   font-size: 13px;
@@ -163,7 +163,7 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.fin-tabela thead th { background: #edf4ec; color: var(--fin-tinta); }
+.fin-tabela thead th { background: var(--base); color: var(--fin-tinta); }
 .fin-tabela tbody tr:last-child > * { border-bottom: 0; }
 .fin-tabela tbody th { font-weight: 650; }
 .fin-tabela .fin-detalhe-linha > td { background: var(--fin-fundo); }
@@ -187,8 +187,8 @@
   max-width: 100%;
   padding: 3px 8px;
   border-radius: 14px;
-  color: #244c36;
-  background: #e5efe5;
+  color: var(--forest);
+  background: var(--mint);
   font-size: 12px;
   font-weight: 650;
 }
@@ -221,7 +221,7 @@
 }
 .fin-fila button > span { display: grid; min-width: 0; gap: 2px; }
 .fin-fila button > span:nth-child(2) { justify-items: end; }
-.fin-fila button[aria-pressed="true"] { background: #e5f0e5; border-color: #668d70; }
+.fin-fila button[aria-pressed="true"] { background: var(--mint); border-color: var(--primary); }
 .fin-comparacao { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .fin-comparacao > section {
   min-width: 0;
@@ -255,7 +255,7 @@
   padding: 3px;
   min-height: 28px;
 }
-.fin-botao-link[aria-pressed="true"] { background: #e5efe5; }
+.fin-botao-link[aria-pressed="true"] { background: var(--mint); }
 .fin-tela .task-operation .pedidos-form { margin: 0; border-radius: 0 0 9px 9px; }
 .fin-tela .task-operation { margin: 10px 0 0; }
 
@@ -268,7 +268,7 @@
 }
 @media (max-width: 600px) {
   .fin-nav { display: grid; padding: 7px; gap: 5px; }
-  .fin-nav-grupo { padding-inline-start: 0; padding-block-start: 5px; border: 0; border-top: 1px solid #dbe5db; }
+  .fin-nav-grupo { padding-inline-start: 0; padding-block-start: 5px; border: 0; border-top: 1px solid var(--rule); }
   .fin-nav-home, .fin-nav-grupo a { font-size: 12px; min-height: 37px; }
   .fin-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fin-comparacao { grid-template-columns: 1fr; }
@@ -289,13 +289,13 @@
 }
 
 .imp-extrato .imp-preparacao { display: grid; gap: 16px; min-width: 0; }
-.imp-extrato .imp-config { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 16px; border: 1px solid #dbe5db; border-radius: 10px; }
+.imp-extrato .imp-config { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--rule); border-radius: 10px; }
 .imp-extrato .imp-config legend { padding: 0 8px; font-weight: 700; }
 .imp-extrato .imp-config textarea, .imp-extrato .imp-config input, .imp-extrato .imp-config select { width: 100%; min-width: 0; }
-.imp-extrato .imp-config textarea { padding: 10px; font: inherit; border: 1px solid #a6b2a6; border-radius: 6px; }
+.imp-extrato .imp-config textarea { padding: 10px; font: inherit; border: 1px solid var(--field-border); border-radius: 6px; }
 .imp-extrato .imp-original { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
-.imp-extrato .imp-amostra { padding: 12px; background: #f3f7f2; border-radius: 8px; overflow-wrap: anywhere; }
-.imp-extrato .imp-revisar { padding: 16px; background: #f3f7f2; border: 1px solid #dbe5db; border-radius: 10px; }
+.imp-extrato .imp-amostra { padding: 12px; background: var(--base); border-radius: 8px; overflow-wrap: anywhere; }
+.imp-extrato .imp-revisar { padding: 16px; background: var(--base); border: 1px solid var(--rule); border-radius: 10px; }
 .imp-extrato .imp-revisar h4 { grid-column: 1/-1; margin: 0; }
 .imp-extrato .fin-tabela { max-height: 650px; overflow: auto; }
 .imp-extrato .fin-tabela th { min-width: 80px; }
@@ -311,7 +311,7 @@
 .imp-upload label { min-width: 0; flex: 1 1 240px; }
 .imp-upload input { width: 100%; }
 .imp-edicao { display: grid; gap: 14px; }
-.imp-edicao .imp-efeitos { display: grid; gap: 12px; background: #fff; padding: 14px; border: 1px solid #dbe5db; border-radius: 9px; }
+.imp-edicao .imp-efeitos { display: grid; gap: 12px; background: var(--paper); padding: 14px; border: 1px solid var(--rule); border-radius: 9px; }
 .imp-edicao .imp-identidade { overflow-wrap: anywhere; }
 .imp-edicao li { overflow-wrap: anywhere; }
 .imp-operacoes-linha { padding: 10px; }

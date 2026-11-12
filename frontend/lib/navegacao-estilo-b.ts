@@ -31,3 +31,24 @@ export function menuEstiloB(originais: Contexto['menu']): Contexto['menu'] {
   }
   return ordem.filter(titulo => grupos.has(titulo)).map(titulo => ({titulo, itens: grupos.get(titulo)!}));
 }
+
+export function atalhosEstiloB(ctx: Contexto): NonNullable<Contexto['mobile']> {
+  const originais = ctx.mobile || [{titulo: 'Início', href: '/app/', icone: 'inicio'}, {titulo: 'Menu', href: '#menu', icone: 'menu'}];
+  const itens = ctx.menu.flatMap(g => g.itens);
+  const menu = {titulo: 'Menu', href: '#menu', icone: 'menu'};
+  if (ctx.usuario.cooperado) {
+    const caderno = itens.find(i => i.href.startsWith('/app/caderno/portal/'));
+    return [{titulo: 'Início', href: '/app/', icone: 'inicio'}, ...(caderno ? [{...caderno, titulo: 'Caderno'}] : []), menu];
+  }
+  if (ctx.usuario.perfil === 'operador') {
+    const agenda = originais.find(i => i.href === '/app/trator/trator/');
+    const vistoria = ctx.permissoes.includes('trator.operar') ? [{titulo: 'Vistoria', href: '/app/trator/trator/vistoria/', icone: 'trator'}] : [];
+    return [...(agenda ? [agenda] : []), ...vistoria, menu];
+  }
+  const gestao = itens.find(i => i.href === '/app/gestao/');
+  if (gestao) {
+    const numeros = ctx.permissoes.includes('gerencial.financeiro') ? [{titulo: 'Números', href: '/app/gestao/numeros/', icone: 'financeiro'}] : [];
+    return [{...gestao, titulo: 'Pendências'}, ...numeros, menu];
+  }
+  return originais;
+}

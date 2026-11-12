@@ -2,7 +2,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api, Contexto, ErroAPI } from '../lib/contracts';
 import Recibos from './recibos';
-import {menuEstiloB} from '../lib/navegacao-estilo-b';
+import {atalhosEstiloB, menuEstiloB} from '../lib/navegacao-estilo-b';
 import Pedidos from './pedidos';
 import Fornecimentos from './fornecimentos';
 import Dominios from './dominios';
@@ -117,16 +117,16 @@ export default function Workspace({ recibos = false, login = false, senha = fals
   const todos=ctx.menu.flatMap(g=>g.itens),exato=todos.filter(i=>i.href!=='/app/'&&path.startsWith(i.href.split('?')[0])).sort((a,b)=>b.href.length-a.href.length)[0]?.href;
   const cadastroAberto=path.startsWith('/app/pedidos/cadastros/')&&!path.startsWith('/app/pedidos/cadastros/equipe/')||path.startsWith('/app/administracao/');
   const selecionado=exato||(cadastroAberto?todos.find(i=>i.href==='/app/cadastros/')?.href:todos.find(i=>i.href!=='/app/'&&i.href.split('/')[2]===path.split('/')[2])?.href);
-  const mobileSelecionado=(ctx.mobile||[]).filter(i=>i.href!=='#menu'&&(i.href==='/app/'?(path==='/app/'||path==='/app'):path.startsWith(i.href.split('?')[0]))&&(!i.href.includes('?')||location.search==='?'+i.href.split('?')[1])).sort((a,b)=>b.href.length-a.href.length)[0]?.href;
+  const mobileSelecionado=(atalhosEstiloB(ctx)||[]).filter(i=>i.href!=='#menu'&&(i.href==='/app/'?(path==='/app/'||path==='/app'):path.startsWith(i.href.split('?')[0]))&&(!i.href.includes('?')||location.search==='?'+i.href.split('?')[1])).sort((a,b)=>b.href.length-a.href.length)[0]?.href;
   const grupo=ctx.menu.find(g=>g.itens.some(i=>i.href===selecionado));
-  const navegacao=ctx.mobile||[{titulo:'Início',href:'/app/',icone:'inicio'},{titulo:'Menu',href:'#menu',icone:'menu'}];
+  const navegacao=atalhosEstiloB(ctx)||[{titulo:'Início',href:'/app/',icone:'inicio'},{titulo:'Menu',href:'#menu',icone:'menu'}];
   const expirar=()=>{setCtx(null);setAnonimo(true);carregar();};
   return <div className="workspace conferencia-exata modelo-coopema estilo-b" data-layout="conferencia-integral-v1" data-interface="layout-aprovado-v1">
     <a href="#conteudo" className="skip">Pular para o conteúdo</a>
     {menu&&estreita&&<button className="nav-backdrop" onClick={fecharMenu} aria-label="Fechar menu" tabIndex={-1}/>}
     <aside ref={painel} className={'sidebar '+(menu?'aberto':'')} id="menu-principal" role={menu&&estreita?'dialog':undefined} aria-modal={menu&&estreita?true:undefined} aria-label="Menu principal">
       <div className="nav-brand"><a className="brand" href="/app/"><img src="/static/pedidos/marca-estilo-b.jpg" alt="" width="58" height="35"/><span className="marca-textos"><strong>COOPEMA</strong><small>O pequeno produtor unido é mais forte.</small></span></a><button className="nav-close" onClick={fecharMenu}>Fechar menu <span aria-hidden="true">×</span></button></div>
-      <nav id="navegacao" aria-label="Tarefas da cooperativa">{menuEstiloB(ctx.menu).map(g=><section key={g.titulo}><h2>{g.titulo}</h2>{g.itens.map(i=><a key={i.href} href={i.href} aria-current={(i.href.startsWith('/app/recibos/?')?path==='/app/recibos/'&&i.href.endsWith('='+etapaRecibos):i.href===(selecionado||(path==='/app/'||path==='/app'?'/app/':null)))?'page':undefined}>{['pedidos','entregas','documentos','cooperados','trator'].includes(i.icone||'')?<Sinal nome={i.href==='/app/recibos/'?'receipt-text':({pedidos:'shopping-basket',entregas:'handshake',documentos:'file-text',cooperados:'users',trator:'tractor'} as Record<string,string>)[i.icone||'']}/>:<Icone nome={i.icone}/>}<span>{i.titulo}</span>{i.interface==='atual'&&<span className="sr-only"> — interface anterior</span>}</a>)}</section>)}</nav>
+      <nav id="navegacao" aria-label="Tarefas da cooperativa">{menuEstiloB(ctx.menu).map(g=><section key={g.titulo}><h2>{g.titulo}</h2>{g.itens.map(i=><a key={i.href} href={i.href} aria-current={(i.href.startsWith('/app/recibos/?')?path==='/app/recibos/'&&i.href.endsWith('='+etapaRecibos):i.href===(selecionado||(path==='/app/'||path==='/app'?'/app/':null)))?'page':undefined}><span>{i.titulo}</span>{i.interface==='atual'&&<span className="sr-only"> — interface anterior</span>}</a>)}</section>)}</nav>
       <div className="sidebar-foot"><a href="/app/conta/"><Icone nome="conta"/>Minha conta</a><p>Cultivando cooperação.<br/>Organizando o dia a dia.</p></div>
     </aside>
     <div className="content" inert={menu&&estreita?true:undefined}><header className="topbar">

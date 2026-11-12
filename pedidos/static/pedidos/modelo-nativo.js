@@ -11,3 +11,13 @@
  }
  document.querySelectorAll('.tabela,.results').forEach(function(t){t.tabIndex=0;t.setAttribute('role','region');if(!t.hasAttribute('aria-label'))t.setAttribute('aria-label','Tabela: '+(document.querySelector('h1')?.textContent||'dados da página').trim());});
 })();
+
+/* O menu da conta usa a mesma navegação por teclado do shell Next. */
+document.querySelectorAll('.usuario-menu').forEach(function(menu) {
+ menu.addEventListener('keydown', function(evento) {
+  if (evento.key === 'Escape') {
+   menu.open = false;
+   menu.querySelector('summary')?.focus();
+  }
+ });
+});

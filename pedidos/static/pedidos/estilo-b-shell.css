@@ -66,3 +66,23 @@
   .modelo-coopema.estilo-b :is(.sidebar, .menu-lateral, .topbar, .topo, footer, .rodape-nativo) { display: none; }
   .modelo-coopema.estilo-b :is(.main, .conteudo-nativo) { padding: 0; }
 }
+
+.modelo-coopema.estilo-b.sem-sessao { display: block; }
+.modelo-coopema.estilo-b .menu a:focus-visible,
+.modelo-coopema.estilo-b .sidebar #navegacao a:focus-visible { outline-color: var(--sun); }
+
+.modelo-coopema.estilo-b :is(.main, .conteudo-nativo) { margin: 0; width: 100%; max-width: none; min-height: 0; align-self: stretch; }
+.modelo-coopema.estilo-b :is(.sidebar #navegacao, .menu) svg { width: 16px; height: 16px; flex: none; }
+
+@media(max-width:740px) {
+  .modelo-coopema.estilo-b a { min-height: 44px; }
+  .modelo-coopema.estilo-b :is(.breadcrumb a, .extra-actions a, .acompanhamento a) { display: inline-flex; align-items: center; }
+}
+.modelo-coopema.estilo-b .sidebar-foot a { border: 0; border-radius: 0; padding: 0; }
+@media(max-width:740px) {
+  .modelo-coopema.estilo-b a { display: inline-flex; align-items: center; }
+  .modelo-coopema.estilo-b .breadcrumb { align-items: center; }
+}
+@media(max-width:740px) {
+  .modelo-coopema.estilo-b :is(a, button, .button, .btn, summary) { min-height: 44px; }
+}

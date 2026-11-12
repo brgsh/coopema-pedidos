@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="{% static 'pedidos/modelo-global.css' %}">
   <link rel="stylesheet" href="{% static 'pedidos/modelo-nativo.css' %}">
   <link rel="stylesheet" href="{% static 'pedidos/estilo-b-shell.css' %}">
+  {% block estilos_adicionais %}{% endblock %}
   <link rel="manifest" href="{% url 'manifesto' %}">
   <link rel="icon" type="image/png" sizes="192x192" href="{% static 'pedidos/icone-192.png' %}">
   <link rel="apple-touch-icon" href="{% static 'pedidos/apple-touch-icon.png' %}">
@@ -36,7 +37,7 @@
  <div class="marca-lateral"><a class="brand" href="{% url 'inicio' %}"><img src="{% static 'pedidos/marca-estilo-b.jpg' %}" alt="" width="58" height="35"><span class="marca-textos"><strong>COOPEMA</strong><small>O pequeno produtor unido é mais forte.</small></span></a></div>
  <button type="button" class="menu-fechar">Fechar menu ×</button>
  <nav class="menu" id="menu" aria-label="Tarefas da cooperativa">
- {% for grupo in layout.grupos|grupos_estilo_b %}<section><h2>{{ grupo.titulo }}</h2>{% for item in grupo.itens %}<a href="{{ item.href }}" {% if item.ativo %}class="ativo" aria-current="page"{% endif %}><span aria-hidden="true" class="sinal-menu">{% include 'pedidos/marca-menu.html' %}</span>{{ item.titulo }}</a>{% endfor %}</section>{% endfor %}
+ {% for grupo in layout.grupos|grupos_estilo_b %}<section><h2>{{ grupo.titulo }}</h2>{% for item in grupo.itens %}<a href="{{ item.href }}" {% if item.ativo %}class="ativo" aria-current="page"{% endif %}>{{ item.titulo }}</a>{% endfor %}</section>{% endfor %}
  </nav>
  <div class="menu-rodape"><a href="/app/conta/">Minha conta</a><p>Cultivando cooperação.<br>Organizando o dia a dia.</p></div>
 </aside>
@@ -46,7 +47,8 @@
   {% block content %}{% endblock %}
 </main>
 <footer class="rodape-nativo">COOPEMA · Cooperativa dos Pequenos Produtores de Morungava</footer>
-{% if user.is_authenticated %}<nav class="atalhos-modelo" aria-label="Atalhos da rotina">{% for item in layout.mobile %}{% if item.href == '#menu' %}<button type="button" class="abrir-menu" aria-expanded="false" aria-controls="menu">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></button>{% else %}<a href="{{ item.href }}">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></a>{% endif %}{% endfor %}</nav>{% endif %}
+{% atalhos_estilo_b layout.mobile as atalhos %}
+{% if user.is_authenticated %}<nav class="atalhos-modelo" aria-label="Atalhos da rotina">{% for item in atalhos %}{% if item.href == '#menu' %}<button type="button" class="abrir-menu" aria-expanded="false" aria-controls="menu">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></button>{% else %}<a href="{{ item.href }}">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></a>{% endif %}{% endfor %}</nav>{% endif %}
 <script src="{% static 'pedidos/modelo-nativo.js' %}"></script>
 {% if user.is_staff or perfil_usuario == 'cooperado' %}<script src="{% static 'pedidos/fila-nucleo.js' %}"></script><script src="{% static 'pedidos/fila.js' %}"></script>{% endif %}
 <script src="{% static 'pedidos/app.js' %}"></script>

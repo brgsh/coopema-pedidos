@@ -177,3 +177,14 @@
 .modelo-coopema.estilo-b.acesso-modelo form button { width: 100%; }
 .modelo-coopema.estilo-b.acesso-modelo :is(footer, .ambiente) { text-align: center; padding: 14px 0; color: var(--dim); font-size: 12px; }
 @media(max-width:740px) { .modelo-coopema.estilo-b.acesso-modelo { margin-block: 24px; } }
+
+/* Gestão — indicadores com origem, prioridade e período. */
+.modelo-coopema.estilo-b .gestao-mata .indicators { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 10px; }
+.modelo-coopema.estilo-b .gestao-mata .pendencia { border-left: 4px solid var(--primary); }
+.modelo-coopema.estilo-b .gestao-mata .pendencia.urgente { border-left-color: var(--danger); }
+.modelo-coopema.estilo-b .gestao-mata .pendencia.atencao { border-left-color: var(--sun); }
+.modelo-coopema.estilo-b.admin-coopema { font-family: var(--sans); }
+.modelo-coopema.estilo-b.admin-coopema #content > h1 { font: 700 30px/1.12 var(--sans); padding: 22px 26px; border-radius: 12px; }
+.modelo-coopema.estilo-b.admin-coopema #branding .marca-publica { display: flex; align-items: center; gap: 10px; font-family: var(--marca-fonte); }
+.modelo-coopema.estilo-b.admin-coopema #branding img { border-radius: 8px; }
+.modelo-coopema.estilo-b.admin-coopema #result_list { font-size: 14px; }

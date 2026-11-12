@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}{% load static %}
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | COOPEMA{% endblock %}
-{% block bodyclass %}{{ block.super }} modelo-coopema admin-coopema{% endblock %}
-{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'pedidos/fontes.css' %}"><link rel="stylesheet" href="{% static 'pedidos/modelo-global.css' %}"><link rel="stylesheet" href="{% static 'pedidos/modelo-admin.css' %}">{% endblock %}
-{% block branding %}<a class="marca-publica" href="{% url 'admin:index' %}"><span class="conferencia-marca">{% include 'pedidos/marca.html' %}</span><span class="marca-nome">COOPEMA<small>Administração</small></span></a>{% endblock %}
+{% block bodyclass %}{{ block.super }} modelo-coopema admin-coopema estilo-b{% endblock %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'pedidos/fontes.css' %}"><link rel="stylesheet" href="{% static 'pedidos/modelo-global.css' %}"><link rel="stylesheet" href="{% static 'pedidos/modelo-admin.css' %}"><link rel="stylesheet" href="{% static 'pedidos/estilo-b-modulos.css' %}">{% endblock %}
+{% block branding %}<a class="marca-publica" href="{% url 'admin:index' %}"><img class="marca-acesso" src="{% static 'pedidos/marca-estilo-b.jpg' %}" width="58" height="35" alt=""><span class="marca-nome">COOPEMA<small>Administração</small></span></a>{% endblock %}
 {% block nav-global %}{% endblock %}
 {% block extrabody %}{{ block.super }}<script src="{% static 'pedidos/modelo-nativo.js' %}"></script>{% endblock %}

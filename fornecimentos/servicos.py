@@ -300,13 +300,58 @@ def _partes_iguais(quantidade, n):
     return partes
 
 
+def _distribuir(quantidade, candidatos):
+    """
+    {cooperado_id: parte} e avisos. Com previsão de colheita no caderno: partes iguais, mas ninguém passa do que tem
+    previsto; o que um não comporta vai para os outros (de novo em partes iguais). O que passa da previsão de todos
+    vai para quem não registra esse produto no caderno; sem ninguém assim, fica sem produtor, com aviso. Se nenhum
+    comprometido tem o produto no caderno, é a regra de antes: partes iguais entre todos.
+    A ordem dos candidatos (quem recebeu menos no ano primeiro) decide quem fica com a sobra da divisão.
+    """
+    partes = {c['cooperado'].pk: ZERO for c in candidatos}
+    com_caderno = [c for c in candidatos if c['previsto'] is not None]
+    sem_caderno = [c for c in candidatos if c['previsto'] is None]
+    if not com_caderno:
+        for c, parte in zip(candidatos, _partes_iguais(quantidade, len(candidatos))):
+            partes[c['cooperado'].pk] = parte
+        return partes, []
+    avisos, restante = [], quantidade
+    ativos = [c for c in com_caderno if c['previsto'] > 0]
+    while restante > 0 and ativos:
+        usado, seguem = ZERO, []
+        for c, parte in zip(ativos, _partes_iguais(restante, len(ativos))):
+            pk = c['cooperado'].pk
+            dar = min(parte, c['previsto'] - partes[pk])
+            partes[pk] += dar
+            usado += dar
+            if partes[pk] < c['previsto']:
+                seguem.append(c)
+        if usado <= 0:
+            break
+        restante -= usado
+        ativos = seguem
+    if restante > 0 and sem_caderno:
+        for c, parte in zip(sem_caderno, _partes_iguais(restante, len(sem_caderno))):
+            partes[c['cooperado'].pk] += parte
+        avisos.append(f'{restante.normalize():f} acima da previsão de colheita: dividido entre quem não registra o produto no '
+                      'caderno.')
+    elif restante > 0:
+        avisos.append(f'{restante.normalize():f} acima da previsão de colheita dos comprometidos: fica sem produtor '
+                      '(distribua à mão, confirmando com quem tiver).')
+    sem_colheita = [str(c['cooperado']) for c in com_caderno if c['previsto'] <= 0]
+    if sem_colheita:
+        avisos.append('Sem colheita prevista para esta entrega no caderno: ' + ', '.join(sem_colheita) + '.')
+    return partes, avisos
+
+
 def propor_rateio(entrega, programa, produto, quantidade):
     """
-    Divide `quantidade` em partes iguais entre os cooperados ativos que se comprometeram com o produto
-    no programa. A sobra da divisão vai para quem recebeu menos deste produto no ano. Quem não tem preço
-    de tabela ou estouraria um limite que bloqueia fica de fora.
-    Retorna (linhas [{cooperado, quantidade, avisos}], avisos gerais).
+    Divide `quantidade` entre os cooperados ativos que se comprometeram com o produto no programa: partes iguais,
+    limitadas pela previsão de colheita de cada um no caderno de campo (ver _distribuir). A sobra da divisão vai
+    para quem recebeu menos deste produto no ano. Quem não tem preço de tabela ou estouraria um limite que bloqueia
+    fica de fora. Retorna (linhas [{cooperado, quantidade, previsto, avisos}], avisos gerais).
     """
+    from caderno.servicos import previsto_por_cooperado
     avisos = []
     candidatos = []
     compromissos = (Compromisso.objects.filter(programa=programa, produto=produto, cooperado__situacao='ativo')
@@ -322,13 +367,18 @@ def propor_rateio(entrega, programa, produto, quantidade):
     if not candidatos:
         return [], avisos + [f'Nenhum cooperado ativo se comprometeu a entregar {produto} no {programa}.']
     candidatos.sort(key=lambda c: (c['recebido'], c['cooperado'].nome))
+    previstos = previsto_por_cooperado(produto, entrega, [c['cooperado'] for c in candidatos])
+    for c in candidatos:
+        c['previsto'] = previstos.get(c['cooperado'].pk)
 
     while candidatos:
         linhas = []
         bloqueado = None
-        for candidato, parte in zip(candidatos, _partes_iguais(quantidade, len(candidatos))):
+        partes, avisos_divisao = _distribuir(quantidade, candidatos)
+        for candidato in candidatos:
+            parte = partes[candidato['cooperado'].pk]
             linha = {'cooperado': candidato['cooperado'], 'quantidade': parte, 'avisos': [],
-                     'recebido': candidato['recebido']}
+                     'recebido': candidato['recebido'], 'previsto': candidato['previsto']}
             if parte > 0:
                 simulado = Fornecimento(cooperado=candidato['cooperado'], unidade=candidato['unidade'], produto=produto,
                                         programa=programa, data_entrega=entrega, quantidade_solicitada=parte,
@@ -341,7 +391,7 @@ def propor_rateio(entrega, programa, produto, quantidade):
                     break
             linhas.append(linha)
         if bloqueado is None:
-            return linhas, avisos
+            return linhas, avisos + avisos_divisao
         candidatos.remove(bloqueado)
     return [], avisos + ['Todos os comprometidos passariam do limite.']
 

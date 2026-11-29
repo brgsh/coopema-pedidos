@@ -18,7 +18,7 @@ class ConfiguracaoForm(forms.ModelForm):
 
     class Meta:
         model = Configuracao
-        exclude = ['ncm_historico']
+        exclude = ['ncm_historico', 'contingencia_inicio', 'contingencia_justificativa']  # contingência: ação própria
 
 
 class RegraForm(forms.ModelForm):

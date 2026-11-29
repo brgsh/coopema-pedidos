@@ -344,3 +344,38 @@ def registro_ja_recebido(chave):
         if achado:
             return achado
     return None
+
+
+# ─── Previsão por produtor (para o rateio dos pedidos) ───────────────────────
+
+JANELA_ENTREGA = 7  # dias de colheita que servem a uma entrega: os 7 dias que terminam no dia da entrega
+
+
+def previsto_por_cooperado(produto, data, cooperados, janela=JANELA_ENTREGA):
+    """
+    {cooperado_id: quantidade prevista ou None}. Quanto cada um deve colher de `produto` nos dias que servem à entrega
+    de `data` (a produção do ciclo dividida igualmente pelos dias de colheita, como na previsão semanal), menos o que
+    ele já tem para entregar desse produto nesses dias. None = o cooperado não tem ciclo ativo desse produto com
+    previsão (não usa o caderno para ele); 0 = tem, mas nada a colher nesses dias.
+    """
+    from fornecimentos.models import Fornecimento
+    de_janela, ate_janela = data - timedelta(days=janela - 1), data
+    ids = [c.pk for c in cooperados]
+    previsto = {pk: None for pk in ids}
+    ciclos = (Ciclo.objects.filter(cooperado_id__in=ids, status__in=Ciclo.ATIVOS, cultura__produto=produto)
+              .select_related('cultura'))
+    for ciclo in ciclos:
+        producao = ciclo.producao_prevista()
+        if producao is None:
+            continue
+        de, ate = ciclo.colheita_prevista()
+        dias = (ate - de).days + 1
+        cobertos = max(0, (min(ate, ate_janela) - max(de, de_janela)).days + 1)
+        previsto[ciclo.cooperado_id] = (previsto[ciclo.cooperado_id] or ZERO) + producao * cobertos / dias
+    comprometido = defaultdict(lambda: ZERO)
+    for f in (Fornecimento.objects.filter(cooperado_id__in=ids, produto=produto,
+                                          data_entrega__range=(de_janela, ate_janela))
+              .exclude(status__in=(Fornecimento.RECUSADO, Fornecimento.CANCELADO))):
+        comprometido[f.cooperado_id] += f.quantidade() or ZERO
+    return {pk: (None if v is None else max(ZERO, (v - comprometido[pk]).quantize(Decimal('0.01'))))
+            for pk, v in previsto.items()}

@@ -53,11 +53,13 @@ def contexto_oficial(conexao, servico, nota):
     r = getattr(conexao, 'ultimo_recebimento', None)
     exigir(type(r) is sefaz.RecebimentoOficial and r.servico == servico and r.ambiente == nota.ambiente,
            'Ausência de contexto de recepção oficial.')
-    exigir(r.origem == sefaz.SERVIDORES[nota.ambiente] + sefaz.SERVICOS[servico][0], 'Origem oficial divergente.')
+    exigir(r.origem == conexao.servidores[nota.ambiente] + conexao.servicos[servico][0]
+           and r.origem in sefaz.origens_oficiais(nota.ambiente, servico), 'Origem oficial divergente.')
     exigir(-5 <= (timezone.now() - r.instante).total_seconds() <= 120, 'Contexto de recepção expirado.')
     return {'servico': servico, 'ambiente': r.ambiente, 'origem': r.origem,
             'recebida_em': r.instante.isoformat(), 'resposta_base64': base64.b64encode(r.bruto).decode(),
-            'resposta_sha256': hashlib.sha256(r.bruto).hexdigest(), 'tls': 'ICP-Brasil/hostname/mTLS',
+            'resposta_sha256': hashlib.sha256(r.bruto).hexdigest(),
+            'tls': 'ICP-Brasil/hostname/mTLS' if conexao.autorizador == sefaz.RS else 'GlobalSign R46 (SVC-AN)/hostname/mTLS',
             'chave': nota.chave, 'documento_hash': hash_documento(nota), 'versao': 1}
 
 
@@ -125,7 +127,7 @@ def prova_atual(nota, agora=None):
     exigir(d.get('documento_hash') == captura.documento_hash == hash_documento(nota),
            'Documento/cadastro mudou após consulta: conferir e consultar novamente.')
     exigir(d.get('servico') == 'consulta' and d.get('chave') == nota.chave and d.get('ambiente') == nota.ambiente
-           and d.get('origem') == sefaz.SERVIDORES[nota.ambiente] + sefaz.SERVICOS['consulta'][0], 'Origem da evidência inválida.')
+           and d.get('origem') in sefaz.origens_oficiais(nota.ambiente, 'consulta'), 'Origem da evidência inválida.')
     instante = timezone.datetime.fromisoformat(d['recebida_em'])
     exigir(instante == captura.recebida_em and timedelta(seconds=-5) <= agora - instante <= FRESCOR,
            'Consulta com mais de 15 minutos: fiscal deve atualizar a situação antes de nova emissão.')

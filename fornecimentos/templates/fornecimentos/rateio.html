@@ -24,13 +24,14 @@
   {% if linha.rateio %}
   <div class="card card-tabela tabela">
     <table>
-      <thead><tr><th>Cooperado</th><th class="num so-largo">Já recebeu no ano</th><th class="num">Quantidade ({{ linha.unidade }})</th></tr></thead>
+      <thead><tr><th>Cooperado</th><th class="num so-largo">Já recebeu no ano</th><th class="num">Colheita prevista</th><th class="num">Quantidade ({{ linha.unidade }})</th></tr></thead>
       <tbody>
         {% for r in linha.rateio %}
         <tr>
           <td><label for="q_{{ linha.produto_id }}_{{ r.cooperado.pk }}"><strong>{{ r.cooperado }}</strong></label>
             {% for aviso in r.avisos %}<br><span class="discreto" style="color:var(--amarelo);">{{ aviso }}</span>{% endfor %}</td>
           <td class="num so-largo discreto">{{ r.recebido|qtd }}</td>
+          <td class="num discreto">{% if r.previsto is None %}sem caderno{% else %}{{ r.previsto|qtd }}{% endif %}</td>
           <td class="num"><input id="q_{{ linha.produto_id }}_{{ r.cooperado.pk }}" name="q_{{ linha.produto_id }}_{{ r.cooperado.pk }}"
             value="{% if r.digitado is not None %}{{ r.digitado }}{% else %}{{ r.quantidade|qtd_campo }}{% endif %}" inputmode="decimal" style="max-width:110px; text-align:right;"></td>
         </tr>

@@ -13,6 +13,7 @@ urlpatterns = [
     path('notas/<int:nota_id>/cce/<int:sequencia>/xml/', views.xml, name='fiscal_xml_cce'),
     path('notas/<int:nota_id>/danfe.pdf', views.danfe, name='fiscal_danfe'),
     path('notas/testar-conexao/', views.testar_conexao, name='fiscal_testar_conexao'),
+    path('notas/contingencia/', views.contingencia, name='fiscal_contingencia'),
     path('notas/inutilizacoes/', views.inutilizacoes, name='fiscal_inutilizacoes'),
     path('notas/inutilizacoes/<int:inutilizacao_id>/xml/', views.xml_inutilizacao, name='fiscal_xml_inutilizacao'),
     path('notas/cadastros/', views.cadastros, name='fiscal_cadastros'),

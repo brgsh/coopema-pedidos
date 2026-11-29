@@ -383,10 +383,15 @@ def montar(nota, *, cnpj, razao_social, configuracao=None):
                        ('mod', MODELO), ('serie', nota.serie), ('nNF', nota.numero),
                        ('dhEmi', emissao.isoformat(timespec='seconds')), ('tpNF', nota.tipo),
                        ('idDest', 2 if interestadual else 1), ('cMunFG', cfg.codigo_municipio), ('tpImp', 1),
-                       ('tpEmis', 1), ('cDV', nota.chave[-1]), ('tpAmb', nota.ambiente), ('finNFe', regra.finalidade),
+                       ('tpEmis', nota.tipo_emissao), ('cDV', nota.chave[-1]), ('tpAmb', nota.ambiente), ('finNFe', regra.finalidade),
                        ('indFinal', 1 if regra.consumidor_final else 0), ('indPres', 9), ('indIntermed', 0),
                        ('procEmi', 0), ('verProc', VERSAO_SISTEMA)):
         _sub(ide, tag, valor)
+    if nota.tipo_emissao == 6:  # contingência SVC-AN: quando entrou e por quê (MOC, grupo B, campos B28/B29)
+        if not cfg.contingencia_inicio or len((cfg.contingencia_justificativa or '').strip()) < 15:
+            raise ValidationError('Contingência sem data de entrada ou sem motivo (mínimo 15 letras).')
+        _sub(ide, 'dhCont', timezone.localtime(cfg.contingencia_inicio).isoformat(timespec='seconds'))
+        _sub(ide, 'xJust', _texto(cfg.contingencia_justificativa, 256))
     for ref in nota.lista_de_referencias():
         _sub(_sub(ide, 'NFref'), 'refNFe', ref)
     for ref in nota.referencias_produtor.all():
@@ -597,8 +602,10 @@ def preparar(nota, usuario=None, *, certificado=None, cnpj=None, razao_social=No
         nota.ambiente = cfg.ambiente if nota.status == Nota.RASCUNHO else nota.ambiente
         nota.emissao = timezone.now()
         nota.codigo_numerico = nota.codigo_numerico or _codigo_numerico(nota.numero)
+        nota.tipo_emissao = 6 if cfg.contingencia_inicio else 1
         nota.chave = chave_de_acesso(uf=cfg.uf, emissao=timezone.localtime(nota.emissao), cnpj=cnpj, serie=nota.serie,
-                                     numero=nota.numero, codigo_numerico=nota.codigo_numerico)
+                                     numero=nota.numero, codigo_numerico=nota.codigo_numerico,
+                                     tipo_emissao=nota.tipo_emissao)
         raiz = montar(nota, cnpj=cnpj, razao_social=razao_social, configuracao=cfg)
         # Valida o XML relido do texto: é exatamente o que vai para a SEFAZ.
         assinada = etree.fromstring(para_texto(assinar(raiz, certificado)).encode())

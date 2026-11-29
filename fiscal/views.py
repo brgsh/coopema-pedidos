@@ -193,6 +193,11 @@ def nota(request, nota_id):
             elif acao == 'carta':
                 carta = sefaz.carta_correcao(n, request.POST.get('texto'), request.user)
                 messages.success(request, f'Carta de correção {carta.sequencia} registrada: protocolo {carta.protocolo}.')
+            elif acao == 'reassinar':
+                n = sefaz.reabrir_para_assinar(n, request.user)
+                nfe.preparar(n, request.user)
+                messages.success(request, f'Nota {n.numero} assinada de novo ({n.get_tipo_emissao_display()}). '
+                                          f'Chave {n.chave}.')
             elif acao == 'email':
                 from . import envio
                 r = envio.enviar(n, request.user, request.POST.get('para'))
@@ -272,12 +277,31 @@ def xml(request, nota_id, qual='nfe', sequencia=None):
 @requer('fiscal.emitir')
 @require_POST
 def testar_conexao(request):
+    autorizador = sefaz.SVC_AN if request.POST.get('autorizador') == sefaz.SVC_AN else sefaz.RS
+    nome = 'SEFAZ-RS' if autorizador == sefaz.RS else 'Contingência SVC-AN'
     try:
-        codigo, mensagem = sefaz.status_servico()
+        codigo, mensagem = sefaz.status_servico(autorizador=autorizador)
     except ValidationError as erro:
         _mensagens(request, erro)
     else:
-        (messages.success if codigo == '107' else messages.warning)(request, f'SEFAZ-RS respondeu: {codigo} — {mensagem}')
+        (messages.success if codigo == '107' else messages.warning)(request, f'{nome} respondeu: {codigo} — {mensagem}')
+    return redirect('fiscal_configuracao')
+
+
+@requer('fiscal.configurar')
+@require_POST
+def contingencia(request):
+    """Liga/desliga a emissão pela SVC-AN. Cada mudança fica no histórico da configuração."""
+    try:
+        if request.POST.get('acao') == 'entrar':
+            sefaz.entrar_em_contingencia(request.POST.get('justificativa'), request.user)
+            messages.warning(request, 'Contingência SVC-AN ligada: as próximas notas assinadas saem pela SVC-AN. '
+                                      'Notas já assinadas e não transmitidas: "Assinar de novo".')
+        else:
+            sefaz.sair_da_contingencia(request.user)
+            messages.success(request, 'Contingência encerrada: as notas voltam a sair pela SEFAZ-RS.')
+    except ValidationError as erro:
+        _mensagens(request, erro)
     return redirect('fiscal_configuracao')
 
 

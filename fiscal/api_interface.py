@@ -38,6 +38,8 @@ def construir(request,match,c):
             for i in c['itens']:nota('Retirar item '+str(i.pk),[oculto('item',i.pk)],'remover')
             for r in c['referencias_produtor']:nota('Retirar referência '+str(r.pk),[oculto('referencia',r.pk)],'nfp_remover')
             nota('Numerar, assinar e validar',a='preparar',e='Esta ação reserva numeração e gera XML assinado. Não transmite por leitura ou prévia.')
+        if can and n.status==Nota.PRONTA and n.transmitida_em is None and (n.tipo_emissao==6)!=bool(Configuracao.atual().contingencia_inicio):
+            nota('Assinar de novo '+('em contingência (SVC-AN)' if Configuracao.atual().contingencia_inicio else 'para a SEFAZ-RS'),a='reassinar',e='A nota nunca foi transmitida: mesmo número, nova chave com o tipo de emissão atual.')
         if can and n.status==Nota.PRONTA:nota('Transmitir nota'+(' novamente' if n.transmitida_em else ''),a='transmitir',e='Transmissão é ação explícita. Após resposta incerta o serviço consulta e reconcilia antes de reenviar.')
         if can and n.chave:nota('Consultar situação da nota',a='consultar',e='A consulta é explícita e pode recuperar autorização e seu efeito financeiro nativo.')
         if can and n.cancelavel():nota('Cancelar nota',[campo('justificativa','Justificativa',tipo='textarea',obrigatorio=True)],'cancelar',e='Cancelamento fiscal e efeito financeiro nativo; não apaga XML autorizado.')
@@ -67,6 +69,10 @@ def construir(request,match,c):
     if name=='fiscal_configuracao':
         if config:add('Salvar configuração',esquema(c['form']))
         if can:add('Testar conexão explicitamente',u=P+'notas/testar-conexao/',e='Consulta de status do ambiente fiscal selecionado. Esta ação acessa a SEFAZ e exige permissão.')
+        if can:add('Testar conexão com a contingência SVC-AN',[oculto('autorizador','svc-an')],u=P+'notas/testar-conexao/',e='Consulta de status da SVC-AN (Ambiente Nacional), sem efeito fiscal.')
+        cfg=Configuracao.atual()
+        if config and not cfg.contingencia_inicio:add('Ligar contingência SVC-AN (SEFAZ-RS fora do ar)',[oculto('acao','entrar'),campo('justificativa','Motivo (15 a 256 caracteres)',tipo='textarea',obrigatorio=True)],u=P+'notas/contingencia/',e='As próximas notas assinadas saem pela SVC-AN (tipo de emissão 6). Cancelamento e CC-e continuam pela SEFAZ-RS. Fica no histórico.')
+        if config and cfg.contingencia_inicio:add(f'Encerrar contingência SVC-AN (ligada em {cfg.contingencia_inicio:%d/%m/%Y %H:%M})',[oculto('acao','sair')],u=P+'notas/contingencia/',e='As notas voltam a sair pela SEFAZ-RS. Não encerra se houver nota enviada à SVC-AN sem resposta.')
     if name in ('fiscal_regra','fiscal_regra_nova') and config:add('Salvar regra fiscal',esquema(c['form']))
     if name in ('fiscal_participante','fiscal_participante_novo') and can:add('Salvar destinatário',esquema(c['form']))
     if name=='fiscal_produtos':

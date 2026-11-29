@@ -49,6 +49,45 @@ SERVICOS = {
     'evento': ('recepcaoevento/recepcaoevento4.asmx', 'NFeRecepcaoEvento4', 'nfeRecepcaoEvento'),
 }
 SERVIDORES = {PRODUCAO: 'https://nfe.sefazrs.rs.gov.br/ws/', 2: 'https://nfe-homologacao.sefazrs.rs.gov.br/ws/'}
+
+# Contingência do RS: SVC-AN (Sefaz Virtual de Contingência do Ambiente Nacional). Endereços conferidos em 29/11/2026
+# na "Relação de Serviços Web" do Portal Nacional da NF-e (produção e homologação). O servidor usa certificado
+# SERPRO sob a raiz GlobalSign Root R46 (SHA-256 4FA3126D…D93C40C9), não ICP-Brasil: a raiz fica fixa só para ele.
+RS, SVC_AN = 'rs', 'svc-an'
+RAIZ_SVC_AN = Path(__file__).resolve().parent / 'certificados' / 'globalsign-root-r46.pem'
+SERVICOS_SVC_AN = {
+    'status': ('NFeStatusServico4/NFeStatusServico4.asmx', 'NFeStatusServico4', 'nfeStatusServicoNF'),
+    'autorizacao': ('NFeAutorizacao4/NFeAutorizacao4.asmx', 'NFeAutorizacao4', 'nfeAutorizacaoLote'),
+    'consulta': ('NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx', 'NFeConsultaProtocolo4', 'nfeConsultaNF'),
+}  # eventos (cancelamento, CC-e) e inutilização seguem pela SEFAZ-RS
+SERVIDORES_SVC_AN = {PRODUCAO: 'https://www.sefazvirtual.fazenda.gov.br/', 2: 'https://hom.sefazvirtual.fazenda.gov.br/'}
+AUTORIZADORES = {RS: (SERVIDORES, SERVICOS, RAIZ_ICP), SVC_AN: (SERVIDORES_SVC_AN, SERVICOS_SVC_AN, RAIZ_SVC_AN)}
+
+
+def origens_oficiais(ambiente, servico):
+    """Endereços oficiais aceitos para a resposta de um serviço: o da SEFAZ-RS e o da contingência SVC-AN."""
+    return {servidores[ambiente] + servicos[servico][0] for servidores, servicos, _ in AUTORIZADORES.values()
+            if servico in servicos and ambiente in servidores}
+
+
+def em_contingencia():
+    return bool(Configuracao.atual().contingencia_inicio)
+
+
+def autorizador_da_nota(nota):
+    """Nota emitida em contingência (tpEmis 6) fala com a SVC-AN enquanto a contingência durar; o resto, com o RS."""
+    return SVC_AN if getattr(nota, 'tipo_emissao', 1) == 6 and em_contingencia() else RS
+
+
+def exigir_modo_certo(nota):
+    """Nota ainda não transmitida tem de estar assinada no modo atual (normal ou contingência)."""
+    if nota.transmitida_em is not None:
+        return
+    if em_contingencia() and nota.tipo_emissao != 6:
+        raise ValidationError('A emissão está em contingência (SVC-AN): use "Assinar de novo em contingência" '
+                              'antes de transmitir.')
+    if not em_contingencia() and nota.tipo_emissao == 6:
+        raise ValidationError('A contingência foi encerrada: use "Assinar de novo" para emitir pela SEFAZ-RS.')
 WSDL = 'http://www.portalfiscal.inf.br/nfe/wsdl/'
 SOAP = 'http://schemas.xmlsoap.org/soap/envelope/'
 
@@ -84,8 +123,13 @@ class _Adaptador(HTTPAdapter):
 class Conexao:
     """Uma conexão com a SEFAZ-RS no ambiente da nota (produção ou homologação)."""
 
-    def __init__(self, ambiente, certificado=None, *, raiz=RAIZ_ICP, tempo=TEMPO_LIMITE):
-        self.ambiente, self.tempo = int(ambiente), tempo
+    def __init__(self, ambiente, certificado=None, *, raiz=None, tempo=TEMPO_LIMITE, autorizador=RS):
+        if autorizador not in AUTORIZADORES:
+            raise ValueError('autorizador desconhecido')
+        self.ambiente, self.tempo, self.autorizador = int(ambiente), tempo, autorizador
+        self.servidores, self.servicos, raiz_oficial = AUTORIZADORES[autorizador]
+        raiz = raiz or raiz_oficial
+        self.raiz = raiz_oficial
         self.sessao = requests.Session()
         self.sessao.trust_env = False
         self.sessao.mount('https://', _Adaptador(contexto_tls(certificado or nfe.carregar_certificado(), raiz)))
@@ -93,26 +137,28 @@ class Conexao:
         self.sessao.verify = str(raiz)
 
     def envelope(self, servico, conteudo):
-        _, wsdl, _ = SERVICOS[servico]
+        _, wsdl, _ = self.servicos[servico]
         return (f'<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="{SOAP}"><soap:Body>'
                 f'<nfeDadosMsg xmlns="{WSDL}{wsdl}">{conteudo}</nfeDadosMsg></soap:Body></soap:Envelope>')
 
     def chamar(self, servico, conteudo):
         """Envia e devolve a raiz do XML de resposta. Falha de rede ou resposta estranha vira ConnectionError."""
-        caminho, wsdl, metodo = SERVICOS[servico]
+        if servico not in self.servicos:
+            raise ValidationError(f'Serviço "{servico}" não existe na contingência SVC-AN.')
+        caminho, wsdl, metodo = self.servicos[servico]
         cabecalhos = {'Content-Type': 'text/xml; charset=utf-8', 'SOAPAction': f'"{WSDL}{wsdl}/{metodo}"'}
         self.ultimo_recebimento = None
         contexto = self.sessao.get_adapter('https://').contexto
-        if (self.sessao.verify != str(RAIZ_ICP) or self.sessao.trust_env
+        if (self.sessao.verify != str(self.raiz) or self.sessao.trust_env
                 or contexto.verify_mode != ssl.CERT_REQUIRED or not contexto.check_hostname):
             raise ConnectionError('Política TLS oficial alterada; recepção recusada.')
         try:
-            resposta = self.sessao.post(SERVIDORES[self.ambiente] + caminho, timeout=self.tempo, headers=cabecalhos,
+            resposta = self.sessao.post(self.servidores[self.ambiente] + caminho, timeout=self.tempo, headers=cabecalhos,
                                         data=self.envelope(servico, conteudo).encode('utf-8'), allow_redirects=False,
                                         verify=self.sessao.verify)
         except (requests.RequestException, ssl.SSLError, OSError) as erro:
             raise falha_transporte(erro,servico=servico,ambiente=self.ambiente,
-                        endpoint=SERVIDORES[self.ambiente]+caminho) from None
+                        endpoint=self.servidores[self.ambiente]+caminho) from None
         if resposta.status_code == 403:
             raise ValidationError('A SEFAZ recusou o certificado digital (acesso negado). Confira se é o A1 da '
                                   'cooperativa e se está dentro da validade.')
@@ -132,7 +178,7 @@ class Conexao:
         # Só o transporte validado cria este contexto. Nunca aceitar origem/TLS
         # enviados por formulário, importador de XML ou atributo de uma NF.
         self.ultimo_recebimento = RecebimentoOficial(servico, self.ambiente,
-            SERVIDORES[self.ambiente] + caminho, timezone.now(), bytes(resposta.content))
+            self.servidores[self.ambiente] + caminho, timezone.now(), bytes(resposta.content))
         return raiz
 
     # Mensagens (Manual de Orientação do Contribuinte, NF-e 4.00)
@@ -142,8 +188,10 @@ class Conexao:
                                      f'<cUF>43</cUF><xServ>STATUS</xServ></consStatServ>')
 
     def autorizar(self, nfe_assinada, lote):
+        # Na SVC-AN, modo assíncrono (sem depender de resposta síncrona): volta 103 e a nota é consultada pela chave.
+        sinc = 0 if getattr(self, "autorizador", RS) == SVC_AN else 1
         return self.chamar('autorizacao', f'<enviNFe xmlns="{NS}" versao="4.00"><idLote>{lote}</idLote>'
-                                          f'<indSinc>1</indSinc>{nfe_assinada}</enviNFe>')
+                                          f'<indSinc>{sinc}</indSinc>{nfe_assinada}</enviNFe>')
 
     def consultar(self, chave):
         return self.chamar('consulta', f'<consSitNFe xmlns="{NS}" versao="4.00"><tpAmb>{self.ambiente}</tpAmb>'
@@ -157,8 +205,8 @@ class Conexao:
         return self.chamar('inutilizacao', pedido_assinado)
 
 
-def conectar(ambiente, certificado=None):
-    return Conexao(ambiente, certificado)
+def conectar(ambiente, certificado=None, autorizador=RS):
+    return Conexao(ambiente, certificado, autorizador=autorizador)
 
 
 @dataclass(frozen=True)
@@ -204,14 +252,15 @@ def _gravar(objeto, motivo):
 
 # ─── Status do serviço ───────────────────────────────────────────────────────
 
-def status_servico(ambiente=None, conexao=None):
-    """(código, mensagem) do serviço de autorização da SEFAZ-RS. Não tem efeito fiscal: serve para testar a ligação."""
+def status_servico(ambiente=None, conexao=None, autorizador=RS):
+    """(código, mensagem) do serviço de autorização (SEFAZ-RS ou SVC-AN). Sem efeito fiscal: testa a ligação."""
     ambiente = ambiente or Configuracao.atual().ambiente
-    conexao = conexao or conectar(ambiente)
+    conexao = conexao or conectar(ambiente, autorizador=autorizador)
+    nome = 'SEFAZ-RS' if autorizador == RS else 'contingência SVC-AN'
     try:
         ret = _achar(conexao.status_servico(), 'retConsStatServ')
     except ConnectionError as erro:
-        raise ValidationError(f'Não foi possível falar com a SEFAZ-RS: {erro}')
+        raise ValidationError(f'Não foi possível falar com a {nome}: {erro}')
     return _texto(ret, 'cStat'), _texto(ret, 'xMotivo')
 
 
@@ -255,7 +304,8 @@ def transmitir(nota, usuario=None, conexao=None):
     """Envia a nota assinada para autorização (modo síncrono)."""
     if nota.status != Nota.PRONTA:
         raise ValidationError('Só se transmite nota assinada e ainda não autorizada.')
-    conexao = conexao or conectar(nota.ambiente)
+    exigir_modo_certo(nota)
+    conexao = conexao or conectar(nota.ambiente, autorizador=autorizador_da_nota(nota))
     if nota.transmitida_em is not None:
         consultar(nota,conexao)
         if nota.status!=Nota.PRONTA:return nota
@@ -289,7 +339,7 @@ def consultar(nota, conexao=None):
     """Situação da nota na SEFAZ pela chave de acesso. Recupera autorização perdida e cancelamento feito por fora."""
     if len(nota.chave) != 44:
         raise ValidationError('A nota ainda não tem chave de acesso.')
-    conexao = conexao or conectar(nota.ambiente)
+    conexao = conexao or conectar(nota.ambiente, autorizador=autorizador_da_nota(nota))
     try:
         ret = _achar(conexao.consultar(nota.chave), 'retConsSitNFe')
     except ConnectionError as erro:
@@ -447,3 +497,57 @@ def danfe(nota):
     from brazilfiscalreport.danfe import Danfe, DanfeConfig
     config = DanfeConfig(watermark_cancelled=nota.status == Nota.CANCELADA, logo=str(LOGO) if LOGO.exists() else None)
     return bytes(Danfe(xml=nota.xml_autorizado, config=config).output())
+
+
+# ─── Contingência SVC-AN ─────────────────────────────────────────────────────
+
+@transaction.atomic
+def entrar_em_contingencia(justificativa, usuario):
+    """
+    Liga a emissão pela SVC-AN (SEFAZ-RS fora do ar). As notas assinadas a partir daqui saem com tpEmis 6, dhCont e
+    xJust. Nota já enviada ao RS sem resposta NÃO pode ir para a contingência com o mesmo número.
+    """
+    justificativa = ' '.join((justificativa or '').split())
+    if not 15 <= len(justificativa) <= 256:
+        raise ValidationError('Explique o motivo da contingência (15 a 256 caracteres), ex.: "SEFAZ-RS fora do ar '
+                              'desde 09h, sem resposta à autorização".')
+    cfg = Configuracao.objects.select_for_update().get_or_create(pk=1)[0]
+    if cfg.contingencia_inicio:
+        raise ValidationError('A contingência já está ligada.')
+    cfg.contingencia_inicio, cfg.contingencia_justificativa = timezone.now(), justificativa
+    cfg._change_reason, cfg._history_user = f'contingência SVC-AN: {justificativa}'[:100], usuario
+    cfg.save()
+    return cfg
+
+
+@transaction.atomic
+def sair_da_contingencia(usuario):
+    """Volta à SEFAZ-RS. Notas da SVC-AN já autorizadas valem (a SVC repassa ao RS); as não transmitidas reassinam."""
+    cfg = Configuracao.objects.select_for_update().get_or_create(pk=1)[0]
+    if not cfg.contingencia_inicio:
+        raise ValidationError('A contingência não está ligada.')
+    pendentes = Nota.objects.filter(tipo_emissao=6, status=Nota.PRONTA).exclude(transmitida_em=None)
+    if pendentes.exists():
+        raise ValidationError('Há nota enviada à SVC-AN ainda sem resposta: consulte antes de sair da contingência ('
+                              + ', '.join(str(n.numero) for n in pendentes[:5]) + ').')
+    cfg.contingencia_inicio, cfg.contingencia_justificativa = None, ''
+    cfg._change_reason, cfg._history_user = 'fim da contingência SVC-AN', usuario
+    cfg.save()
+    return cfg
+
+
+@transaction.atomic
+def reabrir_para_assinar(nota, usuario=None):
+    """
+    Nota assinada que NUNCA foi transmitida volta para edição (mesmo número), para ser assinada no outro modo
+    (normal ↔ contingência). A chave muda com o tipo de emissão; como nada foi à SEFAZ, isso é permitido.
+    """
+    nota = Nota.objects.select_for_update().get(pk=nota.pk)
+    if nota.status != Nota.PRONTA or nota.transmitida_em is not None:
+        raise ValidationError('Só volta para edição a nota assinada que nunca foi transmitida.')
+    nota.status, nota.xml, nota.motivo = Nota.RASCUNHO, '', 'voltou para edição para assinar de novo'
+    nota._change_reason = 'reaberta para assinar de novo'
+    if usuario is not None:
+        nota._history_user = usuario
+    nota.save()
+    return nota

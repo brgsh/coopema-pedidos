@@ -14,6 +14,20 @@
   <p class="discreto">Consulta o status do serviço: não emite nada nem tem efeito fiscal.</p>{% endif %}
   {% endif %}
 </div>
+<h2 class="secao">Contingência (SEFAZ-RS fora do ar)</h2>
+<div class="card" style="margin-bottom:1rem;">
+  {% if configuracao.contingencia_inicio %}
+  <div class="aviso aviso-perigo"><strong>Contingência SVC-AN ligada</strong> desde {{ configuracao.contingencia_inicio|date:"d/m/Y H:i" }}: {{ configuracao.contingencia_justificativa }}</div>
+  <p class="discreto">As notas assinadas agora saem pela SVC-AN (Ambiente Nacional), com tipo de emissão 6. Cancelamento e carta de correção continuam pela SEFAZ-RS (aguarde ela voltar). Nota enviada ao RS sem resposta não vai para a contingência com o mesmo número.</p>
+  {% if 'fiscal.configurar' in permissoes %}<form method="post" action="{% url 'fiscal_contingencia' %}">{% csrf_token %}<input type="hidden" name="acao" value="sair"><button class="btn btn-primary btn-sm">Encerrar a contingência (SEFAZ-RS voltou)</button></form>{% endif %}
+  {% else %}
+  <p class="discreto">Só quando a SEFAZ-RS não responde (teste a conexão antes). A partir daí as notas saem pela SVC-AN; ao encerrar, voltam ao RS. Tudo fica no histórico.</p>
+  {% if 'fiscal.configurar' in permissoes %}<form method="post" action="{% url 'fiscal_contingencia' %}">{% csrf_token %}<input type="hidden" name="acao" value="entrar">
+    <div class="campo"><label for="cj">Motivo (15 a 256 caracteres)</label><input id="cj" name="justificativa" minlength="15" maxlength="256" required placeholder="SEFAZ-RS sem resposta à autorização desde 09h"></div>
+    <button class="btn btn-secondary btn-sm" onclick="return confirm('Ligar a contingência SVC-AN?')">Ligar a contingência SVC-AN</button></form>{% endif %}
+  {% endif %}
+  {% if 'fiscal.emitir' in permissoes %}<form method="post" action="{% url 'fiscal_testar_conexao' %}" style="margin-top:.5rem;">{% csrf_token %}<input type="hidden" name="autorizador" value="svc-an"><button class="btn btn-secondary btn-sm">Testar conexão com a SVC-AN ({{ configuracao.get_ambiente_display|lower }})</button></form>{% endif %}
+</div>
 <h2 class="secao">Emitente e numeração</h2>
 <form method="post">
   {% csrf_token %}

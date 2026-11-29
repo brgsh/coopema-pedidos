@@ -6,3 +6,9 @@ gov.br/iti, repositório AC Raiz). Emitida em 01/07/2019, vence em 01/07/2032.
 SHA-256: 6E:0B:FF:06:9A:26:99:4C:15:DE:2C:48:88:CC:54:AF:84:88:2E:54:95:B7:FB:F6:6B:E9:CC:FF:EC:74:89:F6
 
 Confira com: openssl x509 -in icp-brasil-raiz-v10.pem -noout -fingerprint -sha256
+
+globalsign-root-r46.pem: raiz "GlobalSign Root R46", usada SÓ para a contingência SVC-AN (www.sefazvirtual.fazenda.gov.br
+e hom.sefazvirtual.fazenda.gov.br), cujo certificado é da "AC SERPRO AR46 OV TLS CA 2025", emitida por esta raiz.
+Fonte: repositório de raízes do sistema (Ubuntu, /etc/ssl/certs/GlobalSign_Root_R46.pem), copiada em 29/11/2026;
+a cadeia dos dois servidores foi conferida com openssl (Verify return code: 0). Vence em 20/03/2046.
+SHA-256: 4F:A3:12:6D:8D:3A:11:D1:C4:85:5A:4F:80:7C:BA:D6:CF:91:9D:3A:5A:88:B0:3B:EA:2C:63:72:D9:3C:40:C9

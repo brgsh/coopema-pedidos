@@ -5,6 +5,26 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): rateio pela previsão de colheita do caderno de campo
+- O rateio dos pedidos entre os produtores comprometidos passa a olhar o caderno: quanto cada um deve colher do
+  produto nos 7 dias que terminam no dia da entrega (produção do ciclo dividida pelos dias de colheita, como na
+  previsão semanal), menos o que ele já tem para entregar nesses dias. Partes iguais, mas ninguém passa da sua
+  previsão; o que um não comporta vai para os outros. O que passa da previsão de todos vai para quem não registra o
+  produto no caderno; sem ninguém assim, fica sem produtor, com aviso. Se nenhum comprometido usa o caderno para o
+  produto, vale a regra de antes (partes iguais). Limites PNAE/PAA continuam valendo. Coluna "Colheita prevista".
+
+### Novo (não publicado): contingência SVC-AN da NF-e
+- Quando a SEFAZ-RS estiver fora: Notas fiscais → Configuração → "Ligar a contingência SVC-AN" (motivo de 15 a 256
+  caracteres). As notas assinadas a partir daí saem com tipo de emissão 6, dhCont e xJust, e vão para a SVC-AN
+  (Ambiente Nacional), em modo assíncrono com consulta pela chave. Endereços conferidos em 29/11/2026 na Relação de
+  Serviços Web do Portal Nacional (www/hom.sefazvirtual.fazenda.gov.br); o certificado desses servidores é SERPRO
+  sob a raiz GlobalSign Root R46, fixada só para eles (fiscal/certificados). "Testar conexão com a SVC-AN".
+- Travas: nota assinada no modo errado não transmite ("Assinar de novo" mantém o número e troca a chave, só se nunca
+  foi transmitida); nota enviada sem resposta não muda de modo; não encerra a contingência com nota da SVC-AN sem
+  resposta. Cancelamento, carta de correção e inutilização continuam só pela SEFAZ-RS.
+- A prova de origem das respostas (recepção oficial) aceita os dois autorizadores oficiais e registra qual foi.
+- (Correção de anotação antiga: o RS usa a SVC-AN; a SVC-RS atende outros estados.)
+
 ### Novo (não publicado): nota fiscal a partir das entregas; envio por e-mail
 - Nota da SMED a partir dos recibos (/nota-da-smed/, link em Nova nota → saída e em Gestão → A receber): escolhe
   modalidade e período, marca os recibos emitidos que ainda não estão em NF-e e cria o rascunho com os itens somados

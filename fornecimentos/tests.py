@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from tempfile import TemporaryDirectory
 
@@ -398,6 +398,41 @@ class RateioTests(Base):
         rateio, avisos = servicos.propor_rateio(ENTREGA, self.municipal, self.alface, D('6'))
         self.assertEqual({r['cooperado'].nome: r['quantidade'] for r in rateio}, {'Beto': D('3'), 'Carla': D('3')})
         self.assertIn('Ana ficou de fora', avisos[0])
+
+    def ciclo(self, cooperado, quantidade, colheita_de):
+        from caderno.models import Ciclo, Cultura
+        cultura, _ = Cultura.objects.get_or_create(nome='Alface crespa', defaults={
+            'sigla': 'ALF', 'produto': self.alface, 'dias_ate_colheita': 60, 'dias_de_colheita': 14})
+        return Ciclo.objects.create(cooperado=cooperado, cultura=cultura, quantidade_comprometida=D(quantidade),
+                                    plantio_previsto=colheita_de - timedelta(days=60), status=Ciclo.PLANTADO,
+                                    criado_por=self.admin)
+
+    def test_rateio_respeita_a_previsao_de_colheita(self):
+        inicio = ENTREGA - timedelta(days=13)  # colheita de 14 dias terminando no dia da entrega
+        self.ciclo(self.ana, '14', inicio)     # 1 por dia: 7 na semana da entrega
+        self.ciclo(self.beto, '28', inicio)    # 2 por dia: 14
+        rateio, avisos = servicos.propor_rateio(ENTREGA, self.municipal, self.alface, D('30'))
+        partes = {r['cooperado'].nome: (r['quantidade'], r['previsto']) for r in rateio}
+        self.assertEqual(partes, {'Ana': (D('7'), D('7.00')), 'Beto': (D('14'), D('14.00')), 'Carla': (D('9'), None)})
+        self.assertIn('acima da previsão', ' '.join(avisos))
+        # dentro da previsão: partes iguais entre quem tem colheita; quem não usa o caderno só recebe o excesso
+        rateio, _ = servicos.propor_rateio(ENTREGA, self.municipal, self.alface, D('12'))
+        self.assertEqual({r['cooperado'].nome: r['quantidade'] for r in rateio},
+                         {'Ana': D('6'), 'Beto': D('6'), 'Carla': D('0')})
+
+    def test_sem_colheita_na_data_e_excesso_sem_produtor(self):
+        inicio = ENTREGA - timedelta(days=13)
+        self.ciclo(self.ana, '14', inicio)
+        self.ciclo(self.beto, '14', inicio)
+        self.ciclo(self.carla, '14', ENTREGA + timedelta(days=30))  # colhe só depois
+        servicos.atribuir(cooperado=self.ana, produto=self.alface, programa=self.municipal,
+                          data_entrega=ENTREGA - timedelta(days=2), quantidade=D('3'), usuario=self.admin)
+        rateio, avisos = servicos.propor_rateio(ENTREGA, self.municipal, self.alface, D('20'))
+        partes = {r['cooperado'].nome: r['quantidade'] for r in rateio}
+        self.assertEqual(partes, {'Ana': D('4'), 'Beto': D('7'), 'Carla': D('0')}, 'Ana já tinha 3 na semana')
+        texto = ' '.join(avisos)
+        self.assertIn('9 acima da previsão de colheita dos comprometidos', texto)
+        self.assertIn('Sem colheita prevista para esta entrega no caderno: Carla', texto)
 
     def test_cronograma_vira_demanda_e_rateio_pela_tela(self):
         self.programar('9')

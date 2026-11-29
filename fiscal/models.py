@@ -68,6 +68,10 @@ class Configuracao(models.Model):
     resp_contato = models.CharField('contato do responsável técnico', max_length=60, blank=True)
     resp_email = models.EmailField('e-mail do responsável técnico', blank=True)
     resp_fone = models.CharField('telefone do responsável técnico', max_length=14, blank=True, validators=[SO_DIGITOS])
+    contingencia_inicio = models.DateTimeField(
+        'contingência SVC-AN desde', null=True, blank=True,
+        help_text='Preenchido enquanto a SEFAZ-RS está fora e as notas saem pela SVC-AN (tpEmis 6).')
+    contingencia_justificativa = models.CharField('motivo da contingência', max_length=256, blank=True)
     history = HistoricalRecords()
 
     class Meta:
@@ -268,6 +272,8 @@ class Nota(models.Model):
     chave = models.CharField('chave de acesso', max_length=44, blank=True)
     emissao = models.DateTimeField('emitida em', null=True, blank=True)
     status = models.CharField('situação', max_length=20, choices=STATUS, default=RASCUNHO)
+    tipo_emissao = models.PositiveSmallIntegerField('tipo de emissão', default=1,
+                                                    choices=[(1, 'Normal (SEFAZ-RS)'), (6, 'Contingência SVC-AN')])
     pedido = models.ForeignKey('pedidos.Pedido', on_delete=models.PROTECT, null=True, blank=True, related_name='notas_emitidas',
                                verbose_name='pedido do comprador')
     empenho = models.ForeignKey('fornecimentos.Empenho', on_delete=models.PROTECT, null=True, blank=True,

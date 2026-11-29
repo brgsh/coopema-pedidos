@@ -379,6 +379,9 @@ class AlteracaoSemana(models.Model):
     fonte = models.CharField(max_length=250, help_text='Ex.: e-mail da SMED de 21/10/2026.')
     criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     criada_em = models.DateTimeField(auto_now_add=True)
+    # Leitura pelo assistente local (recibos/assistente.py): propostas para a pessoa conferir; nada é aplicado sozinho.
+    leitura = models.CharField('leitura automática', max_length=300, blank=True,
+                               help_text='Situação da leitura do documento pelo assistente.')
     history = HistoricalRecords()
 
     class Meta:
@@ -396,21 +399,36 @@ class AlteracaoItem(models.Model):
 
     CANCELAR_PRODUTO, REDUZIR, FIXAR, CANCELAR_ESCOLA, OBSERVAR = (
         'cancelar_produto', 'reduzir', 'fixar', 'cancelar_escola', 'observar')
+    AUMENTAR, DIMINUIR = 'aumentar', 'diminuir'
     TIPOS = [(CANCELAR_PRODUTO, 'Cancelar um produto na escola'), (REDUZIR, 'Reduzir proporcionalmente'),
-             (FIXAR, 'Entregar uma quantidade fixa'), (CANCELAR_ESCOLA, 'Cancelar a entrega da escola'),
+             (FIXAR, 'Entregar uma quantidade (substitui a programada; sem programação, acrescenta)'),
+             (AUMENTAR, 'Aumentar uma quantidade (soma à programada)'),
+             (DIMINUIR, 'Diminuir uma quantidade (subtrai da programada)'),
+             (CANCELAR_ESCOLA, 'Cancelar a entrega da escola'),
              (OBSERVAR, 'Só registrar (divergência/observação)')]
+    MANUAL, ASSISTENTE = 'manual', 'assistente'
+    ORIGENS = [(MANUAL, 'Lançada à mão'), (ASSISTENTE, 'Lida pelo assistente (conferir)')]
     PROPOSTA, APLICADA, DESCARTADA = 'proposta', 'aplicada', 'descartada'
     STATUS = [(PROPOSTA, 'Proposta'), (APLICADA, 'Aplicada'), (DESCARTADA, 'Descartada')]
 
     alteracao = models.ForeignKey(AlteracaoSemana, on_delete=models.PROTECT, related_name='itens')
     tipo = models.CharField(max_length=20, choices=TIPOS)
-    escola = models.ForeignKey(Escola, on_delete=models.PROTECT, related_name='+')
+    escola = models.ForeignKey(Escola, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+                               help_text='Vazio só em proposta do assistente que não achou a escola (não se aplica).')
     modalidade = models.ForeignKey(Modalidade, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
-    produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+                                help_text='Vazio em "reduzir" = todos os produtos da escola na semana.')
     fator = models.DecimalField('fator (reduzir)', max_digits=6, decimal_places=4, null=True, blank=True,
                                 help_text='Ex.: 0,5 = metade.')
-    quantidade = models.DecimalField('quantidade (fixar)', max_digits=10, decimal_places=3, null=True, blank=True)
+    quantidade = models.DecimalField('quantidade (fixar, aumentar, diminuir)', max_digits=10, decimal_places=3,
+                                     null=True, blank=True)
+    semana = models.DateField('semana', null=True, blank=True,
+                              help_text='Vazio = a semana do documento. Diferente dela, aparece em aviso.')
+    ate = models.DateField('até a semana de', null=True, blank=True,
+                           help_text='Para determinação que vale por várias semanas (ex.: "fevereiro e março").')
     texto = models.CharField('trecho do documento', max_length=300)
+    origem = models.CharField(max_length=12, choices=ORIGENS, default=MANUAL)
+    avisos = models.JSONField('pontos a conferir', default=list, blank=True)
     status = models.CharField(max_length=20, choices=STATUS, default=PROPOSTA)
     antes = models.JSONField(default=dict, blank=True)
     depois = models.JSONField(default=dict, blank=True)
@@ -426,7 +444,65 @@ class AlteracaoItem(models.Model):
         ordering = ['alteracao', 'pk']
 
     def __str__(self):
-        return f'{self.get_tipo_display()}: {self.escola}' + (f' — {self.produto}' if self.produto_id else '')
+        return (f'{self.get_tipo_display()}: {self.escola or "escola não identificada"}'
+                + (f' — {self.produto}' if self.produto_id else ''))
+
+
+class EmpenhoSmed(models.Model):
+    """
+    Nota de empenho da SMED (PDF do sistema da prefeitura), lida por regra (recibos/empenhos.py): o valor reservado,
+    por produto, para um grupo de escolas e um período (trimestre). Base do controle de saldo: empenhado × programado.
+    """
+
+    rede = models.ForeignKey(Rede, on_delete=models.PROTECT, related_name='empenhos_smed')
+    numero = models.CharField('nº do empenho', max_length=20)
+    emissao = models.DateField('emissão')
+    contrato = models.CharField(max_length=60, blank=True)
+    pedido = models.CharField(max_length=60, blank=True)
+    ordem_compra = models.CharField('ordem de compra', max_length=60, blank=True)
+    valor = models.DecimalField(max_digits=12, decimal_places=2)
+    historico = models.TextField('histórico', blank=True)
+    modalidade = models.ForeignKey(Modalidade, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+                                   help_text='Grupo de escolas do histórico (EMEFS, EMEIS...).')
+    inicio = models.DateField('início do período', null=True, blank=True)
+    fim = models.DateField('fim do período', null=True, blank=True)
+    complemento = models.BooleanField(default=False, help_text='O histórico diz "complemento" ou "reforço".')
+    avisos = models.JSONField('pontos a conferir', default=list, blank=True)
+    arquivo = models.FileField(upload_to='recibos/empenhos/%Y/')
+    nome_original = models.CharField(max_length=255)
+    sha256 = models.CharField(max_length=64)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    registrado_em = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'empenho da SMED'
+        verbose_name_plural = 'empenhos da SMED'
+        ordering = ['-emissao', 'numero']
+        constraints = [models.UniqueConstraint(fields=['rede', 'numero'], name='empenho_smed_unico')]
+
+    def __str__(self):
+        return f'Empenho {self.numero}'
+
+
+class ItemEmpenhoSmed(models.Model):
+    empenho = models.ForeignKey(EmpenhoSmed, on_delete=models.CASCADE, related_name='itens')
+    ordem = models.PositiveSmallIntegerField()
+    descricao = models.CharField('especificação', max_length=300)
+    produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    quantidade = models.DecimalField(max_digits=12, decimal_places=3)
+    unidade = models.CharField(max_length=20)
+    preco = models.DecimalField('preço unitário', max_digits=12, decimal_places=4)
+    total = models.DecimalField(max_digits=12, decimal_places=2)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'item do empenho da SMED'
+        verbose_name_plural = 'itens dos empenhos da SMED'
+        ordering = ['empenho', 'ordem']
+
+    def __str__(self):
+        return f'{self.empenho} #{self.ordem} {self.produto or self.descricao[:30]}'
 
 
 class DocumentosSemana(models.Model):

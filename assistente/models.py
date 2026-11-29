@@ -31,3 +31,27 @@ class Sugestao(models.Model):
 
     def __str__(self):
         return f'{self.tarefa} #{self.pk} ({self.get_status_display()})'
+
+
+class Documento(models.Model):
+    """Arquivo enviado para o assistente ler (contrato, AF...). Guardado como veio, com hash; a leitura é uma Sugestao."""
+
+    tipo = models.CharField(max_length=40, help_text='Ex.: estado.contrato, estado.af')
+    arquivo = models.FileField(upload_to='assistente/%Y/')
+    nome_original = models.CharField(max_length=255)
+    sha256 = models.CharField(max_length=64)
+    sugestao = models.ForeignKey(Sugestao, on_delete=models.SET_NULL, null=True, blank=True, related_name='documentos')
+    enviado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    enviado_em = models.DateTimeField(auto_now_add=True)
+    aplicado_em = models.DateTimeField(null=True, blank=True)
+    aplicado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name='+')
+    resultado = models.CharField('o que foi feito', max_length=300, blank=True)
+
+    class Meta:
+        verbose_name = 'documento lido pelo assistente'
+        verbose_name_plural = 'documentos lidos pelo assistente'
+        ordering = ['-enviado_em']
+
+    def __str__(self):
+        return f'{self.nome_original} ({self.tipo})'

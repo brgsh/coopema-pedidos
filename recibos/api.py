@@ -100,8 +100,8 @@ def publico(v):
             PrecoRede: ('produto_id','modalidade_id','unidade','preco','inicio','fim','unidades_aceitas'),
             VinculoModalidade: ('escola_id','modalidade_id','rota_id','ordem'),
             DocumentosSemana: ('data','modalidade_id','empenhos','notas','fonte','registrado_por_id'),
-            AlteracaoSemana: ('data','nome_original','sha256','fonte','criada_em','criada_por_id'),
-            AlteracaoItem: ('alteracao_id','tipo','escola_id','modalidade_id','produto_id','fator','quantidade','texto','status','antes','depois','criado_por_id','decidido_por_id','decidido_em'),
+            AlteracaoSemana: ('data','nome_original','sha256','fonte','criada_em','criada_por_id','leitura'),
+            AlteracaoItem: ('alteracao_id','tipo','escola_id','modalidade_id','produto_id','fator','quantidade','semana','ate','texto','origem','avisos','status','antes','depois','criado_por_id','decidido_por_id','decidido_em'),
             ModeloRecibo: ('codigo','versao','nome','status','renderizador','configuracao','vigencia_inicio','vigencia_fim','observacoes','publicado_por_id','publicado_em'),
             Recibo: ('numero','data','escola_id','modalidade_id','entrega_id','status','hash','motivo_anulacao','anulado_por_id','anulado_em'),
             RegularizacaoFiscal: ('recibo_id','original_id','natureza','motivo','fonte_hash','autor_id','criada_em','estado','revisao','idempotencia','prova'),
@@ -262,6 +262,8 @@ def alteracoes(request):
     if request.method=='POST':
         g=entrada(request);f=arquivo(request,'documento',limite=15*1024*1024,extensoes=alt.EXTENSOES)
         a,nova=alt.registrar(rede,dia(g.get('semana') or data.isoformat()),f.name,f.read(),g.get('fonte',''),request.user)
+        if nova and settings.ASSISTENTE_LER_ALTERACOES:
+            from . import assistente;assistente.ler(a,request.user)
         return resposta(rede,data,alteracao=a,nova=nova)
     return resposta(rede,data,alteracoes=list(AlteracaoSemana.objects.filter(rede=rede)))
 
@@ -269,6 +271,7 @@ def alteracoes(request):
 @contrato(metodo=('GET','POST'),permissao='recibos.importar')
 def alteracao(request,pk):
     rede,data,_,_=selecao(request);a=objeto(AlteracaoSemana,pk,rede=rede)
+    from . import assistente;assistente.atualizar(a)
     if request.method=='POST':
         g=entrada(request);acao=g.get('acao')
         if acao=='propor':

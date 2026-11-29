@@ -1,0 +1,37 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Empenhos da SMED{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Empenhos da SMED e saldo</h1>
+<p>Quanto a SMED empenhou por produto, grupo de escolas e trimestre, contra o que já está programado nas entregas (planilhas aplicadas e alterações). Aviso a partir de 90% do empenhado.</p></div></div>
+
+{% if alertas %}<div class="aviso aviso-perigo" style="margin-bottom:1rem;"><strong>{{ alertas|length }} produto(s) perto do limite ou acima do empenhado</strong>
+{% for l in alertas %}<div>{{ l.modalidade }} · {{ l.inicio|date:"d/m" }}–{{ l.fim|date:"d/m/Y" }} · {{ l.produto }}: {{ l.uso }}% ({{ l.programado|floatformat:"-3" }} de {{ l.empenhado|floatformat:"-3" }} {{ l.unidade }})</div>{% endfor %}</div>{% endif %}
+
+{% if pode_importar %}
+<form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:1rem;">{% csrf_token %}
+  <input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="acao" value="receber">
+  <strong>Receber notas de empenho (PDF)</strong><br><input type="file" name="arquivos" accept=".pdf" multiple required>
+  <button class="btn btn-primary">Ler e guardar</button>
+  <p class="discreto">Leitura por regra do PDF da prefeitura, conferida pela soma dos itens. O mesmo empenho de novo não duplica.</p>
+</form>{% endif %}
+
+<h2 class="secao">Saldo</h2>
+<div class="card card-tabela tabela"><table><thead><tr><th>Grupo</th><th>Período</th><th>Produto</th><th>Empenhado</th><th>Programado</th><th>Saldo</th><th>Uso</th><th>Empenhos</th></tr></thead><tbody>
+{% for l in linhas %}<tr><td>{{ l.modalidade }}</td><td>{{ l.inicio|date:"d/m" }}–{{ l.fim|date:"d/m/Y" }}</td><td>{{ l.produto }}</td>
+<td>{{ l.empenhado|floatformat:"-3" }} {{ l.unidade }}<br><span class="discreto">R$ {{ l.valor|floatformat:2 }}</span></td><td>{{ l.programado|floatformat:"-3" }}</td>
+<td>{{ l.saldo|floatformat:"-3" }}</td><td>{% if l.situacao == 'estourado' %}<strong class="texto-perigo">{{ l.uso }}% ⚠</strong>{% elif l.situacao == 'atencao' %}<strong>{{ l.uso }}%</strong>{% else %}{{ l.uso }}%{% endif %}</td>
+<td class="discreto">{{ l.empenhos|join:", " }}</td></tr>{% empty %}<tr><td colspan="8" class="vazio">Nenhum empenho com grupo, período e produto identificados.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if pendentes %}<p class="discreto">{{ pendentes|length }} item(ns) de empenho fora do saldo por falta de grupo, período ou produto: corrija abaixo.</p>{% endif %}
+
+<h2 class="secao">Empenhos recebidos</h2>
+{% for e in empenhos %}<div class="card" style="margin-bottom:.75rem;">
+  <strong>{{ e }}</strong> · emissão {{ e.emissao|date:"d/m/Y" }} · R$ {{ e.valor|floatformat:2 }} · {{ e.modalidade|default:"grupo?" }} · {% if e.inicio %}{{ e.inicio|date:"d/m" }}–{{ e.fim|date:"d/m/Y" }}{% else %}período?{% endif %}{% if e.complemento %} · complemento{% endif %}
+  <div class="discreto">{{ e.historico|truncatechars:180 }}{% if e.contrato %} · contrato {{ e.contrato }}{% endif %}</div>
+  {% for x in e.avisos %}<div class="texto-perigo">⚠ {{ x }}</div>{% endfor %}
+  <div class="discreto">{% for i in e.itens.all %}{{ i.produto|default:i.descricao|truncatechars:30 }}: {{ i.quantidade|floatformat:"-3" }} {{ i.unidade }} × R$ {{ i.preco|floatformat:2 }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+  {% if pode_importar and e.avisos %}<form method="post" style="margin-top:.5rem;">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}"><input type="hidden" name="acao" value="corrigir"><input type="hidden" name="empenho" value="{{ e.pk }}">
+    <select name="modalidade"><option value="">grupo</option>{% for m in modalidades %}<option value="{{ m.pk }}"{% if m == e.modalidade %} selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+    <input type="date" name="inicio" value="{{ e.inicio|date:'Y-m-d' }}"> <input type="date" name="fim" value="{{ e.fim|date:'Y-m-d' }}"> <button class="btn btn-secondary btn-sm">Corrigir</button></form>{% endif %}
+</div>{% empty %}<div class="card"><p class="vazio">Nenhum empenho recebido.</p></div>{% endfor %}
+{% endblock %}

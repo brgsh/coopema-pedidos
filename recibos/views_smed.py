@@ -2,6 +2,7 @@
 
 from datetime import date
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404
@@ -121,6 +122,9 @@ def alteracoes_lista(request):
         else:
             if not nova:
                 messages.info(request, 'Este documento já tinha sido recebido.')
+            elif settings.ASSISTENTE_LER_ALTERACOES:
+                from . import assistente
+                assistente.ler(alteracao, request.user)
             return redirect('recibos_alteracao', alteracao_id=alteracao.pk)
     return render(request, 'recibos/alteracoes.html', {**AREA, 'aba': 'alteracoes', 'rede': rede,
                                                        'alteracoes': AlteracaoSemana.objects.filter(rede=rede)[:40]})
@@ -129,6 +133,8 @@ def alteracoes_lista(request):
 @requer('recibos.importar')
 def alteracao(request, alteracao_id):
     a = get_object_or_404(AlteracaoSemana, pk=alteracao_id)
+    from . import assistente
+    assistente.atualizar(a)
     if request.method == 'POST':
         acao = request.POST.get('acao')
         try:
@@ -249,3 +255,54 @@ def documentos(request):
         linhas.append({'modalidade': m, 'doc': doc, 'conferencia': ss.conferir_documentos(doc) if doc else []})
     return render(request, 'recibos/documentos.html', {**AREA, 'aba': 'documentos', 'rede': rede, 'data': dia,
                                                        'linhas': linhas, 'pode_preparar': pode(request.user, 'recibos.preparar')})
+
+
+# ─── Empenhos da SMED e saldo ────────────────────────────────────────────────
+# Fora de /recibos/ de propósito: o gateway passa os GET de /recibos/ para a tela nova (Next); esta tela é do Django.
+
+@requer('recibos.ver')
+def empenhos(request):
+    from . import empenhos as emp
+    from .models import EmpenhoSmed
+    rede = _rede(request)
+    if request.method == 'POST':
+        if not pode(request.user, 'recibos.importar'):
+            raise Http404
+        acao = request.POST.get('acao', 'receber')
+        try:
+            if acao == 'receber':
+                arquivos = request.FILES.getlist('arquivos')
+                if not arquivos:
+                    raise ValidationError('Envie os PDFs das notas de empenho.')
+                novos = repetidos = 0
+                for f in arquivos:
+                    try:
+                        _, novo = emp.registrar(rede, f.name, f.read(), request.user)
+                    except ValidationError as erro:
+                        messages.error(request, f'{f.name}: {" ".join(erro.messages)}')
+                        continue
+                    novos += novo
+                    repetidos += not novo
+                if novos or repetidos:
+                    messages.success(request, f'{novos} empenho(s) novo(s); {repetidos} já estavam no sistema.')
+            elif acao == 'corrigir':
+                e = get_object_or_404(EmpenhoSmed, pk=request.POST.get('empenho'), rede=rede)
+                g = request.POST.get
+                emp.corrigir(e, request.user,
+                             modalidade=Modalidade.objects.filter(pk=g('modalidade') or 0, rede=rede).first(),
+                             inicio=date.fromisoformat(g('inicio')) if g('inicio') else None,
+                             fim=date.fromisoformat(g('fim')) if g('fim') else None)
+                messages.success(request, f'{e}: corrigido.')
+            else:
+                raise Http404
+        except (ValidationError, ValueError) as erro:
+            _erro(request, erro)
+        return redirect(f"{request.path}?rede={rede.codigo}")
+    ano = request.GET.get('ano')
+    ano = int(ano) if ano and ano.isdigit() else None
+    linhas, pendentes = emp.saldo(rede, ano)
+    lista = EmpenhoSmed.objects.filter(rede=rede).select_related('modalidade').prefetch_related('itens__produto')
+    return render(request, 'recibos/empenhos.html', {
+        **AREA, 'rede': rede, 'linhas': linhas, 'pendentes': pendentes, 'empenhos': lista,
+        'modalidades': rede.modalidades.all(), 'pode_importar': pode(request.user, 'recibos.importar'),
+        'alertas': [l for l in linhas if l['situacao'] != 'ok']})

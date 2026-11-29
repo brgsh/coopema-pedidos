@@ -1,0 +1,1 @@
+{% if v.quantidade %}{{ v.quantidade }}{% elif v.status %}{{ v.status }}{% elif v.itens %}{% for k, q in v.itens.items %}{{ k }}: {{ q }}<br>{% endfor %}{% elif v.entregas %}{% for k, q in v.entregas.items %}{{ k }}: {{ q }}<br>{% endfor %}{% else %}—{% endif %}

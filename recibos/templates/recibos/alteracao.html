@@ -3,6 +3,7 @@
 {% block content %}
 <div class="cabecalho"><div><a class="voltar" href="{% url 'recibos_alteracoes' %}">← Alterações</a><h1>{{ a.nome_original }}</h1><p>Semana {{ a.data|date:"d/m/Y" }} · {{ a.fonte }} · SHA-256 {{ a.sha256|truncatechars:14 }}</p></div></div>
 {% include 'recibos/_abas.html' %}
+{% if a.leitura %}<div class="aviso aviso-atencao" style="margin-bottom:1rem;">✍️ {{ a.leitura }}</div>{% endif %}
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="acao" value="propor"><strong>Lançar uma determinação do documento</strong><br>
   <select name="tipo">{% for v, r in tipos %}<option value="{{ v }}">{{ r }}</option>{% endfor %}</select>
   <select name="escola" required>{% for e in escolas %}<option value="{{ e.pk }}">{{ e }}</option>{% endfor %}</select>
@@ -13,7 +14,7 @@
   <button class="btn btn-secondary">Propor</button></form>
 <p class="discreto">Entrega que já tem recibo emitido não muda: anule o recibo (com motivo) na tela de emissão, aplique a determinação e emita de novo — o recibo anulado continua guardado.</p>
 <div class="card card-tabela tabela"><table><thead><tr><th>Determinação</th><th>Trecho</th><th>Antes</th><th>Depois</th><th>Situação</th><th></th></tr></thead><tbody>
-{% for i in itens %}<tr><td>{{ i }}{% if i.modalidade %} ({{ i.modalidade }}){% endif %}</td><td class="discreto">{{ i.texto }}</td><td>{{ i.antes.quantidade|default:i.antes.status|default:"—" }}</td><td>{{ i.depois.quantidade|default:i.depois.status|default:"—" }}</td><td>{{ i.get_status_display }}{% if i.decidido_por %} — {{ i.decidido_por }}{% endif %}</td>
+{% for i in itens %}<tr><td>{{ i }}{% if i.modalidade %} ({{ i.modalidade }}){% endif %}{% if i.semana %} · semana {{ i.semana|date:"d/m" }}{% endif %}{% if i.ate %} até {{ i.ate|date:"d/m" }}{% endif %}{% if i.origem == 'assistente' %}<br><span class="discreto">lida pelo assistente</span>{% endif %}{% for x in i.avisos %}<br><span class="texto-perigo">⚠ {{ x }}</span>{% endfor %}</td><td class="discreto">{{ i.texto }}</td><td>{% include 'recibos/_alteracao_valor.html' with v=i.antes %}</td><td>{% include 'recibos/_alteracao_valor.html' with v=i.depois %}</td><td>{{ i.get_status_display }}{% if i.decidido_por %} — {{ i.decidido_por }}{% endif %}</td>
 <td>{% if i.status == 'proposta' and pode_aprovar %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="item" value="{{ i.pk }}"><button class="btn btn-primary btn-sm" name="acao" value="aplicar">Aplicar</button> <button class="btn btn-secondary btn-sm" name="acao" value="descartar">Descartar</button></form>{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="vazio">Nenhuma determinação lançada.</td></tr>{% endfor %}
 </tbody></table></div>
 {% endblock %}

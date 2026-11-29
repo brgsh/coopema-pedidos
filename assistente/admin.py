@@ -15,3 +15,19 @@ class SugestaoAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+from .models import Documento  # noqa: E402
+
+
+@admin.register(Documento)
+class DocumentoAdmin(admin.ModelAdmin):
+    list_display = ['enviado_em', 'tipo', 'nome_original', 'enviado_por', 'aplicado_em']
+    list_filter = ['tipo']
+    readonly_fields = [f.name for f in Documento._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

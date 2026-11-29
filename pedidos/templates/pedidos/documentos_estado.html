@@ -1,0 +1,46 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Contratos e AFs do Estado{% endblock %}
+{% block estilos_adicionais %}{% if pendente %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Contratos e AFs do Estado</h1>
+<p>Envie o contrato de um colégio ou uma Autorização de Fornecimento (AF). O assistente local lê o documento e monta um rascunho; você confere e grava. Nada sai do servidor e nada é gravado sem a sua confirmação.</p></div></div>
+
+<form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:1rem;">{% csrf_token %}<input type="hidden" name="acao" value="receber">
+  <label>Tipo <select name="tipo">{% for v, r in tipos.items %}<option value="{{ v }}">{{ r }}</option>{% endfor %}</select></label>
+  <input type="file" name="arquivos" accept=".pdf,.docx,.doc,.odt,.txt" multiple required>
+  <button class="btn btn-primary">Enviar para leitura</button>
+  <p class="discreto">Cada documento leva de 1 a 5 minutos no processador do servidor. Documento escaneado como imagem ainda não é lido.</p>
+</form>
+
+{% for d in docs %}<div class="card" style="margin-bottom:1rem;">
+  <strong>{{ d.nome_original }}</strong> · {{ d.tipo_nome }} · enviado {{ d.enviado_em|date:"d/m/Y H:i" }} por {{ d.enviado_por }}
+  {% if d.aplicado_em %}<div class="aviso aviso-sucesso">✓ {{ d.resultado }}</div>
+  {% elif d.estado == 'pendente' %}<div class="discreto">⏳ Lendo… (a tela se atualiza sozinha)</div>
+  {% elif d.estado == 'erro' %}<div class="texto-perigo">Leitura falhou: {{ d.sugestao.erro|default:"sem leitura" }}</div>
+  {% endif %}
+  {% if d.rascunho and not d.aplicado_em %}{% with r=d.rascunho %}
+    <p>Colégio: <strong>{{ r.cliente_nome|default:"não identificado" }}</strong>{% if r.escola %} <span class="discreto">(no documento: {{ r.escola }}{% if r.cnpj %}, CNPJ {{ r.cnpj }}{% endif %})</span>{% endif %}
+    {% if d.tipo == 'estado.contrato' %}<br>Chamada {{ r.chamada|default:"?" }} · {{ r.semestre|default:"?" }}º semestre · valor do contrato R$ {{ r.valor_total|default:"?" }} · soma dos itens R$ {{ r.soma }}
+    {% else %}<br>AF nº {{ r.numero|default:"?" }} · emissão {{ r.emissao|default:"?" }}{% if r.entrega %} · entrega {{ r.entrega }}{% endif %}{% endif %}</p>
+    {% for x in r.avisos %}<div class="texto-perigo">⚠ {{ x }}</div>{% endfor %}
+    <div class="tabela"><table><thead><tr><th>No documento</th><th>Produto do sistema</th><th>Quantidade</th><th>Preço</th><th>Total</th></tr></thead><tbody>
+    {% for i in r.itens %}<tr><td>{{ i.texto }} <span class="discreto">{{ i.unidade }}</span></td><td>{{ i.produto_nome|default:"—" }}{% for x in i.avisos %}<br><span class="discreto">{{ x }}</span>{% endfor %}</td><td>{{ i.quantidade }}</td><td>{{ i.preco|default:"—" }}</td><td>{{ i.total|default:"—" }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if d.tipo == 'estado.contrato' %}
+      <form method="post" style="margin-top:.5rem;">{% csrf_token %}<input type="hidden" name="acao" value="cotas"><input type="hidden" name="documento" value="{{ d.pk }}">
+        <strong>Gravar as cotas</strong> em
+        <select name="contrato"><option value="">— contrato existente —</option>{% for c in d.contratos %}<option value="{{ c.pk }}"{% if c.pk == r.contrato_id %} selected{% endif %}>{{ c }} ({{ c.chamada|default:"sem chamada" }})</option>{% endfor %}</select>
+        ou criar para <select name="cliente"><option value="">colégio</option>{% for c in clientes %}<option value="{{ c.pk }}"{% if c.pk == r.cliente_id %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+        na <select name="chamada"><option value="">chamada</option>{% for c in chamadas %}<option value="{{ c.pk }}"{% if c.pk == r.chamada_id %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+        <button class="btn btn-primary btn-sm">Gravar cotas</button></form>
+    {% else %}
+      {% if r.comparacao %}<div class="tabela" style="margin-top:.5rem;"><table><thead><tr><th>Produto</th><th>Na AF</th><th>No pedido</th><th></th></tr></thead><tbody>
+      {% for l in r.comparacao %}<tr><td>{{ l.produto }}</td><td>{{ l.af|default:"—" }}</td><td>{{ l.pedido|default:"—" }}</td><td>{% if l.igual %}✓{% else %}<strong class="texto-perigo">diferente</strong>{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>{% endif %}
+      <form method="post" style="margin-top:.5rem;">{% csrf_token %}<input type="hidden" name="acao" value="af"><input type="hidden" name="documento" value="{{ d.pk }}">
+        <strong>Anexar a AF</strong> ao pedido <select name="pedido" required><option value="">— pedido —</option>{% for p in d.pedidos %}<option value="{{ p.pk }}"{% if p.pk == r.pedido_id %} selected{% endif %}>{{ p.data_entrega|date:"d/m/Y" }}{% if p.af_numero %} (AF {{ p.af_numero }}){% endif %}</option>{% endfor %}</select>
+        <button class="btn btn-primary btn-sm">Anexar</button> <span class="discreto">As quantidades do pedido não mudam.</span></form>
+    {% endif %}
+  {% endwith %}{% endif %}
+</div>{% empty %}<div class="card"><p class="vazio">Nenhum documento enviado ainda.</p></div>{% endfor %}
+{% endblock %}

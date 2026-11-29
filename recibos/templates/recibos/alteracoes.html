@@ -1,7 +1,7 @@
 {% extends 'pedidos/base.html' %}
 {% block title %}Alterações da semana{% endblock %}
 {% block content %}
-<div class="cabecalho"><div><h1>Alterações da semana</h1><p>Documento da SMED (cancelamentos, reduções, quantidades fixas). O documento é guardado como veio; cada determinação é lançada à mão e só vale depois de aplicada.</p></div></div>
+<div class="cabecalho"><div><h1>Alterações da semana</h1><p>Documento da SMED (cancelamentos, reduções, quantidades fixas). O documento é guardado como veio e lido pelo assistente local, que propõe as determinações; cada uma só vale depois de conferida e aplicada.</p></div></div>
 {% include 'recibos/_abas.html' %}
 <form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}<input type="hidden" name="rede" value="{{ rede.codigo }}">
   <label>Semana <input type="date" name="semana" required></label> <input name="fonte" required placeholder="Fonte (ex.: e-mail da SMED de 21/10/2026)" style="width:22rem;">

@@ -1,11 +1,13 @@
 """
 Alterações da semana enviadas pela SMED em documento (Word): o documento é guardado como veio (com hash) e cada
-determinação é lançada À MÃO como proposta, com o trecho do documento. Nada muda na programação até alguém aplicar;
-proposta não aplicada pode ser descartada sem efeito. Entrega com recibo emitido não muda (anule o recibo antes).
-Não há leitura automática do .doc (nem OCR): quem lê o documento é a pessoa.
+determinação vira PROPOSTA, com o trecho do documento: lançada à mão ou lida pelo assistente local
+(recibos/assistente.py, sem OCR). Nada muda na programação até alguém aplicar; proposta não aplicada pode ser
+descartada sem efeito. Entrega com recibo emitido não muda (anule o recibo antes). A determinação vale para as
+entregas da escola na semana (segunda a domingo) ou no período "até", não só no dia do documento.
 """
 
 import hashlib
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import ValidationError
@@ -46,50 +48,112 @@ def _modalidade(escola, modalidade):
     return vinculos[0].modalidade
 
 
-def propor(alteracao, usuario, *, tipo, escola, texto, modalidade=None, produto=None, fator=None, quantidade=None):
-    if tipo not in dict(AlteracaoItem.TIPOS):
+COM_PRODUTO = (AlteracaoItem.CANCELAR_PRODUTO, AlteracaoItem.FIXAR, AlteracaoItem.AUMENTAR, AlteracaoItem.DIMINUIR)
+COM_QUANTIDADE = (AlteracaoItem.FIXAR, AlteracaoItem.AUMENTAR, AlteracaoItem.DIMINUIR)
+
+
+def validar(item):
+    """Regras de cada tipo (as mesmas para o lançamento à mão e para a proposta do assistente)."""
+    if item.tipo not in dict(AlteracaoItem.TIPOS):
         raise ValidationError('Tipo de determinação inválido.')
-    if len((texto or '').strip()) < 5:
+    if len((item.texto or '').strip()) < 5:
         raise ValidationError('Copie o trecho do documento que manda fazer isto.')
-    if escola.rede_id != alteracao.rede_id:
+    if item.escola_id and item.escola.rede_id != item.alteracao.rede_id:
         raise ValidationError('A escola é de outra rede.')
-    if tipo in (AlteracaoItem.CANCELAR_PRODUTO, AlteracaoItem.REDUZIR, AlteracaoItem.FIXAR) and produto is None:
+    if item.tipo in COM_PRODUTO and item.produto_id is None:
         raise ValidationError('Informe o produto.')
-    if tipo == AlteracaoItem.REDUZIR and (fator is None or not (Decimal('0') < Decimal(fator) < Decimal('1'))):
+    if item.tipo == AlteracaoItem.REDUZIR and (item.fator is None or not (Decimal('0') < Decimal(item.fator) < Decimal('1'))):
         raise ValidationError('Reduzir: informe o fator entre 0 e 1 (ex.: 0,5 = metade).')
-    if tipo == AlteracaoItem.FIXAR and (quantidade is None or Decimal(quantidade) <= 0):
-        raise ValidationError('Fixar: informe a quantidade a entregar (maior que zero).')
-    modalidade = None if tipo == AlteracaoItem.OBSERVAR and modalidade is None else _modalidade(escola, modalidade)
-    item = AlteracaoItem(alteracao=alteracao, tipo=tipo, escola=escola, modalidade=modalidade, produto=produto,
-                         fator=fator, quantidade=quantidade, texto=texto.strip()[:300], criado_por=usuario)
+    if item.tipo in COM_QUANTIDADE and (item.quantidade is None or Decimal(item.quantidade) <= 0):
+        raise ValidationError(f'{item.get_tipo_display().split(" (")[0]}: informe a quantidade (maior que zero).')
+    if item.ate and item.ate < (item.semana or item.alteracao.data):
+        raise ValidationError('"Até a semana de" não pode ser antes da semana.')
+
+
+def propor(alteracao, usuario, *, tipo, escola, texto, modalidade=None, produto=None, fator=None, quantidade=None,
+           semana=None, ate=None):
+    if escola is None:
+        raise ValidationError('Informe a escola.')
+    item = AlteracaoItem(alteracao=alteracao, tipo=tipo, escola=escola, produto=produto, fator=fator,
+                         quantidade=quantidade, semana=semana, ate=ate, texto=(texto or '').strip()[:300],
+                         criado_por=usuario)
+    validar(item)
+    item.modalidade = None if tipo == AlteracaoItem.OBSERVAR and modalidade is None else _modalidade(escola, modalidade)
     item.antes, item.depois = previa(item)
     item.save()
     return item
 
 
+def intervalo(item):
+    """Datas de entrega alcançadas: da semana (segunda) até o domingo da última semana."""
+    inicio = item.semana or item.alteracao.data
+    return inicio, (item.ate or inicio) + timedelta(days=6)
+
+
+def entregas(item):
+    """Entregas da escola no intervalo (na modalidade, quando informada), da primeira data para a última."""
+    if item.escola_id is None:
+        return Entrega.objects.none()
+    filtro = {'rede': item.alteracao.rede, 'escola': item.escola, 'data__range': intervalo(item)}
+    if item.modalidade_id:
+        filtro['modalidade'] = item.modalidade
+    return Entrega.objects.filter(**filtro).order_by('data', 'pk')
+
+
 def _entrega(item):
-    return Entrega.objects.filter(rede=item.alteracao.rede, data=item.alteracao.data, escola=item.escola,
-                                  modalidade=item.modalidade).first()
+    return entregas(item).first()
+
+
+def _novo_valor(item, q):
+    """Quantidade depois da determinação, para um produto com quantidade atual q (None = não programado)."""
+    t = item.tipo
+    if t == AlteracaoItem.CANCELAR_PRODUTO:
+        return Decimal('0')
+    if t == AlteracaoItem.REDUZIR:
+        return None if q is None else (q * Decimal(item.fator)).quantize(Decimal('0.001'), ROUND_HALF_UP)
+    if t == AlteracaoItem.FIXAR:
+        return Decimal(item.quantidade)
+    if t == AlteracaoItem.AUMENTAR:
+        return (q or Decimal('0')) + Decimal(item.quantidade)
+    if t == AlteracaoItem.DIMINUIR:
+        return None if q is None else max(Decimal('0'), q - Decimal(item.quantidade))
+    return q
+
+
+def _alvos(item):
+    """[(entrega, ItemEntrega|None)] que a determinação muda. Produto não programado: (primeira entrega, None)."""
+    lista = list(entregas(item).prefetch_related('itens__produto'))
+    if item.produto_id is None:  # reduzir todos os produtos da escola
+        return [(e, i) for e in lista for i in e.itens.all()]
+    achados = [(e, i) for e in lista for i in e.itens.all() if i.produto_id == item.produto_id]
+    return achados or [(lista[0] if lista else None, None)]
 
 
 def previa(item):
     """(antes, depois) da determinação sobre a programação atual. Só lê."""
-    entrega = _entrega(item) if item.modalidade_id else None
-    if item.tipo == AlteracaoItem.OBSERVAR:
+    if item.tipo == AlteracaoItem.OBSERVAR or item.escola_id is None:
         return {}, {}
     if item.tipo == AlteracaoItem.CANCELAR_ESCOLA:
-        antes = {i.produto.nome: str(i.quantidade) for i in entrega.itens.all()} if entrega else {}
-        return {'status': entrega.status if entrega else 'sem entrega', 'itens': antes}, {'status': Entrega.CANCELADA}
-    atual = entrega.itens.filter(produto=item.produto).first() if entrega else None
-    q = atual.quantidade if atual else None
-    if item.tipo == AlteracaoItem.CANCELAR_PRODUTO:
-        depois = Decimal('0')
-    elif item.tipo == AlteracaoItem.REDUZIR:
-        depois = None if q is None else (q * Decimal(item.fator)).quantize(Decimal('0.001'), ROUND_HALF_UP)
-    else:
-        depois = Decimal(item.quantidade)
-    return ({'quantidade': str(q) if q is not None else None},
-            {'quantidade': str(depois) if depois is not None else None})
+        lista = list(entregas(item).prefetch_related('itens__produto'))
+        if len(lista) <= 1:
+            entrega = lista[0] if lista else None
+            antes = {i.produto.nome: str(i.quantidade) for i in entrega.itens.all()} if entrega else {}
+            return {'status': entrega.status if entrega else 'sem entrega', 'itens': antes}, {'status': Entrega.CANCELADA}
+        return ({'entregas': {f'{e.data:%d/%m} {e.modalidade}': e.status for e in lista}},
+                {'entregas': {f'{e.data:%d/%m} {e.modalidade}': Entrega.CANCELADA for e in lista}})
+    alvos = _alvos(item)
+    if item.produto_id is not None and len(alvos) == 1:
+        q = alvos[0][1].quantidade if alvos[0][1] else None
+        depois = _novo_valor(item, q)
+        return ({'quantidade': str(q) if q is not None else None},
+                {'quantidade': str(depois) if depois is not None else None})
+    antes, depois = {}, {}
+    for e, i in alvos:
+        if i is None:
+            continue
+        chave = f'{e.data:%d/%m} {i.produto.nome}'
+        antes[chave], depois[chave] = str(i.quantidade), str(_novo_valor(item, i.quantidade))
+    return {'itens': antes}, {'itens': depois}
 
 
 def aplicar(item, usuario):
@@ -97,37 +161,45 @@ def aplicar(item, usuario):
         item = AlteracaoItem.objects.select_for_update().get(pk=item.pk)
         if item.status != AlteracaoItem.PROPOSTA:
             raise ValidationError(f'Esta determinação já está {item.get_status_display().lower()}.')
-        motivo = f'{item.get_tipo_display()}: {item.texto} ({item.alteracao.fonte})'[:250]
+        if item.escola_id is None and item.tipo != AlteracaoItem.OBSERVAR:
+            raise ValidationError('O assistente não identificou a escola desta proposta: descarte e lance corrigida.')
+        validar(item)
+        motivo = f'{item.get_tipo_display().split(" (")[0]}: {item.texto} ({item.alteracao.fonte})'[:250]
+        inicio, fim = intervalo(item)
         if item.tipo != AlteracaoItem.OBSERVAR:
-            entrega = _entrega(item)
-            if entrega and entrega.recibos.filter(status=Recibo.EMITIDO).exists():
-                raise ValidationError(f'{entrega}: tem recibo emitido. Anule o recibo antes de aplicar a alteração.')
+            for entrega in entregas(item):
+                if entrega.recibos.filter(status=Recibo.EMITIDO).exists():
+                    raise ValidationError(f'{entrega}: tem recibo emitido. Anule o recibo antes de aplicar a alteração.')
             if item.tipo == AlteracaoItem.CANCELAR_ESCOLA:
-                if entrega is None:
-                    raise ValidationError(f'{item.escola} não tem entrega em {item.alteracao.data:%d/%m/%Y}.')
-                entrega.status, entrega.motivo = Entrega.CANCELADA, motivo
-                entrega._change_reason, entrega._history_user = motivo[:100], usuario
-                entrega.save()
+                lista = list(entregas(item))
+                if not lista:
+                    raise ValidationError(f'{item.escola} não tem entrega na semana de {inicio:%d/%m/%Y}.')
+                for entrega in lista:
+                    entrega.status, entrega.motivo = Entrega.CANCELADA, motivo
+                    entrega._change_reason, entrega._history_user = motivo[:100], usuario
+                    entrega.save()
             else:
-                atual = entrega.itens.filter(produto=item.produto).first() if entrega else None
-                if atual is None and item.tipo != AlteracaoItem.FIXAR:
-                    raise ValidationError(f'{item.escola} não tem {item.produto} em {item.alteracao.data:%d/%m/%Y}: '
-                                          'nada a cancelar ou reduzir (confira o documento).')
-                if atual is None:   # fixar uma quantidade que a planilha não tinha
-                    if entrega is None:
-                        vinculo = VinculoModalidade.objects.filter(escola=item.escola, modalidade=item.modalidade).first()
-                        if vinculo is None:
-                            raise ValidationError(f'{item.escola} não tem vínculo com {item.modalidade}.')
-                        entrega = Entrega.objects.create(
-                            rede=item.alteracao.rede, data=item.alteracao.data, escola=item.escola,
-                            modalidade=item.modalidade, rota=vinculo.rota or item.escola.rota_padrao, motivo=motivo)
-                    atual = ItemEntrega(entrega=entrega, produto=item.produto, quantidade_original=Decimal('0'),
-                                        fonte=f'{item.alteracao.nome_original} (lançado à mão)'[:200])
-                _, depois = previa(item)
-                atual.quantidade = Decimal(depois['quantidade'])
-                atual.motivo = motivo
-                atual._change_reason, atual._history_user = motivo[:100], usuario
-                atual.save()
+                for entrega, atual in _alvos(item):
+                    if atual is None and item.tipo not in (AlteracaoItem.FIXAR, AlteracaoItem.AUMENTAR):
+                        alvo = item.produto or 'produtos'
+                        raise ValidationError(f'{item.escola} não tem {alvo} na semana de {inicio:%d/%m/%Y}: '
+                                              'nada a cancelar ou reduzir (confira o documento).')
+                    if atual is None:   # entregar/aumentar um produto que a planilha não tinha: acrescenta
+                        if entrega is None:
+                            modalidade = item.modalidade or _modalidade(item.escola, None)
+                            vinculo = VinculoModalidade.objects.filter(escola=item.escola, modalidade=modalidade).first()
+                            if vinculo is None:
+                                raise ValidationError(f'{item.escola} não tem vínculo com {modalidade}.')
+                            entrega = Entrega.objects.create(
+                                rede=item.alteracao.rede, data=inicio, escola=item.escola, modalidade=modalidade,
+                                rota=vinculo.rota or item.escola.rota_padrao, motivo=motivo)
+                        atual = ItemEntrega(entrega=entrega, produto=item.produto, quantidade_original=Decimal('0'),
+                                            fonte=f'{item.alteracao.nome_original} (alteração da semana)'[:200])
+                        atual.quantidade = None
+                    atual.quantidade = _novo_valor(item, atual.quantidade)
+                    atual.motivo = motivo
+                    atual._change_reason, atual._history_user = motivo[:100], usuario
+                    atual.save()
         item.antes = item.antes or {}
         item.status, item.decidido_por, item.decidido_em = AlteracaoItem.APLICADA, usuario, timezone.now()
         item._change_reason, item._history_user = 'aplicada', usuario

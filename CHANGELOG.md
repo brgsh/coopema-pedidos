@@ -5,6 +5,31 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): SMED — alterações da semana lidas pelo assistente e saldo dos empenhos
+- Alterações da semana: ao receber o documento (.doc, .docx, .pdf, e-mail salvo ou texto do e-mail em .txt), o
+  assistente local lê cada frase e cria as determinações como PROPOSTAS (origem "assistente"), com o trecho e os
+  pontos a conferir. Nada é aplicado sozinho. Escola e produto pelo cadastro (nome exato ou alternativo confirmado;
+  semelhança só com aviso); abreviações ("Nsa Sra", "Prof.") e "Especial"/"Cívico Militar" não atrapalham.
+  Regras da gestão (29/11/2026): "entregar X kg" substitui a quantidade programada e, sem programação, acrescenta;
+  só soma quando o documento diz "aumentar"; "EMEI Nossa Senhora" é a EMEI Nossa Senhora dos Anjos.
+- Tipos novos de determinação: aumentar e diminuir uma quantidade; reduzir todas as planilhas da escola (sem
+  produto); ordem para um grupo inteiro vira uma proposta por escola do grupo com o produto programado; semana e
+  período próprios ("até"), com aviso quando a frase fala de outra semana (cópia do documento anterior). A
+  determinação vale para as entregas da escola na semana inteira (cuca e bolo da quarta inclusos).
+- Ensaio com 12 documentos reais de 2026 e 3 e-mails contra o modelo do servidor e o cadastro real de escolas:
+  cerca de 160 propostas conferidas uma a uma; 2 a 10 minutos por documento, em segundo plano.
+- Empenhos da SMED (tela /empenhos-smed/, do Django): PDF da nota de empenho lido por regra (soma dos itens
+  conferida com o valor do empenho; os 16 PDFs reais de 2026 batem), grupo e trimestre pelo histórico, e o saldo
+  empenhado × programado por grupo, trimestre e produto, com aviso a partir de 90%. Dependência nova: olefile
+  (leitura do .doc do Word 97).
+
+### Novo (não publicado): Estado — contratos e AFs lidos pelo assistente
+- Tela /documentos-estado/ (do Django, perfis com "pedidos"): o contrato do colégio vira rascunho das cotas
+  (produto, quantidade, preço), conferido pela soma × valor do contrato; gravar cria o contrato na chamada, se
+  preciso, e guarda o PDF. A AF vira rascunho com número, emissão e itens, comparada com o pedido do colégio
+  naquela entrega; anexar põe número e arquivo da AF no pedido sem mudar as quantidades.
+
+
 ### Novo (não publicado): assistente local no caderno de campo — "descreva com suas palavras"
 - App `assistente`: conversa com o modelo de linguagem que roda no próprio servidor (serviço `coopema-llm`,
   llama.cpp + Gemma 4 E4B; endereço em `ASSISTENTE_URL`). Nada sai do servidor. Resposta sempre em formato fixo

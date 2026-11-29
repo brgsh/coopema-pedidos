@@ -66,7 +66,8 @@ def disponivel():
 def pedir(tarefa, usuario, entrada, contexto, preparar):
     """
     Cria a Sugestao e processa em segundo plano.
-    preparar(sugestao) -> (sistema, esquema, converter); converter(saida_do_modelo) -> dict guardado em saida.
+    preparar(sugestao) -> (sistema, esquema, converter[, opcoes]); converter(saida_do_modelo) -> dict guardado em
+    saida; opcoes vão para chamar() (ex.: {'max_tokens': 3000, 'timeout': 900} para documentos longos).
     """
     s = Sugestao.objects.create(tarefa=tarefa, usuario=usuario, entrada=entrada, contexto=contexto)
     if getattr(settings, 'ASSISTENTE_SINCRONO', False):
@@ -91,8 +92,10 @@ def _executar(pk, preparar):
     try:
         with open(TRAVA, 'w') as trava:
             fcntl.flock(trava, fcntl.LOCK_EX)
-            sistema, esquema, converter = preparar(s)
-            saida = converter(chamar(sistema, s.entrada, esquema))
+            preparo = preparar(s)
+            sistema, esquema, converter = preparo[:3]
+            opcoes = preparo[3] if len(preparo) > 3 else {}
+            saida = converter(chamar(sistema, s.entrada, esquema, **opcoes))
         s.status, s.saida = Sugestao.PRONTA, saida
     except Indisponivel as e:
         s.status, s.erro = Sugestao.ERRO, str(e)[:300]
@@ -104,9 +107,9 @@ def _executar(pk, preparar):
     s.save(update_fields=['status', 'saida', 'erro', 'segundos', 'concluido_em'])
 
 
-def situacao(s):
+def situacao(s, limite=LIMITE_PENDENTE):
     """Estado para a tela; pendente há tempo demais vira erro (ex.: o worker foi reiniciado no meio)."""
-    if s.status == Sugestao.PENDENTE and (timezone.now() - s.criado_em).total_seconds() > LIMITE_PENDENTE:
+    if s.status == Sugestao.PENDENTE and (timezone.now() - s.criado_em).total_seconds() > limite:
         s.status, s.erro = Sugestao.ERRO, 'O assistente demorou demais. Preencha o formulário à mão.'
         s.save(update_fields=['status', 'erro'])
     return s.status

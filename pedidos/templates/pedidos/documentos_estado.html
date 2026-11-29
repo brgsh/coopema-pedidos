@@ -23,11 +23,14 @@
     {% if d.tipo == 'estado.contrato' %}<br>Chamada {{ r.chamada|default:"?" }} · {{ r.semestre|default:"?" }}º semestre · valor do contrato R$ {{ r.valor_total|default:"?" }} · soma dos itens R$ {{ r.soma }}
     {% else %}<br>AF nº {{ r.numero|default:"?" }} · emissão {{ r.emissao|default:"?" }}{% if r.entrega %} · entrega {{ r.entrega }}{% endif %}{% endif %}</p>
     {% for x in r.avisos %}<div class="texto-perigo">⚠ {{ x }}</div>{% endfor %}
-    <div class="tabela"><table><thead><tr><th>No documento</th><th>Produto do sistema</th><th>Quantidade</th><th>Preço</th><th>Total</th></tr></thead><tbody>
+    {% if d.tipo != 'estado.contrato' %}<div class="tabela"><table><thead><tr><th>No documento</th><th>Produto do sistema</th><th>Quantidade</th><th>Preço</th><th>Total</th></tr></thead><tbody>
     {% for i in r.itens %}<tr><td>{{ i.texto }} <span class="discreto">{{ i.unidade }}</span></td><td>{{ i.produto_nome|default:"—" }}{% for x in i.avisos %}<br><span class="discreto">{{ x }}</span>{% endfor %}</td><td>{{ i.quantidade }}</td><td>{{ i.preco|default:"—" }}</td><td>{{ i.total|default:"—" }}</td></tr>{% endfor %}
-    </tbody></table></div>
+    </tbody></table></div>{% endif %}
     {% if d.tipo == 'estado.contrato' %}
       <form method="post" style="margin-top:.5rem;">{% csrf_token %}<input type="hidden" name="acao" value="cotas"><input type="hidden" name="documento" value="{{ d.pk }}">
+        <div class="tabela"><table><thead><tr><th>No documento</th><th>Produto do sistema</th><th>Quantidade</th><th>Preço</th><th>Total</th></tr></thead><tbody>
+        {% for i in r.itens %}<tr><td>{{ i.texto }} <span class="discreto">{{ i.unidade }}</span></td><td><select name="produto_{{ forloop.counter0 }}"><option value="">{% if i.produto_id %}{{ i.produto_nome }} (sugerido){% else %}— não entra —{% endif %}</option>{% for p in produtos %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select>{% for x in i.avisos %}<br><span class="discreto">{{ x }}</span>{% endfor %}</td><td>{{ i.quantidade }}</td><td>{{ i.preco|default:"—" }}</td><td>{{ i.total|default:"—" }}</td></tr>{% endfor %}
+        </tbody></table></div>
         <strong>Gravar as cotas</strong> em
         <select name="contrato"><option value="">— contrato existente —</option>{% for c in d.contratos %}<option value="{{ c.pk }}"{% if c.pk == r.contrato_id %} selected{% endif %}>{{ c }} ({{ c.chamada|default:"sem chamada" }})</option>{% endfor %}</select>
         ou criar para <select name="cliente"><option value="">colégio</option>{% for c in clientes %}<option value="{{ c.pk }}"{% if c.pk == r.cliente_id %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>

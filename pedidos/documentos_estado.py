@@ -55,8 +55,16 @@ def _data(valor):
         return None
 
 
+QUALIFICADORES = {'descascado', 'descascada', 'in', 'natura', 'u', 'n', 'un', 'und', 'unid', 'unidade', 'mc', 'maco',
+                  'molho', 'kg', 'organico', 'organica', 'fresco', 'fresca', 'cx', 'caixa', 'pct', 'pacote'}
+
+
 def achar_produto(nome):
-    """(produto|None, aviso|None): nome igual; senão o produto ativo cujo nome está contido; senão o mais parecido."""
+    """
+    (produto|None, aviso|None). Nome igual; senão o produto cujo nome aparece no texto e o que sobra são só
+    qualificadores ("Aipim descascado", "Alface u n", "Rúcula mç"); senão um nome quase igual (ex.: plural).
+    "Couve Flor" NÃO vira "Couve", "Morango" NÃO vira "Moranga": na dúvida, fica sem produto, com aviso.
+    """
     alvo = _norm(nome)
     if not alvo:
         return None, None
@@ -64,40 +72,55 @@ def achar_produto(nome):
     iguais = [p for p in produtos if _norm(p.nome) == alvo]
     if len(iguais) == 1:
         return iguais[0], None
-    contidos = [p for p in produtos if _norm(p.nome) and re.search(rf'\b{re.escape(_norm(p.nome))}\b', alvo)]
+    palavras = alvo.split()
+    contidos = []
+    for p in produtos:
+        pn = _norm(p.nome).split()
+        if pn and palavras[:len(pn)] == pn and set(palavras[len(pn):]) <= QUALIFICADORES:
+            contidos.append(p)
     if len(contidos) == 1:
         return contidos[0], f'"{nome}" entendido como {contidos[0].nome}.'
     notas = sorted(((difflib.SequenceMatcher(None, alvo, _norm(p.nome)).ratio(), p) for p in produtos),
                    key=lambda x: -x[0])
-    if notas and notas[0][0] >= 0.8 and (len(notas) == 1 or notas[0][0] - notas[1][0] >= 0.1):
+    if notas and notas[0][0] >= 0.92 and (len(notas) == 1 or notas[0][0] - notas[1][0] >= 0.1):
         return notas[0][1], f'"{nome}" entendido como {notas[0][1].nome}.'
-    return None, f'"{nome}" não identificado nos produtos ativos.'
+    return None, f'"{nome}" não identificado nos produtos ativos: escolha o produto ou cadastre.'
 
 
 def _distintivas(nome):
     return {w for w in _norm(nome).split() if w not in SEM_PESO and len(w) > 1}
 
 
+CNPJ_COMPARTILHADO = {'92941681000100'}  # Estado do RS (Secretaria da Educação): vem em todos os colégios
+
+
 def achar_colegio(nome, cnpj):
-    """(cliente|None, aviso|None). CNPJ igual decide; senão o colégio com contrato cujo nome mais se parece."""
-    digitos = re.sub(r'\D', '', cnpj or '')
-    candidatos = list(Cliente.objects.filter(contratos__isnull=False).distinct())
-    if len(digitos) == 14:
-        por_cnpj = [c for c in Cliente.objects.all() if re.sub(r'\D', '', c.documento or '') == digitos]
-        if len(por_cnpj) == 1:
-            return por_cnpj[0], None
+    """
+    (cliente|None, aviso|None) pelo NOME: fração das palavras distintivas do cadastro achadas no documento. O CNPJ só
+    desempata, e o da Secretaria da Educação (igual para todos os colégios) é ignorado; CNPJ que contradiz o nome
+    nunca decide.
+    """
     alvo = _distintivas(nome)
-    if not alvo:
-        return None, 'Colégio não identificado no documento: escolha abaixo.'
     notas = []
-    for c in candidatos:
+    for c in Cliente.objects.all():
         nomes = _distintivas(c.nome)
         if nomes:
-            notas.append((len(alvo & nomes) / len(nomes | alvo), c))
-    notas.sort(key=lambda x: -x[0])
-    if notas and notas[0][0] >= 0.5 and (len(notas) == 1 or notas[0][0] - notas[1][0] >= 0.2):
-        return notas[0][1], f'Colégio "{nome}" identificado pelo nome como {notas[0][1].nome}. Confira.'
-    return None, f'Colégio "{nome}" não identificado com certeza: escolha abaixo.'
+            notas.append((len(alvo & nomes) / len(nomes), len(alvo & nomes), c))
+    notas.sort(key=lambda x: (-x[0], -x[1]))
+    digitos = re.sub(r'\D', '', cnpj or '')
+    por_cnpj = None
+    if len(digitos) == 14 and digitos not in CNPJ_COMPARTILHADO:
+        achados = [c for c in Cliente.objects.all() if re.sub(r'\D', '', c.documento or '') == digitos]
+        por_cnpj = achados[0] if len(achados) == 1 else None
+    if notas and notas[0][0] >= 0.99 and (len(notas) == 1 or notas[1][0] < 0.99 or notas[0][1] > notas[1][1]):
+        escolhido = notas[0][2]
+        if por_cnpj and por_cnpj != escolhido:
+            return escolhido, f'O nome indica {escolhido.nome}, mas o CNPJ é de {por_cnpj.nome}. Confira.'
+        return escolhido, None if por_cnpj == escolhido else f'Colégio identificado pelo nome: {escolhido.nome}.'
+    if por_cnpj and (not notas or notas[0][2] == por_cnpj or notas[0][0] < 0.5):
+        return por_cnpj, f'Colégio identificado pelo CNPJ: {por_cnpj.nome}. Confira o nome.'
+    sugestao = f' (mais parecido: {notas[0][2].nome})' if notas and notas[0][0] >= 0.5 else ''
+    return None, f'Colégio "{nome}" não identificado com certeza{sugestao}: escolha abaixo.'
 
 
 # ─── O que o assistente devolve ─────────────────────────────────────────────
@@ -287,9 +310,13 @@ def _rascunho(doc):
     return doc.sugestao.saida
 
 
-def gravar_cotas(doc, usuario, *, contrato=None, cliente=None, chamada=None):
-    """Grava as cotas do rascunho no contrato (cria o contrato do colégio na chamada, se preciso)."""
+def gravar_cotas(doc, usuario, *, contrato=None, cliente=None, chamada=None, escolhas=None):
+    """
+    Grava as cotas do rascunho no contrato (cria o contrato do colégio na chamada, se preciso). `escolhas`
+    {índice do item: produto} vem da pessoa, para as linhas que o sistema não identificou (ou identificou errado).
+    """
     r = _rascunho(doc)
+    escolhas = escolhas or {}
     with transaction.atomic():
         if contrato is None:
             if cliente is None or chamada is None:
@@ -303,13 +330,14 @@ def gravar_cotas(doc, usuario, *, contrato=None, cliente=None, chamada=None):
             contrato._change_reason, contrato._history_user = 'contrato lido pelo assistente', usuario
             contrato.save()
         feitos = 0
-        for i in r['itens']:
-            if not i['produto_id']:
+        for n, i in enumerate(r['itens']):
+            produto_id = escolhas[n].pk if escolhas.get(n) else i['produto_id']
+            if not produto_id:
                 continue
             cota = ClienteProduto.objects.filter(contrato=contrato, cliente=contrato.cliente,
-                                                 produto_id=i['produto_id']).first()
+                                                 produto_id=produto_id).first()
             if cota is None:
-                cota = ClienteProduto(contrato=contrato, cliente=contrato.cliente, produto_id=i['produto_id'])
+                cota = ClienteProduto(contrato=contrato, cliente=contrato.cliente, produto_id=produto_id)
             cota.quantidade_total = Decimal(i['quantidade'])
             cota.preco = Decimal(i['preco']) if i['preco'] else cota.preco or Decimal('0')
             cota._change_reason, cota._history_user = f'contrato lido pelo assistente ({doc.nome_original})'[:100], usuario

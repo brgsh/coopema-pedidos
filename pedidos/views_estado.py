@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from assistente.models import Documento, Sugestao
 
 from . import documentos_estado as de
-from .models import Chamada, Cliente, Contrato, Pedido
+from .models import Chamada, Cliente, Contrato, Pedido, Produto
 from .perfis import requer
 
 
@@ -28,10 +28,12 @@ def documentos_estado(request):
                 doc = get_object_or_404(Documento, pk=request.POST.get('documento'), tipo__in=list(de.TIPOS))
                 g = request.POST.get
                 if acao == 'cotas':
+                    escolhas = {int(k[8:]): Produto.objects.filter(pk=v).first() for k, v in request.POST.items()
+                                if k.startswith('produto_') and k[8:].isdigit() and v.isdigit()}
                     contrato, feitos = de.gravar_cotas(
                         doc, request.user, contrato=Contrato.objects.filter(pk=g('contrato') or 0).first(),
                         cliente=Cliente.objects.filter(pk=g('cliente') or 0).first(),
-                        chamada=Chamada.objects.filter(pk=g('chamada') or 0).first())
+                        chamada=Chamada.objects.filter(pk=g('chamada') or 0).first(), escolhas=escolhas)
                     messages.success(request, f'{feitos} cota(s) gravada(s) em {contrato}.')
                 else:
                     pedido = get_object_or_404(Pedido, pk=g('pedido'))
@@ -56,5 +58,5 @@ def documentos_estado(request):
                                               status=Pedido.ATIVO).order_by('-data_entrega')[:12]
     return render(request, 'pedidos/documentos_estado.html', {
         'docs': docs, 'tipos': de.TIPOS, 'pendente': pendente,
-        'clientes': Cliente.objects.filter(contratos__isnull=False).distinct().order_by('nome'),
-        'chamadas': Chamada.objects.order_by('-inicio')})
+        'clientes': Cliente.objects.order_by('nome'),
+        'chamadas': Chamada.objects.order_by('-inicio'), 'produtos': Produto.objects.filter(ativo=True).order_by('nome')})

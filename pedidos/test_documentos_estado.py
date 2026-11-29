@@ -53,8 +53,10 @@ class DocumentosEstadoTests(TestCase):
         self.assertEqual([i['produto_nome'] for i in r['itens']], ['Aipim', 'Alface', None], 'linha sem quantidade sai')
         self.assertTrue(any('não bate' in a for a in r['avisos']), 'soma 1969 × contrato 1999')
         self.assertTrue(any('sem produto' in a for a in r['avisos']))
-        contrato, feitos = de.gravar_cotas(doc, self.adm, cliente=self.colegio, chamada=self.chamada)
-        self.assertEqual(feitos, 2)
+        pessego = Produto.objects.create(nome='Pêssego fresco')
+        contrato, feitos = de.gravar_cotas(doc, self.adm, cliente=self.colegio, chamada=self.chamada,
+                                           escolhas={2: pessego})
+        self.assertEqual(feitos, 3, 'a pessoa escolheu o produto da linha não identificada')
         cota = ClienteProduto.objects.get(contrato=contrato, produto=self.aipim)
         self.assertEqual((cota.quantidade_total, cota.preco), (D('100'), D('10.5')))
         self.assertTrue(contrato.arquivo, 'guarda o contrato lido')
@@ -77,6 +79,20 @@ class DocumentosEstadoTests(TestCase):
         self.assertEqual(pedido.af_numero, '3/2026')
         self.assertTrue(pedido.af_arquivo)
         self.assertEqual(pedido.itens.get(produto=self.alface).quantidade, D('20'), 'quantidades não mudam')
+
+    def test_cnpj_da_secretaria_nao_identifica_colegio(self):
+        Cliente.objects.filter(pk=self.outro.pk).update(documento='92941681000100')
+        saida = {**CONTRATO, 'escola': 'E.E.E.F. Prof Clotilde Rosa'}
+        r = self.receber(de.CONTRATO, saida).sugestao.saida
+        self.assertIsNone(r['cliente_id'], 'CNPJ igual para todos os colégios: não decide')
+
+    def test_produto_parecido_nao_vira_outro(self):
+        Produto.objects.create(nome='Couve')
+        Produto.objects.create(nome='Moranga')
+        self.assertEqual(de.achar_produto('Couve Flor')[0], None)
+        self.assertEqual(de.achar_produto('Morango')[0], None)
+        self.assertEqual(de.achar_produto('Moranga descascada')[0].nome, 'Moranga')
+        self.assertEqual(de.achar_produto('Alface u n')[0], self.alface)
 
     def test_colegio_pelo_nome_sem_cnpj(self):
         saida = {**CONTRATO, 'cnpj': None, 'escola': 'Escola Estadual de Ensino Fundamental Anita Garibaldi'}

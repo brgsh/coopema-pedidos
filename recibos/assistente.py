@@ -149,12 +149,12 @@ def achar_produto(rede, nome):
         return exato, None
     alvo = normalizar(nome)
     produtos = list(Produto.objects.all())
-    contidos = [p for p in produtos if normalizar(p.nome) and (normalizar(p.nome) in alvo or alvo in normalizar(p.nome))]
+    contidos = [p for p in produtos if normalizar(p.nome) and alvo.startswith(normalizar(p.nome) + ' ')]
     if len(contidos) == 1:
         return contidos[0], f'Produto "{nome}" entendido como {contidos[0].nome}.'
     notas = sorted(((difflib.SequenceMatcher(None, alvo, normalizar(p.nome)).ratio(), p) for p in produtos),
                    key=lambda x: -x[0])
-    if notas and notas[0][0] >= 0.8 and (len(notas) == 1 or notas[0][0] - notas[1][0] >= 0.1):
+    if notas and notas[0][0] >= 0.92 and (len(notas) == 1 or notas[0][0] - notas[1][0] >= 0.1):
         return notas[0][1], f'Produto "{nome}" entendido como {notas[0][1].nome}.'
     return None, f'Produto "{nome}" não identificado no cadastro.'
 

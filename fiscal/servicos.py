@@ -1,6 +1,7 @@
 """Gerar a nota a partir do que já está no sistema: pedido de um colégio (saída) ou entregas de um cooperado (entrada)."""
 
 import re
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -115,12 +116,110 @@ def nota_de_entrada(cooperado, fornecimentos, regra, usuario):
         if f.itens_de_nota.filter(nota__status__in=ATIVAS).exists():
             raise ValidationError(f'A entrega de {f.produto} em {f.data_entrega:%d/%m/%Y} já está em outra nota.')
     chaves = sorted({n.chave for f in fornecimentos for n in f.notas.all() if len(n.chave or '') == 44})
-    nota = nova(regra=regra, participante=_participante(cooperado, 'cooperado'), usuario=usuario,
-                referencias='\n'.join(chaves))
+    participante = _participante(cooperado, 'cooperado')
+    nota = nova(regra=regra, participante=participante, usuario=usuario, referencias='\n'.join(chaves))
+    from fornecimentos.models import NotaFiscal
+    taloes = {n.pk: n for f in fornecimentos for n in f.notas.all()
+              if len(n.chave or '') != 44 and n.status == NotaFiscal.APROVADA}
+    for n in taloes.values():
+        _referenciar_talao(nota, participante, n)
     for f in sorted(fornecimentos, key=lambda f: (f.data_entrega, f.pk)):
         ItemNota.objects.create(nota=nota, produto=f.produto, quantidade=f.quantidade_aceita, valor_unitario=f.preco,
                                 fornecimento=f)
     return nota
+
+
+def _numero(texto):
+    try:
+        return int(str(texto or '0').strip() or 0)
+    except ValueError:
+        return None
+
+
+def notas_do_produtor_sem_contranota(cooperado):
+    """Notas que o produtor anexou, aprovadas na conferência, que ainda não estão numa contranota ativa."""
+    from fornecimentos.models import NotaFiscal
+    usadas_chave, usadas_talao = set(), set()
+    for n in Nota.objects.filter(tipo=ENTRADA, status__in=ATIVAS, participante__cooperado=cooperado):
+        usadas_chave |= set(n.lista_de_referencias())
+        usadas_talao |= {(r.numero, r.serie) for r in n.referencias_produtor.all()}
+    notas = (NotaFiscal.objects.filter(cooperado=cooperado, status=NotaFiscal.APROVADA)
+             .prefetch_related('fornecimentos__produto').order_by('emissao', 'pk'))
+    livres = []
+    for n in notas:
+        if len(n.chave or '') == 44:
+            if n.chave not in usadas_chave:
+                livres.append(n)
+        elif (_numero(n.numero), _numero(n.serie)) not in usadas_talao:
+            livres.append(n)
+    return livres
+
+
+def _referenciar_talao(nota, participante, nf_produtor):
+    """Nota de talão (sem chave) do produtor vira refNFP: CPF e IE do cadastro fiscal, série e número da nota."""
+    from .models import ReferenciaProdutor
+    if not participante.ie:
+        raise ValidationError(f'{participante.nome} sem inscrição estadual no cadastro fiscal: a nota de produtor '
+                              f'{nf_produtor} precisa dela para ser referenciada.')
+    try:
+        numero, serie = int(str(nf_produtor.numero).strip()), int(str(nf_produtor.serie or '0').strip() or 0)
+    except (ValueError, TypeError):
+        raise ValidationError(f'Nota do produtor {nf_produtor}: número e série precisam ser só números.')
+    ReferenciaProdutor.objects.create(nota=nota, uf='RS', emissao=nf_produtor.emissao, cpf=participante.documento[-11:],
+                                      ie=participante.ie, modelo='04', serie=serie, numero=numero)
+
+
+@transaction.atomic
+def contranota_das_notas(cooperado, notas_produtor, regra, usuario):
+    """
+    UMA nota de entrada (contranota) para várias notas do mesmo produtor: os itens são as entregas conferidas ligadas
+    a essas notas; cada nota entra como referência (chave de 44 números → NF-e; talão → nota de produtor modelo 04).
+    Devolve (nota, avisos).
+    """
+    if regra.tipo != ENTRADA:
+        raise ValidationError('Escolha uma regra de entrada.')
+    notas_produtor = list(notas_produtor)
+    if not notas_produtor:
+        raise ValidationError('Escolha ao menos uma nota do produtor.')
+    disponiveis = {n.pk for n in notas_do_produtor_sem_contranota(cooperado)}
+    for n in notas_produtor:
+        if n.cooperado_id != cooperado.pk:
+            raise ValidationError('Todas as notas precisam ser do mesmo produtor.')
+        if n.pk not in disponiveis:
+            raise ValidationError(f'A nota {n} não está aprovada ou já está em outra contranota.')
+    entregas, sem_entrega = {}, []
+    for n in notas_produtor:
+        ligadas = list(n.fornecimentos.all())
+        if not ligadas:
+            sem_entrega.append(str(n))
+        for f in ligadas:
+            entregas[f.pk] = f
+    if sem_entrega:
+        raise ValidationError(f'Nota(s) sem entrega ligada: {", ".join(sem_entrega)}. Ligue a nota às entregas '
+                              '(Fornecimentos → notas do produtor) antes.')
+    for f in entregas.values():
+        if f.status != Fornecimento.CONFERIDO:
+            raise ValidationError(f'A entrega de {f.produto} em {f.data_entrega:%d/%m/%Y} ainda não foi conferida.')
+        if f.itens_de_nota.filter(nota__status__in=ATIVAS).exists():
+            raise ValidationError(f'A entrega de {f.produto} em {f.data_entrega:%d/%m/%Y} já está em outra nota.')
+    participante = _participante(cooperado, 'cooperado')
+    chaves = sorted({n.chave for n in notas_produtor if len(n.chave or '') == 44})
+    nota = nova(regra=regra, participante=participante, usuario=usuario, referencias='\n'.join(chaves),
+                informacoes='Contranota das notas do produtor: ' + ', '.join(str(n) for n in notas_produtor) + '.')
+    for n in notas_produtor:
+        if len(n.chave or '') != 44:
+            _referenciar_talao(nota, participante, n)
+    total = Decimal('0')
+    for f in sorted(entregas.values(), key=lambda f: (f.data_entrega, f.pk)):
+        ItemNota.objects.create(nota=nota, produto=f.produto, quantidade=f.quantidade_aceita, valor_unitario=f.preco,
+                                fornecimento=f)
+        total += (f.quantidade_aceita or 0) * f.preco
+    avisos = []
+    soma_notas = sum((n.valor for n in notas_produtor), Decimal('0'))
+    if abs(soma_notas - total) > Decimal('0.05'):
+        avisos.append(f'As notas do produtor somam R$ {soma_notas:.2f} e as entregas conferidas R$ {total:.2f}: '
+                      'confira antes de assinar.')
+    return nota, avisos
 
 
 def entregas_sem_nota(cooperado):

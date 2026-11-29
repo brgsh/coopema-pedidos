@@ -120,6 +120,13 @@ def gerar(request, origem):
             cooperado = get_object_or_404(Cooperado, pk=request.POST.get('cooperado'))
             entregas = servicos.entregas_sem_nota(cooperado).filter(pk__in=request.POST.getlist('entrega'))
             nota = servicos.nota_de_entrada(cooperado, entregas, regra, request.user)
+        elif origem == 'notas-produtor':
+            from fornecimentos.models import NotaFiscal
+            cooperado = get_object_or_404(Cooperado, pk=request.POST.get('cooperado'))
+            escolhidas = NotaFiscal.objects.filter(cooperado=cooperado, pk__in=request.POST.getlist('nota_produtor'))
+            nota, avisos = servicos.contranota_das_notas(cooperado, escolhidas, regra, request.user)
+            for aviso in avisos:
+                messages.warning(request, aviso)
         else:
             raise Http404
     except ValidationError as erro:
@@ -133,6 +140,7 @@ def gerar(request, origem):
 def entrada(request, cooperado_id):
     cooperado = get_object_or_404(Cooperado, pk=cooperado_id)
     return _tela(request, 'entrada.html', 'notas', cooperado=cooperado, entregas=servicos.entregas_sem_nota(cooperado),
+                 notas_produtor=servicos.notas_do_produtor_sem_contranota(cooperado),
                  regras=RegraFiscal.objects.filter(ativa=True, tipo=ENTRADA))
 
 

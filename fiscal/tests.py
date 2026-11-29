@@ -223,6 +223,46 @@ class GeracaoETelasTests(Base):
             servicos.nota_de_entrada(self.ana, [self.entrega], self.venda, self.admin)
         self.assertEqual(self.preparar(n).status, Nota.PRONTA)
 
+    def test_uma_contranota_para_varias_notas_do_produtor(self):
+        from fornecimentos import servicos as fornecimentos
+        from fornecimentos.models import NotaFiscal, Programa
+        from . import servicos
+        f2, _ = fornecimentos.atribuir(cooperado=self.ana, produto=self.alface,
+                                       programa=Programa.objects.get(sigla='PNAE Estadual'),
+                                       data_entrega=self.entrega.data_entrega + timedelta(days=1), quantidade=D('4'),
+                                       usuario=self.admin)
+        fornecimentos.responder(f2, 'confirmar')
+        fornecimentos.registrar_entrega(f2, f2.quantidade_confirmada)
+        fornecimentos.conferir(f2, f2.quantidade_entregue)
+        talao = NotaFiscal.objects.create(cooperado=self.ana, numero='0012', serie='1', emissao=f2.data_entrega,
+                                          valor=D('14'), enviada_por=self.admin, status=NotaFiscal.APROVADA)
+        talao.fornecimentos.add(f2)
+        eletronica = NotaFiscal.objects.get(numero='55')
+        self.assertEqual(servicos.notas_do_produtor_sem_contranota(self.ana), [talao], 'a NF-e ainda não foi aprovada')
+        eletronica.status = NotaFiscal.APROVADA
+        eletronica.save()
+        livres = servicos.notas_do_produtor_sem_contranota(self.ana)
+        self.assertEqual(set(livres), {talao, eletronica})
+        n, avisos = servicos.contranota_das_notas(self.ana, livres, self.entrada, self.admin)
+        self.assertEqual(avisos, [])
+        self.assertEqual(n.itens.count(), 2)
+        self.assertEqual(n.lista_de_referencias(), ['4326' + '1' * 40])
+        ref = n.referencias_produtor.get()
+        self.assertEqual((ref.numero, ref.serie, ref.cpf, ref.ie, ref.modelo), (12, 1, '52998224725', '0123456789', '04'))
+        self.assertEqual(servicos.notas_do_produtor_sem_contranota(self.ana), [], 'já estão na contranota')
+        self.assertEqual(self.preparar(n).status, Nota.PRONTA)
+        raiz = etree.fromstring(n.xml.encode())
+        self.assertEqual(nfe.validar(raiz), [])
+        self.assertEqual(len(raiz.findall(f'.//{{{nfe.NS}}}NFref')), 2)
+
+    def test_contranota_recusa_nota_sem_entrega_ligada(self):
+        from fornecimentos.models import NotaFiscal
+        from . import servicos
+        solta = NotaFiscal.objects.create(cooperado=self.ana, numero='99', serie='1', emissao=self.entrega.data_entrega,
+                                          valor=D('1'), enviada_por=self.admin, status=NotaFiscal.APROVADA)
+        with self.assertRaisesMessage(ValidationError, 'sem entrega ligada'):
+            servicos.contranota_das_notas(self.ana, [solta], self.entrada, self.admin)
+
     def test_telas(self):
         from django.urls import reverse
         for nome, args in (('fiscal_notas', []), ('fiscal_nota_nova', []), ('fiscal_configuracao', []),

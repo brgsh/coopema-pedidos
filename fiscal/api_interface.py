@@ -30,6 +30,7 @@ def construir(request,match,c):
             add('Gerar do pedido',[escolha('pedido','Pedido de origem',c.get('pedidos',[])),escolha('regra','Regra de saída',c['regras'])],u=P+'notas/gerar/pedido/')
         if c.get('cooperados') is not None:links += [{'titulo':'Entregas de '+str(x),'url':'/app/fiscal/notas/entrada/'+str(x.pk)+'/'} for x in c['cooperados']]
     if name=='fiscal_entrada' and can:add('Gerar nota de entrada',[oculto('cooperado',c['cooperado'].pk),escolha('entrega','Fornecimentos recebidos',c['entregas'],multiplo=True),escolha('regra','Regra de entrada',c['regras'])],u=P+'notas/gerar/entrada/')
+    if name=='fiscal_entrada' and can and c.get('notas_produtor'):add('Uma contranota para várias notas do produtor',[oculto('cooperado',c['cooperado'].pk),escolha('nota_produtor','Notas do produtor (aprovadas, sem contranota)',c['notas_produtor'],multiplo=True),escolha('regra','Regra de entrada',c['regras'])],u=P+'notas/gerar/notas-produtor/',e='Os itens são as entregas conferidas ligadas às notas marcadas; cada nota entra como referência.')
     if name=='fiscal_nota':
         n=c['nota'];effect=f'Nota {n.pk}; número {n.numero or "ainda não reservado"}; estado {n.get_status_display()}; chave {n.chave or "ainda não gerada"}. '
         def nota(t,fs=(),a='',e=''):add(t,fs,a,e=effect+(e or 'Confirme a ação após conferir o documento e o efeito.'))

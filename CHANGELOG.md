@@ -5,6 +5,15 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): uma contranota para várias notas do mesmo produtor
+- Notas fiscais → nota de entrada do cooperado → "Uma contranota para várias notas do produtor": marca as notas
+  do produtor aprovadas na conferência e ainda sem contranota; a contranota leva as entregas conferidas ligadas a
+  elas e referencia cada nota (NF-e pela chave; talão modelo 04 por série e número, com CPF e IE do cadastro
+  fiscal). Avisa se a soma das notas não bate com a das entregas. Nota sem entrega ligada, não aprovada ou já em
+  outra contranota não entra.
+- Na nota de entrada feita pelas entregas, as notas de talão anexadas (aprovadas) também passam a entrar como
+  referência automaticamente (antes, só as de chave de 44 números).
+
 ### Novo (não publicado): rateio pela previsão de colheita do caderno de campo
 - O rateio dos pedidos entre os produtores comprometidos passa a olhar o caderno: quanto cada um deve colher do
   produto nos 7 dias que terminam no dia da entrega (produção do ciclo dividida pelos dias de colheita, como na

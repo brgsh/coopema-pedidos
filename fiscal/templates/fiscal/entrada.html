@@ -13,4 +13,17 @@
   {% if entregas %}<div class="campo" style="margin-top:.75rem;"><label for="e-r">Regra fiscal</label><select id="e-r" name="regra" required>{% for r in regras %}<option value="{{ r.pk }}">{{ r.nome }}</option>{% endfor %}</select></div>
   <button class="btn btn-primary">Criar nota de entrada</button>{% endif %}
 </form>
+
+<h2 class="secao">Uma contranota para várias notas do produtor</h2>
+<form method="post" action="{% url 'fiscal_gerar' 'notas-produtor' %}" class="card">
+  {% csrf_token %}<input type="hidden" name="cooperado" value="{{ cooperado.pk }}"><input type="hidden" name="voltar" value="{{ request.path }}">
+  <p class="discreto">Notas do produtor aprovadas na conferência e ainda sem contranota. A contranota leva as entregas conferidas ligadas às notas marcadas e referencia cada uma (NF-e pela chave; talão modelo 04 por série e número, com CPF e IE do cadastro).</p>
+  <div class="card-tabela tabela"><table><thead><tr><th></th><th>Nota</th><th>Emissão</th><th class="num">Valor</th><th>Entregas ligadas</th></tr></thead><tbody>
+    {% for n in notas_produtor %}<tr><td><input type="checkbox" name="nota_produtor" value="{{ n.pk }}" aria-label="Incluir"></td><td>{{ n }}{% if n.chave|length == 44 %} <span class="discreto">NF-e</span>{% else %} <span class="discreto">talão</span>{% endif %}</td><td>{{ n.emissao|date:"d/m/Y" }}</td><td class="num">{{ n.valor|reais }}</td>
+      <td>{% for f in n.fornecimentos.all %}{{ f.produto }} {{ f.data_entrega|date:"d/m" }}{% if not forloop.last %}; {% endif %}{% empty %}<span class="texto-perigo">nenhuma</span>{% endfor %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="vazio">Nenhuma nota do produtor aprovada sem contranota.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if notas_produtor %}<div class="campo" style="margin-top:.75rem;"><label for="c-r">Regra fiscal</label><select id="c-r" name="regra" required>{% for r in regras %}<option value="{{ r.pk }}">{{ r.nome }}</option>{% endfor %}</select></div>
+  <button class="btn btn-primary">Criar uma contranota com as notas marcadas</button>{% endif %}
+</form>
 {% endblock %}

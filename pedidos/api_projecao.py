@@ -18,7 +18,7 @@ def executar(request,modulo,caminho,construir,antes=None):
     if request.method=='POST' and request.content_type=='application/json':
         q=QueryDict(mutable=True)
         for k,v in corpo(request).items():
-            if isinstance(v,list) and k in ('entrega','auxiliares','presente','lotes','cooperados','servicos','equipamentos'):q.setlist(k,[str(x) for x in v])
+            if isinstance(v,list) and k in ('entrega','auxiliares','presente','lotes','cooperados','servicos','equipamentos','nota_produtor'):q.setlist(k,[str(x) for x in v])
             elif v is None:q[k]=''
             elif isinstance(v,bool):q[k]='on' if v else ''
             elif type(v) in (str,int,float):q[k]=str(v)

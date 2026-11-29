@@ -1,0 +1,16 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}{{ e }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'entregas_entregadores' %}">← Entregadores</a><h1>{{ e }}</h1><p>Acesso: {{ e.user.username }} · localização: {% if e.gps_aceito %}aceitou{% elif e.gps_aceito == False %}não aceitou{% else %}não respondeu{% endif %}</p></div></div>
+{% if gerir %}<details class="card" style="margin-bottom:1rem;"><summary>Cadastro</summary><form method="post">{% csrf_token %}<input type="hidden" name="acao" value="dados">
+  <label>Nome <input name="nome" value="{{ e.nome }}"></label> <label>CPF/CNPJ <input name="documento" value="{{ e.documento }}"></label> <label>Telefone <input name="telefone" value="{{ e.telefone }}"></label>
+  <label>Chave PIX <input name="chave_pix" value="{{ e.chave_pix }}"></label> <label>Dados bancários <input name="dados_bancarios" value="{{ e.dados_bancarios }}"></label>
+  <label>Observações <input name="observacoes" value="{{ e.observacoes }}"></label> <label><input type="checkbox" name="ativo" {% if e.ativo %}checked{% endif %}> ativo</label>
+  <button class="btn btn-primary">Salvar</button></form></details>{% endif %}
+<h2 class="secao">Extrato</h2>
+{% include 'entregas/_extrato.html' %}
+{% if pagar %}<h2 class="secao">Registrar pagamento</h2><form method="post" class="filtros">{% csrf_token %}<input type="hidden" name="acao" value="pagar">
+  <input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" aria-label="Data"><input name="valor" placeholder="Valor (R$)" inputmode="decimal" required><input name="descricao" placeholder="Descrição (PIX, transferência…)" maxlength="200">
+  <button class="btn btn-primary">Registrar</button></form>
+<p class="discreto">O pagamento entra só no extrato do entregador. Lance também no financeiro (ou concilie pelo extrato do banco).</p>{% endif %}
+{% endblock %}

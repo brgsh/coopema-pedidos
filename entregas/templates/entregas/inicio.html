@@ -1,0 +1,10 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Minhas rotas{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Minhas rotas</h1><p>Abra a rota antes de sair (com internet): ela fica guardada no celular e funciona sem sinal.</p></div></div>
+{% for v in viagens %}<a class="card" style="display:block;margin-bottom:.75rem;text-decoration:none;" href="{% url 'entregas_viagem' v.pk %}">
+  <strong>{{ v.rota }}</strong> · entrega de {{ v.data|date:"d/m/Y (l)" }}<br>
+  <span class="discreto">{{ v.entregas.count }} escola(s) · {{ v.get_status_display }}</span></a>
+{% empty %}<div class="card vazio">Nenhuma rota com pedidos para os próximos dias.</div>{% endfor %}
+<p><a href="{% url 'entregas_meu_extrato' %}">Meu extrato de fretes</a></p>
+{% endblock %}

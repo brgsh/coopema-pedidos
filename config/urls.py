@@ -35,6 +35,7 @@ urlpatterns = [
     path('', include('trator.urls')),
     path('', include('caderno.urls')),
     path('', include('gerencial.urls')),
+    path('', include('entregas.urls')),
     path('', include('assembleias.urls')),
     path('', include('financeiro.urls')),
     path('', include('fiscal.urls')),

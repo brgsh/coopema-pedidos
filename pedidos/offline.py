@@ -28,7 +28,7 @@ class IsolamentoOffline:
     def __init__(self,get_response):self.get_response=get_response
     def __call__(self,request):
         atual=identidade(request.user) if request.user.is_authenticated else None
-        fila=request.path=='/portal/caderno/campo/enviar/' or (
+        fila=request.path in ('/portal/caderno/campo/enviar/','/entregas/enviar/') or (
             request.path.startswith('/trator/') and request.path.endswith('/enviar/'))
         if request.method=='POST' and fila and atual:
             try:

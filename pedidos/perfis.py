@@ -26,6 +26,8 @@ CONSELHO_FISCAL = 'conselho_fiscal'
 CONTADOR = 'contador'
 COOPERADO = 'cooperado'
 CLIENTE = 'cliente'
+# Entregador terceirizado (frete): só a rota dele e o extrato.
+ENTREGADOR = 'entregador'
 
 PERFIS_EQUIPE = [
     (ADMINISTRADOR, 'Administrador'),
@@ -40,7 +42,7 @@ PERFIS_EQUIPE = [
     (CONSELHO_FISCAL, 'Conselho Fiscal'),
     (CONTADOR, 'Contador(a)'),
 ]
-NOMES = dict(PERFIS_EQUIPE, **{COOPERADO: 'Cooperado', CLIENTE: 'Cliente'})
+NOMES = dict(PERFIS_EQUIPE, **{COOPERADO: 'Cooperado', CLIENTE: 'Cliente', ENTREGADOR: 'Entregador'})
 
 # Quem ocupa estes cargos é associado, com mandato (veja cargos.py).
 CARGOS_ADMINISTRACAO = (PRESIDENTE, VICE_PRESIDENTE, TESOUREIRO, SECRETARIO)
@@ -118,6 +120,11 @@ PERMISSOES = {
     'recibos.modelos': {ADMINISTRADOR},
     # Tabelas de preços, grupos de cooperados, programas e limites PNAE/PAA.
     'configuracao': {ADMINISTRADOR},
+    # Entregas às escolas estaduais: rotas, entregadores, acompanhamento (equipe); a rota do dia (entregador).
+    'entregas.ver': GESTAO | CONSULTA | {ADMINISTRATIVO, TESOUREIRO},
+    'entregas.gerir': GESTAO | {ADMINISTRATIVO},
+    'entregas.pagar': GESTAO | {TESOUREIRO},
+    'entregas.rota': {ENTREGADOR},
 }
 
 
@@ -134,6 +141,9 @@ def perfil(user):
         return COOPERADO
     if hasattr(user, 'cliente'):
         return CLIENTE
+    entregador = getattr(user, 'entregador', None)
+    if entregador is not None and entregador.ativo:
+        return ENTREGADOR
     return None
 
 

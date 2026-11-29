@@ -1,0 +1,14 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Localização nas entregas{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Localização nas confirmações</h1></div></div>
+<div class="card">
+  <p>Olá, {{ entregador.nome }}. Ao confirmar cada entrega, o sistema pode registrar a localização do celular <strong>só naquele momento</strong> (não acompanha o caminho). Quem vê é a equipe da COOPEMA; você não vê a localização no seu aparelho. Serve para comprovar a entrega na escola.</p>
+  <p>Se você não aceitar, pode fazer as entregas normalmente, mas cada confirmação fica com a ocorrência <em>"Confirmação sem localização"</em>, que a escola e a equipe veem.</p>
+  <form method="post">{% csrf_token %}
+    <button class="btn btn-primary" name="resposta" value="aceito">Aceito registrar a localização nas confirmações</button>
+    <button class="btn btn-secondary" name="resposta" value="recusado">Não aceito</button>
+  </form>
+  <p class="discreto">Você pode mudar de ideia pedindo à equipe.</p>
+</div>
+{% endblock %}

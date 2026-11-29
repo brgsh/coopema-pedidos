@@ -1,0 +1,38 @@
+{% extends 'pedidos/base.html' %}
+{% load static %}
+{% block title %}{{ v.rota }} {{ v.data|date:"d/m" }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'entregas_inicio' %}">← Minhas rotas</a><h1>{{ v.rota }} — {{ v.data|date:"d/m/Y" }}</h1>
+<p>Na escola: toque em <strong>Ler QR da guia</strong>, aponte para o QR da guia de entrega, confira o que entregou e confirme. Funciona sem internet; envia quando houver sinal.</p></div></div>
+<div id="aviso-rota" role="status"></div>
+<ol id="paradas" class="lista" style="list-style:none;padding:0;"></ol>
+
+<div id="leitor" class="card" hidden style="position:fixed;inset:0;z-index:1000;overflow:auto;border-radius:0;padding-bottom:7rem;">
+  <h2>Ler o QR da guia</h2>
+  <video id="leitor-video" playsinline muted style="width:100%;max-height:60vh;background:#000;"></video>
+  <canvas id="leitor-canvas" hidden></canvas>
+  <p class="discreto" id="leitor-situacao">Aponte a câmera para o QR.</p>
+  <label class="btn btn-secondary">Tirar foto do QR<input type="file" accept="image/*" capture="environment" id="leitor-foto" hidden></label>
+  <details><summary>Digitar o código</summary><input id="leitor-codigo" placeholder="E123-ABCDE12345" autocapitalize="characters"> <button type="button" class="btn btn-secondary" id="leitor-digitado">Usar</button></details>
+  <p><button type="button" class="btn btn-secondary" id="leitor-fechar">Fechar</button></p>
+</div>
+
+<form id="confirmar" class="card" hidden style="position:fixed;inset:0;z-index:1001;overflow:auto;border-radius:0;padding-bottom:7rem;">
+  <h2 id="c-escola"></h2>
+  <p class="discreto" id="c-endereco"></p>
+  <fieldset><legend>Entregou?</legend>
+    <label><input type="radio" name="entregue" value="1" checked> Sim</label>
+    <label><input type="radio" name="entregue" value="0"> Não consegui entregar</label></fieldset>
+  <div id="c-itens"></div>
+  <fieldset><legend>Ocorrências</legend><div id="c-ocorrencias"></div>
+    <input name="descricao" placeholder="Detalhe (opcional)" maxlength="300" style="width:100%"></fieldset>
+  <label>Recebido por (nome) <input name="recebedor" maxlength="120" autocomplete="off"></label>
+  <label>Foto da entrega (opcional) <input type="file" name="foto" accept="image/*" capture="environment"></label>
+  <p id="c-erro" class="texto-perigo" role="alert"></p>
+  <button class="btn btn-primary" type="submit">Confirmar entrega</button>
+  <button class="btn btn-secondary" type="button" id="c-cancelar">Voltar</button>
+</form>
+{{ estado|json_script:"estado-rota" }}
+<script defer src="{% static 'entregas/jsQR.js' %}"></script>
+<script defer src="{% static 'entregas/rota.js' %}"></script>
+{% endblock %}

@@ -84,6 +84,8 @@ def inicio(request):
         return redirect('trator' if pode(request.user, 'trator.ver') else 'caderno')
     if hasattr(request.user, 'cooperado'):
         return redirect('portal')
+    if hasattr(request.user, 'entregador'):
+        return redirect('entregas_inicio')
     return redirect('painel')
 
 
@@ -151,6 +153,7 @@ def _formulario_pedido(request, cliente, *, como_admin):
         'pode_enviar': pode_enviar,
         'como_admin': como_admin,
         'email_contato': settings.EMAIL_CONTATO_PEDIDOS,
+        'ocorrencias_pendentes': __import__('entregas.servicos', fromlist=['x']).pendentes_de_ciencia(cliente).count(),
     })
 
 
@@ -160,6 +163,8 @@ def painel(request):
         return redirect('inicio')
     if hasattr(request.user, 'cooperado'):
         return redirect('portal')
+    if hasattr(request.user, 'entregador'):
+        return redirect('entregas_inicio')
     return _formulario_pedido(request, _cliente_do_usuario(request), como_admin=False)
 
 

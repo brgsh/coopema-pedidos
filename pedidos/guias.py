@@ -30,6 +30,12 @@ def _pagina(pedido, via):
         Spacer(1, 0.3 * cm),
         Paragraph('GUIA DE ENTREGA', TITULO),
     ]
+    from entregas import qr
+    codigo = Table([[qr.desenho(pedido, 2.6 * cm), Paragraph(
+        f'<b>{qr.codigo(pedido)}</b><br/>QR único desta entrega: o entregador lê na escola para confirmar.',
+        CELULA)]], colWidths=[2.9 * cm, 6 * cm], hAlign='RIGHT')
+    codigo.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('FONTSIZE', (0, 0), (-1, -1), 8)]))
+    partes.append(codigo)
     if via:
         partes.append(Paragraph(via, VIA))
     partes.append(Spacer(1, 0.4 * cm))

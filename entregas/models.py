@@ -1,0 +1,198 @@
+"""
+Entregas às escolas estaduais: rotas fixas montadas pela equipe, entregadores terceirizados (frete), a viagem de cada
+data de entrega, a confirmação em cada escola (QR único da guia de entrega, quantidades, foto, quem recebeu, GPS só no
+momento da confirmação) e as ocorrências, que a escola precisa dar ciência antes do próximo pedido.
+
+A estrutura serve para outras redes depois (SMED): a parada aponta para o cliente que faz pedido.
+"""
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+from simple_history.models import HistoricalRecords
+
+ZERO = Decimal('0')
+
+
+class Entregador(models.Model):
+    """Entregador terceirizado (frete). Entra no sistema e vê só a rota dele; recebe por viagem (extrato)."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='entregador')
+    nome = models.CharField(max_length=120)
+    documento = models.CharField('CPF/CNPJ', max_length=20, blank=True)
+    telefone = models.CharField(max_length=30, blank=True)
+    chave_pix = models.CharField('chave PIX', max_length=120, blank=True)
+    dados_bancarios = models.CharField('dados bancários', max_length=200, blank=True)
+    ativo = models.BooleanField(default=True)
+    observacoes = models.TextField('observações', blank=True)
+    # Termo de uso da localização (LGPD): só no momento de cada confirmação, só a equipe vê.
+    gps_aceito = models.BooleanField('aceitou registrar a localização nas confirmações', null=True, blank=True)
+    gps_respondido_em = models.DateTimeField(null=True, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Entregador'
+        verbose_name_plural = 'Entregadores'
+        ordering = ['nome']
+
+    def __str__(self):
+        return self.nome
+
+
+class Rota(models.Model):
+    """Rota fixa (escolas e ordem). Vale até a equipe mudar. Escola sem pedido na semana sai só daquela viagem."""
+
+    nome = models.CharField(max_length=80, unique=True)
+    entregador = models.ForeignKey(Entregador, on_delete=models.PROTECT, null=True, blank=True, related_name='rotas')
+    valor_frete = models.DecimalField('valor do frete por viagem', max_digits=10, decimal_places=2, default=ZERO,
+                                      validators=[MinValueValidator(ZERO)])
+    ativa = models.BooleanField(default=True)
+    observacoes = models.TextField('observações', blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Rota de entrega'
+        verbose_name_plural = 'Rotas de entrega'
+        ordering = ['nome']
+
+    def __str__(self):
+        return self.nome
+
+
+class Parada(models.Model):
+    rota = models.ForeignKey(Rota, on_delete=models.CASCADE, related_name='paradas')
+    cliente = models.OneToOneField('pedidos.Cliente', on_delete=models.PROTECT, related_name='parada_entrega',
+                                   verbose_name='escola')
+    ordem = models.PositiveSmallIntegerField(default=0)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Escola da rota'
+        verbose_name_plural = 'Escolas da rota'
+        ordering = ['rota', 'ordem', 'pk']
+
+    def __str__(self):
+        return f'{self.rota}: {self.ordem}. {self.cliente}'
+
+
+class Viagem(models.Model):
+    """A rota numa data de entrega. Só entram as escolas da rota com pedido ativo naquela data."""
+
+    ABERTA, EM_ROTA, CONCLUIDA = 'aberta', 'em_rota', 'concluida'
+    STATUS = [(ABERTA, 'Aberta'), (EM_ROTA, 'Em rota'), (CONCLUIDA, 'Concluída')]
+
+    rota = models.ForeignKey(Rota, on_delete=models.PROTECT, related_name='viagens')
+    data = models.DateField('data de entrega')
+    entregador = models.ForeignKey(Entregador, on_delete=models.PROTECT, null=True, blank=True, related_name='viagens')
+    valor_frete = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
+    status = models.CharField(max_length=12, choices=STATUS, default=ABERTA)
+    iniciada_em = models.DateTimeField(null=True, blank=True)
+    concluida_em = models.DateTimeField(null=True, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Viagem'
+        verbose_name_plural = 'Viagens'
+        ordering = ['-data', 'rota__nome']
+        constraints = [models.UniqueConstraint(fields=['rota', 'data'], name='uma_viagem_por_rota_e_data')]
+
+    def __str__(self):
+        return f'{self.rota} — {self.data:%d/%m/%Y}'
+
+
+class EntregaEscola(models.Model):
+    """O que aconteceu em cada escola: confirmada pelo entregador ao ler o QR da guia de entrega."""
+
+    PENDENTE, ENTREGUE, NAO_ENTREGUE = 'pendente', 'entregue', 'nao_entregue'
+    STATUS = [(PENDENTE, 'Pendente'), (ENTREGUE, 'Entregue'), (NAO_ENTREGUE, 'Não entregue')]
+    GPS_OK, GPS_RECUSADO, GPS_INDISPONIVEL = 'ok', 'recusado', 'indisponivel'
+    GPS = [(GPS_OK, 'Registrada'), (GPS_RECUSADO, 'Entregador não autorizou'),
+           (GPS_INDISPONIVEL, 'Indisponível no aparelho')]
+
+    viagem = models.ForeignKey(Viagem, on_delete=models.PROTECT, related_name='entregas')
+    pedido = models.OneToOneField('pedidos.Pedido', on_delete=models.PROTECT, related_name='entrega_registrada')
+    ordem = models.PositiveSmallIntegerField(default=0)
+    status = models.CharField(max_length=14, choices=STATUS, default=PENDENTE)
+    itens = models.JSONField('quantidades entregues', default=list, blank=True)
+    recebedor = models.CharField('recebido por', max_length=120, blank=True)
+    foto = models.FileField(upload_to='entregas/%Y/%m/', blank=True)
+    confirmada_em = models.DateTimeField(null=True, blank=True)
+    capturado_em = models.DateTimeField('feito no celular em', null=True, blank=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    precisao = models.PositiveIntegerField('precisão (m)', null=True, blank=True)
+    gps = models.CharField('localização', max_length=14, choices=GPS, blank=True)
+    registrada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                       related_name='+')
+    chave = models.CharField(max_length=40, unique=True, null=True, blank=True, editable=False)
+    aplicada_em = models.DateTimeField('quantidades levadas ao pedido em', null=True, blank=True)
+    aplicada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name='+')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Entrega na escola'
+        verbose_name_plural = 'Entregas nas escolas'
+        ordering = ['viagem', 'ordem', 'pk']
+
+    def __str__(self):
+        return f'{self.pedido.cliente} — {self.viagem.data:%d/%m/%Y}'
+
+
+class Ocorrencia(models.Model):
+    """Fato da entrega que a escola precisa saber. Sem ciência da escola, ela não faz o próximo pedido."""
+
+    FALTA, AVARIADO, RECUSADO, FECHADA, SEM_RECEBEDOR, ATRASO, SEM_GPS, OUTRO = (
+        'falta', 'avariado', 'recusado', 'fechada', 'sem_recebedor', 'atraso', 'sem_gps', 'outro')
+    TIPOS = [(FALTA, 'Falta de produto'), (AVARIADO, 'Produto avariado'), (RECUSADO, 'Produto recusado pela escola'),
+             (FECHADA, 'Escola fechada'), (SEM_RECEBEDOR, 'Ninguém para receber'), (ATRASO, 'Atraso'),
+             (SEM_GPS, 'Confirmação sem localização'), (OUTRO, 'Outra')]
+
+    pedido = models.ForeignKey('pedidos.Pedido', on_delete=models.PROTECT, related_name='ocorrencias')
+    cliente = models.ForeignKey('pedidos.Cliente', on_delete=models.PROTECT, related_name='ocorrencias')
+    entrega = models.ForeignKey(EntregaEscola, on_delete=models.PROTECT, null=True, blank=True,
+                                related_name='ocorrencias')
+    tipo = models.CharField(max_length=14, choices=TIPOS)
+    produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    quantidade = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    descricao = models.CharField('descrição', max_length=300, blank=True)
+    registrada_em = models.DateTimeField(auto_now_add=True)
+    registrada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    ciencia_em = models.DateTimeField('ciência da escola em', null=True, blank=True)
+    ciencia_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name='+')
+    resposta = models.CharField('observação da escola', max_length=300, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Ocorrência da entrega'
+        verbose_name_plural = 'Ocorrências das entregas'
+        ordering = ['-registrada_em']
+
+    def __str__(self):
+        extra = (f' — {self.produto} {self.quantidade.normalize():f}'.replace('.', ',')
+                 if self.produto_id and self.quantidade is not None else '')
+        return f'{self.get_tipo_display()}{extra}'
+
+
+# Tipos que o entregador marca na tela (sem localização é automática).
+Ocorrencia.DO_ENTREGADOR = [t for t in Ocorrencia.TIPOS if t[0] != Ocorrencia.SEM_GPS]
+
+
+class PagamentoEntregador(models.Model):
+    entregador = models.ForeignKey(Entregador, on_delete=models.PROTECT, related_name='pagamentos')
+    data = models.DateField()
+    valor = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    descricao = models.CharField('descrição', max_length=200, blank=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    registrado_em = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Pagamento ao entregador'
+        verbose_name_plural = 'Pagamentos aos entregadores'
+        ordering = ['-data', '-pk']
+
+    def __str__(self):
+        return f'{self.entregador} {self.data:%d/%m/%Y} R$ {self.valor}'

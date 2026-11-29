@@ -1,0 +1,7 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Meu extrato{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'entregas_inicio' %}">← Minhas rotas</a><h1>Extrato de fretes</h1></div></div>
+{% include 'entregas/_extrato.html' %}
+{% endblock %}

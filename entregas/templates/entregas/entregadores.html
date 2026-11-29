@@ -1,0 +1,15 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Entregadores{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Entregadores</h1><p>Frete terceirizado. Cada um entra com o próprio acesso e vê só a rota dele.</p></div></div>
+{% include 'entregas/_abas.html' with aba='entregadores' %}
+<div class="tabela"><table><thead><tr><th>Nome</th><th>Acesso</th><th>Rotas</th><th>Localização</th><th></th></tr></thead><tbody>
+{% for e in lista %}<tr><td>{{ e }}{% if not e.ativo %} <span class="discreto">(inativo)</span>{% endif %}</td><td>{{ e.user.username }}</td><td>{% for r in e.rotas.all %}{{ r }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+<td>{% if e.gps_aceito %}aceitou{% elif e.gps_aceito == False %}<span class="texto-perigo">não aceitou</span>{% else %}não respondeu{% endif %}</td><td><a href="{% url 'entregas_entregador' e.pk %}">Abrir / extrato</a></td></tr>
+{% empty %}<tr><td colspan="5" class="vazio">Nenhum entregador.</td></tr>{% endfor %}</tbody></table></div>
+{% if gerir %}<h2 class="secao">Novo entregador</h2><form method="post" class="card">{% csrf_token %}
+  <label>Nome <input name="nome" required maxlength="120"></label> <label>CPF/CNPJ <input name="documento" maxlength="20"></label> <label>Telefone <input name="telefone" maxlength="30"></label>
+  <label>Chave PIX <input name="chave_pix" maxlength="120"></label><br>
+  <label>Nome de acesso <input name="usuario" required maxlength="150" autocomplete="off"></label> <label>Senha inicial (mín. 8) <input name="senha" type="password" required minlength="8" autocomplete="new-password"></label>
+  <button class="btn btn-primary">Cadastrar</button></form>{% endif %}
+{% endblock %}

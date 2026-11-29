@@ -1,0 +1,10 @@
+{% load pedidos_extras %}
+<form method="get" class="filtros"><label>de <input type="date" name="de" value="{{ x.inicio|date:'Y-m-d' }}"></label><label>até <input type="date" name="ate" value="{{ x.fim|date:'Y-m-d' }}"></label><button class="btn btn-secondary">Ver</button>
+<a class="btn btn-secondary" href="?de={{ x.inicio|date:'Y-m-d' }}&ate={{ x.fim|date:'Y-m-d' }}&pdf=1">PDF</a></form>
+<div class="indicadores"><div class="indicador"><div class="valor">{{ x.creditos|reais }}</div><div class="rotulo-ind">{{ x.viagens }} viagem(ns) no período</div></div>
+<div class="indicador"><div class="valor">{{ x.pagos|reais }}</div><div class="rotulo-ind">pago no período</div></div>
+<div class="indicador"><div class="valor">{{ x.saldo|reais }}</div><div class="rotulo-ind">saldo a receber</div></div></div>
+<div class="tabela"><table><thead><tr><th>Data</th><th>Descrição</th><th class="num">Crédito</th><th class="num">Pago</th><th class="num">Saldo</th></tr></thead><tbody>
+<tr><td></td><td>Saldo anterior</td><td></td><td></td><td class="num">{{ x.anterior|reais }}</td></tr>
+{% for l in x.linhas %}<tr><td>{{ l.data|date:"d/m/Y" }}</td><td>{{ l.descricao }}</td><td class="num">{% if l.credito != None %}{{ l.credito|reais }}{% endif %}</td><td class="num">{% if l.debito != None %}{{ l.debito|reais }}{% endif %}</td><td class="num">{{ l.saldo|reais }}</td></tr>{% endfor %}
+</tbody></table></div>

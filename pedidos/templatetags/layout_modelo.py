@@ -17,10 +17,13 @@ def navegacao_modelo(context):
   for group,title,route,perm,icon,key in [
    ('Pedidos e entregas','Painel','admin_painel','pedidos','pedidos','pedidos'),('Início','Visão geral','visao_geral','gerencial.ver','gestao','gerencial'),('Pedidos e entregas','Fornecimentos','distribuir','fornecimentos.ver','entregas','fornecimentos'),('Pedidos e entregas','Recibos','recibos','recibos.ver','recibos','recibos'),('Fiscal e financeiro','Financeiro','financeiro','financeiro.ver','financeiro','financeiro'),('Fiscal e financeiro','Notas fiscais','fiscal_notas','fiscal.ver','documentos','fiscal'),('Cooperativa','Atas e assembleias','encontros','assembleias.ver','assembleias','assembleias'),('Cooperativa','Atendimento'+badge('novidades_atendimento'),'solicitacoes','atendimento.ver','atendimento','atendimento'),('Cooperativa','Cooperados','cooperados_lista','cooperados.ver','cooperados','cooperados'),('Campo e máquinas','Caderno de campo','caderno','caderno.ver','caderno','caderno'),('Campo e máquinas','Trator'+badge('trator_novidades'),'trator','trator.ver','trator','trator'),('Administração','Cadastros','clientes_lista','pedidos','cadastro','cadastros'),('Administração','Auditoria','auditoria','auditoria','auditoria','auditoria')]:
    if perm in perms:add(group,title,route,icon,key==area or route==name)
+  if 'entregas.ver' in perms:add('Pedidos e entregas','Entregas do Estado','entregas_acompanhar','entregas',area=='entregas')
  elif profile=='cooperado':
   for title,route,icon in [('Pedidos','meus_fornecimentos','pedidos'),('Notas fiscais','minhas_notas','documentos'),('Extrato','meu_extrato','financeiro'),('Solicitações'+badge('novas_respostas'),'minhas_solicitacoes','atendimento'),('Caderno de campo','meu_caderno','caderno'),('Trator'+badge('trator_novidades'),'meus_servicos','trator'),('Avisos'+badge('avisos_a_confirmar'),'meus_avisos','documentos'),('Meu cadastro','meu_cadastro','cooperados')]:add('Minha rotina',title,route,icon,route==name)
+ elif profile=='entregador':
+  add('Entregas','Minhas rotas','entregas_inicio','entregas',name in ('entregas_inicio','entregas_viagem'));add('Entregas','Meu extrato','entregas_meu_extrato','financeiro',name=='entregas_meu_extrato')
  else:
-  add('Pedidos e entregas','Fazer pedido','painel','pedidos',name=='painel');add('Pedidos e entregas','Meus pedidos','historico','documentos',name=='historico')
+  add('Pedidos e entregas','Fazer pedido','painel','pedidos',name=='painel');add('Pedidos e entregas','Meus pedidos','historico','documentos',name=='historico');add('Pedidos e entregas','Ocorrências das entregas','entregas_escola','documentos',name=='entregas_escola')
  mobile=[items[0],*items[1:3],{'titulo':'Menu','href':'#menu','icone':'menu'}]
  return {'grupos':[{'titulo':title,'itens':rows} for title,rows in groups.items()],'mobile':mobile}
 
@@ -69,6 +72,9 @@ def atalhos_estilo_b(context, anteriores):
  if perfil == 'cooperado':
   return [{'titulo': 'Início', 'href': reverse('portal'), 'icone': 'inicio'},
           {'titulo': 'Caderno', 'href': reverse('meu_caderno'), 'icone': 'caderno'}, menu]
+ if perfil == 'entregador':
+  return [{'titulo': 'Rotas', 'href': reverse('entregas_inicio'), 'icone': 'entregas'},
+          {'titulo': 'Extrato', 'href': reverse('entregas_meu_extrato'), 'icone': 'financeiro'}, menu]
  if perfil == 'operador':
   itens = [{'titulo': 'Agenda', 'href': reverse('trator'), 'icone': 'trator'}] if 'trator.ver' in permissoes else []
   if 'trator.operar' in permissoes:itens.append({'titulo': 'Vistoria', 'href': reverse('vistoria'), 'icone': 'trator'})

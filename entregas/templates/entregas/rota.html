@@ -1,0 +1,18 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Rota {{ r }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'entregas_rotas' %}">← Rotas</a><h1>{{ r }}</h1></div></div>
+{% if gerir %}<form method="post" class="card" style="margin-bottom:1rem;">{% csrf_token %}<input type="hidden" name="acao" value="dados">
+  <label>Nome <input name="nome" value="{{ r.nome }}" maxlength="80"></label>
+  <label>Entregador <select name="entregador"><option value="">—</option>{% for e in entregadores %}<option value="{{ e.pk }}" {% if e.pk == r.entregador_id %}selected{% endif %}>{{ e }}</option>{% endfor %}</select></label>
+  <label>Frete por viagem (R$) <input name="valor_frete" value="{{ r.valor_frete }}" inputmode="decimal" style="max-width:8rem"></label>
+  <label><input type="checkbox" name="ativa" {% if r.ativa %}checked{% endif %}> ativa</label>
+  <label>Observações <input name="observacoes" value="{{ r.observacoes }}" style="width:100%"></label>
+  <button class="btn btn-primary">Salvar</button></form>{% endif %}
+<h2 class="secao">Escolas, na ordem da entrega</h2>
+<div class="tabela"><table><thead><tr><th>#</th><th>Escola</th><th>Endereço</th><th></th></tr></thead><tbody>
+{% for p in paradas %}<tr><td>{{ forloop.counter }}</td><td>{{ p.cliente }}</td><td class="discreto">{{ p.cliente.endereco|truncatechars:80 }}</td>
+<td>{% if gerir %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="parada" value="{{ p.pk }}"><button class="btn btn-secondary btn-sm" name="acao" value="subir" aria-label="Subir">↑</button> <button class="btn btn-secondary btn-sm" name="acao" value="descer" aria-label="Descer">↓</button> <button class="btn btn-secondary btn-sm" name="acao" value="tirar" onclick="return confirm('Tirar a escola da rota?')">Tirar</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="4" class="vazio">Nenhuma escola nesta rota.</td></tr>{% endfor %}</tbody></table></div>
+{% if gerir and sem_rota %}<form method="post" class="filtros">{% csrf_token %}<input type="hidden" name="acao" value="incluir"><select name="cliente" required><option value="">Incluir escola…</option>{% for c in sem_rota %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select><button class="btn btn-secondary">Incluir no fim</button></form>{% endif %}
+{% endblock %}

@@ -30,8 +30,9 @@ def menu(user,request=None):
  inicio=[item('Minha rotina','/app/','inicio')]
  if pode(user,'gerencial.ver'):inicio.append(item('Gestão e pendências','/app/gestao/','gestao'))
  grupo('Início',inicio)
- pedidos=permitidos([('Pedidos das escolas','/app/pedidos/equipe/','pedidos','pedidos'),('Fornecimentos','/app/fornecimentos/distribuir/','fornecimentos.ver','entregas'),('Recibos de entrega','/app/recibos/','recibos.ver','documentos')])
- if escola is not None and not user.is_staff:pedidos=[item('Fazer pedido','/app/pedidos/escola/','pedidos'),item('Meus pedidos','/app/pedidos/escola/historico/','documentos')]
+ pedidos=permitidos([('Pedidos das escolas','/app/pedidos/equipe/','pedidos','pedidos'),('Entregas do Estado','/entregas/equipe/','entregas.ver','entregas'),('Fornecimentos','/app/fornecimentos/distribuir/','fornecimentos.ver','entregas'),('Recibos de entrega','/app/recibos/','recibos.ver','documentos')])
+ if escola is not None and not user.is_staff:pedidos=[item('Fazer pedido','/app/pedidos/escola/','pedidos'),item('Meus pedidos','/app/pedidos/escola/historico/','documentos'),item('Ocorrências das entregas','/entregas/escola/','documentos')]
+ if p=='entregador':pedidos=[item('Minhas rotas','/entregas/','entregas'),item('Meu extrato','/entregas/meu-extrato/','financeiro')]
  if co is not None and not pode(user,'fornecimentos.ver'):pedidos.append(item('Fornecimentos','/app/fornecimentos/portal/','entregas'))
  grupo('Pedidos e entregas',pedidos)
  fiscal=permitidos([('NF-e','/app/fiscal/notas/','fiscal.ver','documentos'),('Financeiro','/app/financeiro/','financeiro.ver','financeiro')])
@@ -57,6 +58,8 @@ def mobile(user,request=None):
  p=perfil(user);m=[item('Início','/app/','inicio')];last={'titulo':'Menu','href':'#menu','interface':'next','icone':'menu'}
  if p=='cliente' and getattr(user,'cliente',None) is not None and getattr(user,'cooperado',None) is None:
   return m+[item('Fazer pedido','/app/pedidos/escola/','pedidos'),item('Meus pedidos','/app/pedidos/escola/historico/','documentos'),item('Conta','/app/conta/','conta')]
+ if p=='entregador':
+  return [item('Rotas','/entregas/','entregas'),item('Extrato','/entregas/meu-extrato/','financeiro'),item('Conta','/app/conta/','conta')]
  if p=='cooperado' and getattr(user,'cooperado',None) is not None:
   return m+[item('Fornecimentos','/app/fornecimentos/meus/','entregas'),item('Documentos','/app/fornecimentos/minhas-notas/','documentos'),{**last,'titulo':'Mais'}]
  targets=[]

@@ -29,6 +29,8 @@ export default function Workspace({ recibos = false, login = false, senha = fals
   const [ctx, setCtx] = useState<Contexto|null>(null);
   useEffect(()=>{const preservar=(e:BeforeUnloadEvent)=>{const m=memoriaEditor.current;if(m?.sujo&&m.owner===donoEditor()){e.preventDefault();e.returnValue='';}};addEventListener('beforeunload',preservar);return()=>removeEventListener('beforeunload',preservar);},[]);
   const [esperando, setEsperando] = useState(true);
+  // Entregador (frete) usa só as telas de entregas: a página inicial leva direto para a rota dele.
+  useEffect(()=>{if(ctx?.usuario.perfil==='entregador'&&(location.pathname==='/app/'||location.pathname==='/app'))location.replace('/entregas/');},[ctx]);
   const [anonimo, setAnonimo] = useState(false);
   const [erro, setErro] = useState('');
   const [campos, setCampos] = useState<Record<string, string[]>>({});

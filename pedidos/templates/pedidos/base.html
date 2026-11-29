@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="{% static 'pedidos/apple-touch-icon.png' %}">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="COOPEMA">
-  {% if user.is_staff or perfil_usuario == 'cooperado' %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
+  {% if user.is_staff or perfil_usuario == 'cooperado' or perfil_usuario == 'entregador' %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
   <script>document.documentElement.classList.add('js');</script>
   <script src="{% static 'pedidos/offline-sessao.js' %}"></script>
 </head>
@@ -51,7 +51,7 @@
 {% atalhos_estilo_b layout.mobile as atalhos %}
 {% if user.is_authenticated %}<nav class="atalhos-modelo" aria-label="Atalhos da rotina">{% for item in atalhos %}{% if item.href == '#menu' %}<button type="button" class="abrir-menu" aria-expanded="false" aria-controls="menu">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></button>{% else %}<a href="{{ item.href }}">{% include 'pedidos/marca-menu.html' %}<span>{{ item.titulo }}</span></a>{% endif %}{% endfor %}</nav>{% endif %}
 <script src="{% static 'pedidos/modelo-nativo.js' %}"></script>
-{% if user.is_staff or perfil_usuario == 'cooperado' %}<script src="{% static 'pedidos/fila-nucleo.js' %}"></script><script src="{% static 'pedidos/fila.js' %}"></script>{% endif %}
+{% if user.is_staff or perfil_usuario == 'cooperado' or perfil_usuario == 'entregador' %}<script src="{% static 'pedidos/fila-nucleo.js' %}"></script><script src="{% static 'pedidos/fila.js' %}"></script>{% endif %}
 <script src="{% static 'pedidos/app.js' %}"></script>
 {% block scripts %}{% endblock %}
 </body></html>

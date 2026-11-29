@@ -49,6 +49,7 @@ export default function Pedidos({contexto:ctx,expirou}:{contexto:Contexto;expiro
  {formulario&&<>
   <section className="card"><h2>{texto(dados.cliente)}</h2><Valor value={{contrato:registro(dados.contrato).rotulo,entrega:registro(dados.prazo).entrega,prazo_aberto:registro(dados.prazo).aberto}}/>{!!dados.calendario_ensaio&&<p className="alert warning">Calendário fictício do ensaio: {texto(dados.calendario_ensaio)}.</p>}
   <p>{dados.pedido?'Já existe pedido ativo: enviar novamente substitui seus itens no mesmo pedido.':'O pedido só é registrado ao confirmar o envio.'} Não há rascunho salvo automaticamente.</p>
+  {lista(dados.ocorrencias_pendentes).length>0&&<p className="alert erro" role="alert">A entrega anterior teve {lista(dados.ocorrencias_pendentes).length} ocorrência(s): {lista(dados.ocorrencias_pendentes).map(o=>texto(registro(o).texto)).join('; ')}. Para fazer o novo pedido, <a href={texto(dados.ocorrencias_url)||'/entregas/escola/'}><strong>dê ciência aqui</strong></a>.</p>}
   {!dados.pode_enviar&&<p className="alert warning">Prazo encerrado. Reabertura: {texto(registro(dados.prazo).reabre_em)}. Contato: {texto(dados.contato)}</p>}</section>
   <Tabela rows={lista(dados.linhas).map(l=>({...l,produto:registro(l.produto).nome,unidade:registro(l.produto).unidade}))} nome="Disponibilidade, cotas e preços" colunas={['produto','unidade','quantidade_contratada','consumido','disponivel','preco_centavos','ja_pedida']}/>
   {!!dados.pode_enviar&&lista(dados.linhas).length>0&&form('Enviar pedido da semana','enviar',[

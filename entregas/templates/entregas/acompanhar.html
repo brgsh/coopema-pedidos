@@ -1,0 +1,38 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Entregas do Estado{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Entregas às escolas estaduais</h1><p>Andamento das rotas. A posição é a da última confirmação de cada entregador (o sistema não acompanha o caminho). Atualiza sozinho a cada 30 segundos.</p></div></div>
+{% include 'entregas/_abas.html' with aba='acompanhar' %}
+<form method="get" class="filtros"><select name="data" onchange="this.form.submit()" aria-label="Data de entrega">{% for d in datas %}<option value="{{ d|date:'Y-m-d' }}" {% if d == data %}selected{% endif %}>{{ d|date:"d/m/Y (D)" }}</option>{% empty %}<option>{{ data|date:"d/m/Y" }}</option>{% endfor %}</select></form>
+{% if sem_rota %}<div class="aviso aviso-atencao">Pedido sem rota nesta data: {% for p in sem_rota %}{{ p.cliente }}{% if not forloop.last %}, {% endif %}{% endfor %}. <a href="{% url 'entregas_rotas' %}">Incluir numa rota</a>.</div>{% endif %}
+<div id="mapa" style="height:320px;border-radius:8px;margin-bottom:1rem;{% if not pontos %}display:none;{% endif %}"></div>
+{% for l in linhas %}<div class="card" style="margin-bottom:1rem;" data-viagem="{{ l.v.pk }}">
+  <strong>{{ l.v.rota }}</strong> · {{ l.v.entregador|default:"sem entregador" }} · <span data-situacao>{{ l.v.get_status_display }}</span> · <span data-feitas>{{ l.feitas }}</span>/{{ l.entregas|length }} escola(s)
+  {% if l.ultima %}<br><span class="discreto">Última confirmação: {{ l.ultima.pedido.cliente }} às {{ l.ultima.confirmada_em|time:"H:i" }}</span>{% endif %}
+  <div class="tabela"><table><thead><tr><th>#</th><th>Escola</th><th>Situação</th><th>Ocorrências</th><th></th></tr></thead><tbody>
+  {% for e in l.entregas %}<tr><td>{{ e.ordem }}</td><td>{{ e.pedido.cliente }}</td><td data-entrega="{{ e.pk }}">{{ e.get_status_display }}{% if e.confirmada_em %} <span class="discreto">{{ e.confirmada_em|time:"H:i" }}</span>{% endif %}</td>
+    <td>{% for o in e.ocorrencias.all %}<span class="texto-perigo">{{ o }}</span>{% if not forloop.last %}; {% endif %}{% endfor %}</td><td>{% if e.status != 'pendente' %}<a href="{% url 'entregas_entrega' e.pk %}">Ver</a>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% empty %}<div class="card vazio">Nenhuma rota com pedidos nesta data. {% if gerir %}<a href="{% url 'entregas_rotas' %}">Montar rotas</a>{% endif %}</div>{% endfor %}
+{{ pontos|json_script:"pontos" }}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+  var pontos=JSON.parse(document.getElementById('pontos').textContent),mapa=null,camada=null;
+  function desenhar(lista){
+    if(!window.L||!lista.length)return;
+    var div=document.getElementById('mapa');div.style.display='';
+    if(!mapa){mapa=L.map(div);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(mapa);}
+    if(camada)camada.remove();camada=L.layerGroup().addTo(mapa);var b=[];
+    lista.forEach(function(p){var m=p.ultima?L.marker([p.lat,p.lng]):L.circleMarker([p.lat,p.lng],{radius:6});m.bindPopup(p.rota+' — '+p.escola+' ('+p.status+', '+p.hora+')'+(p.ultima?' · última confirmação':''));m.addTo(camada);b.push([p.lat,p.lng]);});
+    mapa.fitBounds(b,{maxZoom:14,padding:[30,30]});
+  }
+  desenhar(pontos);
+  setInterval(function(){fetch(location.pathname+location.search+(location.search?'&':'?')+'json=1',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){
+    desenhar(d.pontos);d.viagens.forEach(function(v){var c=document.querySelector('[data-viagem="'+v.id+'"]');if(!c)return;c.querySelector('[data-situacao]').textContent=v.status;c.querySelector('[data-feitas]').textContent=v.feitas;
+      Object.keys(v.entregas).forEach(function(k){var td=c.querySelector('[data-entrega="'+k+'"]');if(td&&td.firstChild&&td.firstChild.nodeType===3&&td.firstChild.textContent.trim()!==v.entregas[k])location.reload();});});
+  }).catch(function(){});},30000);
+})();
+</script>
+{% endblock %}

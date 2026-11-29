@@ -87,6 +87,9 @@ def salvar_pedido(cliente, quantidades, *, ignorar_prazo=False):
 
         if not ignorar_prazo and not prazo.pedidos_abertos():
             raise ValidationError('O prazo para pedidos desta semana está encerrado.')
+        if not ignorar_prazo:
+            from entregas.servicos import exigir_ciencia
+            exigir_ciencia(cliente)
 
         entrega = prazo.entrega_atual()
         pedido = pedido_da_semana(cliente, entrega)

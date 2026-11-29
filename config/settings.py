@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'trator',
     'caderno',
     'gerencial',
+    'entregas',
     'assembleias',
     'financeiro',
     'fiscal',
@@ -178,6 +179,8 @@ LOGGING = {
 
 # Regras de negócio
 EMAIL_CONTATO_PEDIDOS = 'coopemars@gmail.com'
+# Endereço público (vai dentro do QR das guias de entrega).
+COOPEMA_URL = os.environ.get('COOPEMA_URL', 'https://pedidos.bastosborges.adv.br')
 
 # E-mail de saída (XML/DANFE ao destinatário). Sem EMAIL_HOST no env, o envio fica desligado e o botão explica.
 EMAIL_HOST = os.environ.get('EMAIL_HOST', '')

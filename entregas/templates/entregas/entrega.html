@@ -1,0 +1,17 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Entrega {{ e.pedido.cliente }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'entregas_acompanhar' %}?data={{ e.viagem.data|date:'Y-m-d' }}">← Acompanhar</a><h1>{{ e.pedido.cliente }}</h1>
+<p>{{ e.viagem.rota }} · {{ e.viagem.data|date:"d/m/Y" }} · pedido #{{ e.pedido.pk }} · {{ e.get_status_display }}</p></div></div>
+<div class="card">
+  <p>Confirmada em {{ e.confirmada_em|date:"d/m/Y H:i" }} por {{ e.registrada_por }}{% if e.capturado_em %} (no celular: {{ e.capturado_em|date:"d/m H:i" }}){% endif %}. Recebido por: <strong>{{ e.recebedor|default:"—" }}</strong>.</p>
+  <p>Localização: {% if e.latitude != None %}<a href="https://www.google.com/maps?q={{ e.latitude }},{{ e.longitude }}" target="_blank" rel="noopener">ver no mapa</a> (precisão {{ e.precisao|default:"?" }} m){% else %}<span class="texto-perigo">{{ e.get_gps_display }}</span>{% endif %}</p>
+  <div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Pedido</th><th class="num">Entregue</th></tr></thead><tbody>
+  {% for i in e.itens %}<tr><td>{{ i.produto }}</td><td class="num">{{ i.pedido }} {{ i.unidade }}</td><td class="num">{{ i.entregue }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if ocorrencias %}<h3>Ocorrências</h3><ul>{% for o in ocorrencias %}<li>{{ o }}{% if o.descricao %} — {{ o.descricao }}{% endif %} · {% if o.ciencia_em %}ciência da escola em {{ o.ciencia_em|date:"d/m H:i" }}{% if o.resposta %}: "{{ o.resposta }}"{% endif %}{% else %}<em>escola ainda não deu ciência</em>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if e.foto %}<p><a href="{% url 'entregas_foto' e.pk %}" target="_blank"><img src="{% url 'entregas_foto' e.pk %}" alt="Foto da entrega" style="max-width:320px;border-radius:6px;"></a></p>{% endif %}
+  {% if gerir %}{% if e.aplicada_em %}<p class="discreto">Quantidades levadas ao pedido em {{ e.aplicada_em|date:"d/m/Y H:i" }} por {{ e.aplicada_por }}.</p>{% else %}
+  <form method="post">{% csrf_token %}<button class="btn btn-primary" onclick="return confirm('Trocar as quantidades do pedido pelas entregues?')">Levar as quantidades entregues ao pedido</button>
+  <p class="discreto">O pedido (e a nota fiscal que sair dele) passa a ter o que foi de fato entregue. Fica no histórico.</p></form>{% endif %}{% endif %}
+</div>
+{% endblock %}

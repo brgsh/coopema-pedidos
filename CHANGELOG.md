@@ -5,6 +5,25 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): entregas às escolas estaduais — rotas, entregadores e QR da guia
+- Guia de entrega do Estado com QR ÚNICO por pedido (código "E<pedido>-<assinatura>", que ninguém consegue
+  inventar). Sozinho o QR não mostra nada: quem lê precisa estar logado e ter acesso ao pedido.
+- Rotas fixas montadas pela equipe (escolas e ordem), valem até a equipe mudar; escola sem pedido na semana sai só
+  daquela viagem. Uma escola fica em uma rota só. Frete por viagem configurado na rota.
+- Perfil novo "entregador" (frete terceirizado, um por rota): vê só as rotas dele. Na escola lê o QR da guia
+  (câmera, foto do QR ou código digitado), confere as quantidades, marca ocorrências (falta, avaria, recusa,
+  escola fechada, ninguém para receber, atraso, outra), nome de quem recebeu e foto. Funciona sem internet (fila do
+  celular, como o trator). QR de outra escola ou de outra rota é recusado.
+- Localização: termo no primeiro acesso; se aceitar, o GPS é lido SÓ no momento de cada confirmação e só a equipe
+  vê (nunca aparece no celular dele). Sem aceite ou sem GPS, entrega segue, com a ocorrência "Confirmação sem
+  localização". Entregue menos que o pedido vira ocorrência de falta automaticamente.
+- Equipe (Entregas do Estado): acompanhamento por data com mapa (posição da última confirmação), situação de cada
+  escola, ocorrências, foto e "levar as quantidades entregues ao pedido" (antes da nota fiscal). Cadastro de
+  entregadores, extrato de fretes (viagens concluídas × pagamentos, também em PDF) e registro de pagamentos.
+- Escola: precisa dar ciência das ocorrências da entrega anterior antes do novo pedido (a equipe pode lançar em
+  nome dela). Aviso na tela do pedido; histórico das ocorrências com a observação da escola.
+- Biblioteca jsQR 1.4.0 (Apache 2.0) guardada no sistema para ler QR sem internet.
+
 ### Novo (não publicado): uma contranota para várias notas do mesmo produtor
 - Notas fiscais → nota de entrada do cooperado → "Uma contranota para várias notas do produtor": marca as notas
   do produtor aprovadas na conferência e ainda sem contranota; a contranota leva as entregas conferidas ligadas a

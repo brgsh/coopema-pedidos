@@ -1,0 +1,9 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Ocorrências das entregas{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Ocorrências das entregas</h1><p>{% if pendentes %}Esperando ciência da escola (a escola não faz novo pedido enquanto houver). <a href="?">Ver todas</a>{% else %}Todas. <a href="?pendentes=1">Só as sem ciência</a>{% endif %}</p></div></div>
+{% include 'entregas/_abas.html' with aba='ocorrencias' %}
+<div class="tabela"><table><thead><tr><th>Entrega</th><th>Escola</th><th>Ocorrência</th><th>Detalhe</th><th>Ciência da escola</th><th></th></tr></thead><tbody>
+{% for o in lista %}<tr><td>{{ o.pedido.data_entrega|date:"d/m/Y" }}</td><td>{{ o.cliente }}</td><td>{{ o }}</td><td>{{ o.descricao }}</td><td>{% if o.ciencia_em %}{{ o.ciencia_em|date:"d/m H:i" }}{% if o.resposta %}: "{{ o.resposta }}"{% endif %}{% else %}<em>pendente</em>{% endif %}</td><td>{% if o.entrega_id %}<a href="{% url 'entregas_entrega' o.entrega_id %}">Entrega</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="vazio">Nenhuma ocorrência.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

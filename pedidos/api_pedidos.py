@@ -135,6 +135,8 @@ def formulario_pedido(request,c,como_equipe):
         contratos=[contrato_dto(x) for x in c.contratos.all()],prazo=info,pode_enviar=como_equipe or info['aberto'],
         calendario_ensaio=getattr(__import__('django.conf',fromlist=['settings']).settings,'COOPEMA_PEDIDOS_CALENDARIO_FICTICIO',''),
         pedido=pedido_dto(atual,request.user) if atual else None,
+        ocorrencias_pendentes=[{'id':o.pk,'texto':str(o),'detalhe':o.descricao,'entrega':o.pedido.data_entrega} for o in __import__('entregas.servicos',fromlist=['x']).pendentes_de_ciencia(c)],
+        ocorrencias_url='/entregas/escola/',
         linhas=[{'produto':produto_dto(l['cp'].produto),'consumido':str(l['consumido']),'saldo':str(l['saldo']),'disponivel':str(l['disponivel']),'ja_pedida':str(l['ja_pedida'] or '') ,'quantidade_contratada':str(l['cp'].quantidade_total),'preco_centavos':dinheiro(l['cp'].preco)} for l in views._linhas_do_formulario(cotas,atual)],af_formulario=esquema(AFForm(instance=atual),limpar=False),contato=__import__('django.conf',fromlist=['settings']).settings.EMAIL_CONTATO_PEDIDOS)
 
 

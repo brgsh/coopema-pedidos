@@ -3,6 +3,7 @@
 {% block title %}{% if pedido %}Alterar pedido{% else %}Fazer pedido{% endif %}{% endblock %}
 
 {% block content %}
+{% if ocorrencias_pendentes and not como_admin %}<div class="aviso aviso-perigo" style="margin-bottom:1rem;">A entrega anterior teve {{ ocorrencias_pendentes }} ocorrência{{ ocorrencias_pendentes|pluralize }}. Para fazer o novo pedido, <a href="{% url 'entregas_escola' %}"><strong>dê ciência aqui</strong></a>.</div>{% endif %}
 <div class="cabecalho">
   <div>
     {% if como_admin %}<a class="voltar" href="{% url 'admin_pedidos_cliente' cliente.pk %}">← Pedidos de {{ cliente }}</a>{% endif %}

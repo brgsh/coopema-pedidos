@@ -1,0 +1,12 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Rotas de entrega{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Rotas de entrega</h1><p>A rota é fixa (escolas e ordem) até a equipe mudar. Na semana em que uma escola não pede, ela sai só daquela viagem.</p></div></div>
+{% include 'entregas/_abas.html' with aba='rotas' %}
+{% if gerir %}<form method="post" class="filtros">{% csrf_token %}<input name="nome" placeholder="Nome da nova rota" required maxlength="80"><button class="btn btn-primary">Criar rota</button></form>{% endif %}
+<div class="tabela"><table><thead><tr><th>Rota</th><th>Entregador</th><th class="num">Frete/viagem</th><th>Escolas</th><th></th></tr></thead><tbody>
+{% for r in rotas %}<tr><td>{{ r }}{% if not r.ativa %} <span class="discreto">(inativa)</span>{% endif %}</td><td>{{ r.entregador|default:"—" }}</td><td class="num">{{ r.valor_frete|reais }}</td><td>{{ r.paradas.count }}</td><td><a href="{% url 'entregas_rota' r.pk %}">Abrir</a></td></tr>
+{% empty %}<tr><td colspan="5" class="vazio">Nenhuma rota.</td></tr>{% endfor %}</tbody></table></div>
+{% if sem_rota %}<p class="discreto">Escolas sem rota: {% for c in sem_rota %}{{ c }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+{% endblock %}

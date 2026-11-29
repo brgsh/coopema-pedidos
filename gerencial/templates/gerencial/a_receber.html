@@ -1,0 +1,39 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}A receber{% endblock %}
+
+{% block content %}
+<div class="cabecalho"><div><h1>Visão geral</h1>
+  <p>Contas a receber dos compradores em {{ s.hoje|date:"d/m/Y" }}: o que foi entregue e ainda não tem nota, e o que foi faturado e ainda não foi recebido.</p></div></div>
+{% include 'gerencial/_abas.html' %}
+
+<div class="indicadores">
+  <div class="indicador"><div class="valor">{{ s.totais.nao_faturado|reais }}</div><div class="rotulo-ind">entregue e não faturado ({{ s.nao_faturado|length }})</div></div>
+  <div class="indicador"><div class="valor">{{ s.totais.faturado|reais }}</div><div class="rotulo-ind">faturado e não recebido ({{ s.em_aberto|length }} NF-e)</div></div>
+  <div class="indicador"><div class="valor" {% if s.totais.vencido %}style="color:var(--perigo, #b00020);"{% endif %}>{{ s.totais.vencido|reais }}</div><div class="rotulo-ind">já vencido</div></div>
+</div>
+
+<h2>Por comprador</h2>
+<div class="tabela"><table><thead><tr><th>Comprador</th><th>Entregue sem nota</th><th>Faturado em aberto</th>{% for k, nome, _ in s.faixas %}<th>{{ nome }}</th>{% endfor %}<th>Total</th></tr></thead><tbody>
+{% for c in s.compradores %}<tr><td>{{ c.comprador }}</td><td>{{ c.nao_faturado|reais }}</td><td>{{ c.faturado|reais }}</td>
+  <td>{{ c.a_vencer|reais }}</td><td>{{ c.ate30|reais }}</td><td>{{ c.ate60|reais }}</td><td>{{ c.ate90|reais }}</td><td>{{ c.mais90|reais }}</td><td><strong>{{ c.total|reais }}</strong></td></tr>
+{% empty %}<tr><td colspan="9" class="vazio">Nada a receber.</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2>Entregue e não faturado</h2>
+<p class="discreto">Pedidos dos colégios já entregues sem NF-e (nem em preparação) e semanas da SMED com recibo emitido sem NF em "Empenhos e NFs da semana". Valor da SMED pelo preço vigente da rede.</p>
+<div class="tabela"><table><thead><tr><th>Origem</th><th>Comprador</th><th>Referência</th><th>Entrega</th><th>Há</th><th>Valor</th><th></th></tr></thead><tbody>
+{% for l in s.nao_faturado %}<tr><td>{{ l.origem }}</td><td>{{ l.comprador }}</td><td>{{ l.referencia }}{% if l.detalhe %} <span class="discreto">{{ l.detalhe }}</span>{% endif %}{% for a in l.avisos %}<br><span class="texto-perigo">{{ a }}</span>{% endfor %}</td>
+  <td>{{ l.data|date:"d/m/Y" }}</td><td>{{ l.dias }} dia{{ l.dias|pluralize }}</td><td>{{ l.valor|reais }}</td><td><a href="{{ l.url }}">Faturar</a></td></tr>
+{% empty %}<tr><td colspan="7" class="vazio">Tudo o que foi entregue já tem nota.</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2>Faturado e não recebido</h2>
+<p class="discreto">NF-e de venda autorizadas cujo lançamento no financeiro está em aberto. Ao receber, dê baixa no lançamento (ou concilie pelo extrato do banco).</p>
+<div class="tabela"><table><thead><tr><th>NF-e</th><th>Comprador</th><th>Emissão</th><th>Vencimento</th><th>Atraso</th><th>Valor</th><th></th></tr></thead><tbody>
+{% for l in s.em_aberto %}<tr><td><a href="{{ l.url }}">{{ l.numero }}</a></td><td>{{ l.comprador }}{% for a in l.avisos %}<br><span class="texto-perigo">{{ a }}</span>{% endfor %}</td>
+  <td>{{ l.emissao|date:"d/m/Y" }}</td><td>{{ l.vencimento|date:"d/m/Y" }}</td><td>{% if l.dias > 0 %}<strong class="texto-perigo">{{ l.dias }} dia{{ l.dias|pluralize }}</strong>{% else %}a vencer{% endif %}</td>
+  <td>{{ l.valor|reais }}</td><td>{% if l.baixa %}<a href="{{ l.baixa }}">Lançamento</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="vazio">Nenhuma NF-e em aberto.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

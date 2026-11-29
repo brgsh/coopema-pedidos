@@ -42,3 +42,9 @@ def numeros(request):
         'periodo': f'{MESES[mes]} de {ano}' if mes else f'ano de {ano}', 'n': servicos.numeros(ano, mes),
         'anos': range(hoje.year - 3, hoje.year + 1),
     })
+
+
+@requer('gerencial.financeiro')
+def a_receber(request):
+    from . import a_receber as ar
+    return render(request, 'gerencial/a_receber.html', {**AREA, 'aba': 'a_receber', 's': ar.situacao()})

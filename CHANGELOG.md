@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): contas a receber dos compradores
+- Tela Gestão → A receber (/gestao/a-receber/, para direção e administrador): (1) entregue e não faturado — pedidos
+  dos colégios já entregues sem NF-e e semanas/modalidades da SMED com recibo emitido sem NF em "Empenhos e NFs da
+  semana" (valor pelo preço vigente da rede; avisa produto sem preço e pedido sem AF); (2) faturado e não recebido —
+  NF-e de venda autorizadas com lançamento em aberto no financeiro (ou sem lançamento), com vencimento e atraso;
+  (3) total por comprador nas faixas a vencer, 1–30, 31–60, 61–90 e mais de 90 dias. Só lê.
+- Visão geral: alerta "entregas sem nota há mais de 15 dias" (urgente) e "NF-e com mais de 30 dias de atraso".
+
 ### Novo (não publicado): correspondência fixa de produtos dos compradores
 - Regra ÚNICA (pedidos/nomes_produto.py) para achar o produto em planilhas e e-mails da SMED, empenhos e contratos/AFs
   do Estado: nome confirmado > igual ao cadastro > plural > nome do cadastro seguido só de qualificadores ("Aipim

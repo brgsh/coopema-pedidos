@@ -223,6 +223,21 @@ def _financeiro(hoje):
     return itens
 
 
+def _a_receber(hoje):
+    from . import a_receber
+    t = a_receber.situacao(hoje)['totais']
+    itens = []
+    if t['n_nao_faturado_15']:
+        itens.append(_item(f'{_plural(t["n_nao_faturado_15"], "entrega sem nota", "entregas sem nota")} há mais de '
+                           f'15 dias (R$ {t["nao_faturado_15"]:.2f})'.replace('.', ','), t['n_nao_faturado_15'],
+                           reverse('gestao_a_receber'), URGENTE))
+    atrasado = t['ate60'] + t['ate90'] + t['mais90']
+    if atrasado:
+        itens.append(_item(f'NF-e de venda com mais de 30 dias de atraso (R$ {atrasado:.2f})'.replace('.', ','), 1,
+                           reverse('gestao_a_receber'), ATENCAO))
+    return itens
+
+
 NOMES_CARGOS = {'presidente': 'Presidente', 'vice_presidente': 'Vice-Presidente', 'tesoureiro': 'Tesoureiro',
                 'secretario': 'Secretário'}
 
@@ -368,6 +383,8 @@ def pendencias(user):
         grupo('Cargos do estatuto', _governanca(hoje, user) + _livros_e_taxas(hoje))
     if pode(user, 'financeiro.ver'):
         grupo('Financeiro', _financeiro(hoje))
+    if pode(user, 'gerencial.financeiro'):
+        grupo('Contas a receber', _a_receber(hoje))
     if pode(user, 'trator.gerir'):
         grupo('Trator', _trator(hoje, user))
     if pode(user, 'atendimento.ver'):

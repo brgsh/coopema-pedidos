@@ -1,4 +1,5 @@
 <nav class="abas" aria-label="Visão geral">
   <a href="{% url 'visao_geral' %}" {% if aba == 'pendencias' %}class="ativo" aria-current="page"{% endif %}>O que precisa de atenção</a>
-  {% if 'gerencial.financeiro' in permissoes %}<a href="{% url 'gestao_numeros' %}" {% if aba == 'numeros' %}class="ativo" aria-current="page"{% endif %}>Números</a>{% endif %}
+  {% if 'gerencial.financeiro' in permissoes %}<a href="{% url 'gestao_numeros' %}" {% if aba == 'numeros' %}class="ativo" aria-current="page"{% endif %}>Números</a>
+  <a href="{% url 'gestao_a_receber' %}" {% if aba == 'a_receber' %}class="ativo" aria-current="page"{% endif %}>A receber</a>{% endif %}
 </nav>

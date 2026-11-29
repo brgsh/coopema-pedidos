@@ -151,6 +151,7 @@ MEDIA_URL = '/arquivos/'
 # Modelo de linguagem local (serviço coopema-llm, llama.cpp). Ver assistente/servico.py.
 ASSISTENTE_URL = os.environ.get('ASSISTENTE_URL', 'http://127.0.0.1:8090')
 ASSISTENTE_SINCRONO = os.environ.get('ASSISTENTE_SINCRONO') == '1'
+ASSISTENTE_FORMATO_ALTERACOES = os.environ.get('ASSISTENTE_FORMATO_ALTERACOES', 'enxuto')
 ASSISTENTE_LER_ALTERACOES = os.environ.get('ASSISTENTE_LER_ALTERACOES', '1') == '1'
 COOPEMA_CONSULTAS_OFICIAIS = os.environ.get('COOPEMA_CONSULTAS_OFICIAIS') == '1'
 

@@ -20,6 +20,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
   atualizado a cada 5 segundos enquanto o modelo escreve (resposta em stream); no fim, o tempo total. A tela da
   alteração (interface nova) se atualiza sozinha a cada 5 s enquanto o documento está na fila ou sendo lido, sem
   piscar, e para quando as propostas chegam.
+- A atualização ao vivo não apaga o que está sendo feito: na tela da alteração só mudam situação, propostas e
+  histórico (formulários abertos e texto digitado ficam); em /documentos-estado/ sai o recarregamento da página
+  inteira e só o quadro do documento que terminou é trocado.
+- Resposta mais enxuta do assistente nas alterações (campos raros só quando ditos, sem a unidade): ~40% mais
+  rápido nos documentos reais, com as mesmas propostas do formato anterior. Por regra, no servidor: data
+  "dd.mm.aaaa" da frase diferente da semana do documento sempre gera aviso; "planilha em anexo" vira aviso de
+  planilha nova; grupo lido do texto ("EMEFS", "Filantrópicas I e II") quando falta; "reduzir 5 kg" sem fator vira
+  diminuir. O formato completo continua disponível (ASSISTENTE_FORMATO_ALTERACOES=completo).
 - Links na interface nova: "Empenhos e saldo" (Recibos → preparação) e "Ler contratos e AFs com o assistente"
   (Pedidos → chamada).
 - Ensaio com 12 documentos reais de 2026 e 3 e-mails contra o modelo do servidor e o cadastro real de escolas:

@@ -19,6 +19,7 @@ import time
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 
 from assistente import servico
@@ -82,6 +83,43 @@ semana: a data escrita na frase ("semana do dia 20.07.2026" -> 2026-07-20; "sema
 null se a frase não diz. ate: última semana quando a ordem vale por um período ("fevereiro e março", "até 02/03");
 senão null.
 Ignore cabeçalho (De/Para), títulos de seção vazios e a linha de local e data. Não invente."""
+
+
+# ─── Formato enxuto (padrão): chaves curtas e só o que foi dito ─────────────
+# O modelo escreve uns 5 tokens por segundo no processador; cada determinação no formato antigo tinha ~90 tokens
+# (nomes longos e todos os campos vazios como null). No enxuto, ~40: a leitura fica perto de duas vezes mais rápida.
+
+def esquema_enxuto():
+    data = {'type': 'string', 'pattern': '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'}
+    produto = {'type': 'object', 'properties': {'nome': {'type': 'string'}, 'quantidade': {'type': ['number', 'null']}},
+               'required': ['nome', 'quantidade'], 'additionalProperties': False}
+    det = {'type': 'object', 'properties': {
+        'linha': {'type': 'integer'}, 'acao': {'enum': ACOES}, 'escola': {'type': ['string', 'null']},
+        'produtos': {'type': 'array', 'items': produto}, 'grupo': {'enum': list(GRUPOS)},
+        'fator': {'type': 'number'}, 'semana': data, 'ate': data},
+        'required': ['linha', 'acao', 'escola', 'produtos'], 'additionalProperties': False}
+    return {'type': 'object', 'properties': {'determinacoes': {'type': 'array', 'items': det}},
+            'required': ['determinacoes'], 'additionalProperties': False}
+
+
+def instrucoes_enxutas(semana):
+    """As mesmas regras do formato completo; grupo, fator, semana e ate só aparecem quando a frase diz."""
+    texto = instrucoes(semana)
+    texto = texto.replace('null se não houver.', 'omita se não houver.')
+    texto = texto.replace("null se a frase não diz. ate: última semana quando a ordem vale por um período "
+                          "(\"fevereiro e março\", \"até 02/03\");\nsenão null.",
+                          "omita se a frase não diz ou se é a semana do documento. ate: última semana quando a ordem "
+                          "vale por um período\n(\"fevereiro e março\", \"até 02/03\"); senão omita.")
+    return texto + (f'\nOmita fator, semana, ate e grupo quando a frase não os diz; semana igual a {semana.isoformat()} '
+                    'também se omite. escola e produtos sempre aparecem (escola null para ordem de grupo; produtos '
+                    '[] quando não há produto). "reduzir 5 kg" é diminuir; "reduzir metade" é reduzir com fator 0.5.')
+
+
+def expandir(curto):
+    """Formato de chaves curtas (versão experimental) -> dicionário do formato completo."""
+    return {'linha': curto.get('l'), 'acao': curto.get('a'), 'escola': curto.get('e'), 'grupo': curto.get('g'),
+            'produtos': [{'nome': p.get('n'), 'quantidade': p.get('q'), 'unidade': None} for p in curto.get('p') or []],
+            'fator': curto.get('f'), 'semana': curto.get('s'), 'ate': curto.get('t')}
 
 
 def _numerar(texto):
@@ -207,19 +245,29 @@ def propor(alteracao, usuario, linhas, det):
         return []
     avisos = []
     semana, ate = _data(det.get('semana')), _data(det.get('ate'))
+    escrita = semana_escrita(linha)
+    if escrita and not semana:  # a data está na frase: vale ela, mesmo que o modelo não a repita
+        semana = escrita
     if semana and semana != alteracao.data and not ate and TIPO[acao] != AlteracaoItem.OBSERVAR:
         avisos.append(f'A frase fala da semana de {semana:%d/%m/%Y}, mas o documento é da semana de '
                       f'{alteracao.data:%d/%m/%Y}. Confira (pode ser cópia do documento anterior).')
     comuns = {'semana': semana if semana and semana != alteracao.data else None, 'ate': ate if ate and ate != semana else None}
-    codigos = GRUPOS.get(det.get('grupo')) if det.get('grupo') else None
+    grupo = det.get('grupo') or (grupo_do_texto(linha) if not det.get('escola') else None)
+    codigos = GRUPOS.get(grupo) if grupo else None
+    det = {**det, 'grupo': grupo}
     tipo = TIPO[acao]
+    if re.search(r'planilha[s]?,?\s+(em\s+)?anexo|conforme\s+planilha', normalizar(linha)):
+        tipo = AlteracaoItem.OBSERVAR  # planilha nova vem pela importação dos lotes, não por determinação
     if tipo == AlteracaoItem.OBSERVAR:
         if 'planilha' in normalizar(linha):
             avisos.append('Planilha nova anexada ao e-mail: entra pela importação dos lotes da SMED, não aqui.')
         return [_criar(alteracao, usuario, linha, tipo=tipo, avisos=avisos, **comuns)]
     fator = _decimal(det.get('fator'))
     if tipo == AlteracaoItem.REDUZIR and fator is None:
-        fator = Decimal('0.5') if 'metade' in normalizar(linha) else None
+        if 'metade' in normalizar(linha):
+            fator = Decimal('0.5')
+        elif any(_decimal(p.get('quantidade')) for p in det.get('produtos') or []):
+            tipo = AlteracaoItem.DIMINUIR  # "reduzir 5 kg" = tirar 5 kg
     produtos = []
     for p in det.get('produtos') or []:
         produto, aviso = achar_produto(alteracao.rede, p.get('nome'))
@@ -302,7 +350,7 @@ def ler(alteracao, usuario):
     AlteracaoSemana = type(alteracao)
 
     def andamento(parcial, segundos):
-        lidas = parcial.count('"linha"')
+        lidas = parcial.count('"linha"') + parcial.count('"l"')
         estimativa = ''
         if lidas and frases > lidas:
             restam = round(segundos / lidas * (frases - lidas))
@@ -312,7 +360,8 @@ def ler(alteracao, usuario):
 
     def converter(saida):
         criados = []
-        for det in saida.get('determinacoes') or []:
+        dets = saida.get('determinacoes') if 'determinacoes' in saida else [expandir(c) for c in saida.get('d') or []]
+        for det in dets or []:
             try:
                 criados += propor(alteracao, usuario, linhas, det)
             except Exception:  # uma frase ruim não derruba as outras
@@ -326,8 +375,10 @@ def ler(alteracao, usuario):
     def preparar(sugestao):
         nonlocal inicio
         inicio = time.monotonic()
-        return instrucoes(alteracao.data), esquema(), converter, {'max_tokens': 4000, 'timeout': 1500,
-                                                                   'ao_progresso': andamento}
+        opcoes = {'max_tokens': 4000, 'timeout': 1500, 'ao_progresso': andamento}
+        if getattr(settings, 'ASSISTENTE_FORMATO_ALTERACOES', 'enxuto') == 'completo':
+            return instrucoes(alteracao.data), esquema(), converter, opcoes
+        return instrucoes_enxutas(alteracao.data), esquema_enxuto(), converter, opcoes
 
     inicio = time.monotonic()
 
@@ -336,6 +387,30 @@ def ler(alteracao, usuario):
         alteracao.leitura = f'Leitura automática falhou: {s.erro} Lance as determinações à mão.'[:300]
         alteracao.save(update_fields=['leitura'])
     return s
+
+
+DATA_ESCRITA = re.compile(r'\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b')
+GRUPOS_NO_TEXTO = (('FILANTROPICAS', r'filantr\S*\s+i\s+e\s+ii'), ('FILANTROPICAS_II', r'filantr\S*\s+ii\b'),
+                   ('FILANTROPICAS_I', r'filantr\S*\s+i\b'), ('FILANTROPICAS', r'filantr'),
+                   ('EMEI', r'\bemeis\b|todas as emei'), ('EMEF', r'\bemefs\b|fundamental|todas as emef'),
+                   ('EJA', r'\beja\b'), ('QUILOMBOLA', r'quilombol'), ('TODOS', r'todos os programas'))
+
+
+def semana_escrita(linha):
+    """A data de "semana do dia 20.07.2026" escrita na frase (a segunda-feira daquela semana), ou None."""
+    m = DATA_ESCRITA.search(linha)
+    if not m or not re.search(r'semana', normalizar(linha)):
+        return None
+    try:
+        d = date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    except ValueError:
+        return None
+    return d - timedelta(days=d.weekday())
+
+
+def grupo_do_texto(linha):
+    t = normalizar(linha)
+    return next((g for g, padrao in GRUPOS_NO_TEXTO if re.search(padrao, t)), None)
 
 
 CABECALHO = re.compile(r'^(de|para|assunto|data|remetente|fonte)\s*:|^gravata[ií],|^(emeis?|emefs?|fundamental|eja|'

@@ -223,3 +223,13 @@ class AndamentoTests(Base):
             r = servico.chamar('s', 't', {}, ao_progresso=lambda p, s: progresso.append(p), intervalo=0)
         self.assertEqual(r, {'a': 1})
         self.assertEqual(progresso[-1], '{"a":1}')
+
+
+class RegrasDoTextoTests(Base):
+    def test_semana_e_grupo_lidos_da_frase(self):
+        self.assertEqual(assistente.semana_escrita('Na EMEF X cancelar, para a semana do dia 20.07.2026, a cebola.'),
+                         date(2026, 7, 20))
+        self.assertIsNone(assistente.semana_escrita('Gravataí, 15.07.2026.'))
+        self.assertEqual(assistente.grupo_do_texto('Cancelamos a Couve flor para as EMEFS na semana de 06/04'), 'EMEF')
+        self.assertEqual(assistente.grupo_do_texto('pra todas as escolas do Filantrópicas I e II.'), 'FILANTROPICAS')
+        self.assertEqual(assistente.grupo_do_texto('pra todas as Filantrópicas II na quantidade'), 'FILANTROPICAS_II')

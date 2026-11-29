@@ -5,6 +5,19 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): assistente local no caderno de campo — "descreva com suas palavras"
+- App `assistente`: conversa com o modelo de linguagem que roda no próprio servidor (serviço `coopema-llm`,
+  llama.cpp + Gemma 4 E4B; endereço em `ASSISTENTE_URL`). Nada sai do servidor. Resposta sempre em formato fixo
+  (JSON Schema), processada em segundo plano (o modelo leva 20 s–1 min no processador, mais que o limite do
+  gunicorn) e uma de cada vez no servidor inteiro, para não prender os workers do site. Cada pedido fica registrado
+  (`Sugestao`: quem pediu, texto, sugestão, tempo), só leitura no admin.
+- Caderno, "Registrar no campo": depois de escolher a lavoura, o produtor pode escrever ou ditar o que fez. O
+  formulário certo (aplicação, trato, ocorrência, colheita ou plantio) abre preenchido, com o aviso para conferir;
+  o registro segue pela fila do celular como sempre. A sugestão nunca grava nada sozinha. Sem internet, os botões.
+- Datas relativas ("ontem", "terça") resolvidas pela data do servidor; data no futuro vira hoje com aviso; opções
+  fora das listas do caderno são descartadas; agrotóxico sem receituário continua exigindo o número ou a foto.
+- Ensaio com 10 relatos reais de campo contra o modelo do servidor: 41/41 campos certos, ~33 s por registro.
+
 ### Novo (não publicado): importação direta das planilhas da SMED e alterações da semana
 - Recibos: lê as planilhas que a SMED envia (uma por grupo × produto, colunas "n X" e cronograma), em lote ou .zip,
   com hash, versões, comparação original × corrigida e escopo; a coluna de cada data só é automática quando soma

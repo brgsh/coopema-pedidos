@@ -525,6 +525,7 @@ def caderno_campo(request):
     recentes = Colheita.objects.filter(ciclo__cooperado=cooperado, data__gte=timezone.localdate() - timedelta(days=7))
     estado = {
         'enviar': reverse('caderno_enviar'),
+        'interpretar': reverse('caderno_interpretar'),
         'ciclos': [{'id': c.pk, 'rotulo': f'{c.cultura}{f" {c.variedade}" if c.variedade else ""} — {c.local()}',
                     'status': c.status, 'area': str(c.area or ''), 'lote': servicos.prefixo_do_lote(c),
                     'unidade': c.cultura.unidade()} for c in ciclos],
@@ -563,3 +564,39 @@ def caderno_enviar(request):
         avisos.append(f'O lote anotado ({request.POST["lote"]}) já existia: o código certo é {objeto.lote}.')
     texto = f'Lote {objeto.lote} recebido.' if acao == 'colheita' else f'{ciclo.cultura}: {NOMES[acao].lower()}'
     return JsonResponse({'ok': True, 'mensagens': [texto], 'avisos': avisos})
+
+
+@login_required
+@require_POST
+def caderno_interpretar(request):
+    """
+    "Descreva o que você fez": sem `id`, cria o pedido ao assistente local e devolve o número; com `id`, devolve o
+    andamento e, quando pronto, o formulário a abrir e os campos preenchidos. Só POST: a tela nova (/app/) passa
+    os GET do caderno para o Next. Nada é gravado no caderno aqui; o produtor confere e registra pela fila.
+    """
+    from assistente import servico as assistente
+    from assistente.models import Sugestao
+    from . import assistente as assistente_caderno
+
+    cooperado = _cooperado_do_usuario(request)
+    if request.POST.get('id'):
+        s = Sugestao.objects.filter(pk=request.POST.get('id') if request.POST['id'].isdigit() else 0,
+                                    usuario=request.user, tarefa=assistente_caderno.TAREFA).first()
+        if s is None:
+            return JsonResponse({'ok': False, 'erros': ['Pedido não encontrado.']}, status=404)
+        status = assistente.situacao(s)
+        resposta = {'ok': True, 'status': status}
+        if status == Sugestao.PRONTA:
+            resposta.update(s.saida)
+        elif status == Sugestao.ERRO:
+            resposta['erro'] = s.erro
+        return JsonResponse(resposta)
+    ciclo = Ciclo.objects.filter(pk=request.POST.get('ciclo') or 0, cooperado=cooperado,
+                                 status__in=Ciclo.ATIVOS).select_related('cultura', 'propriedade', 'talhao').first()
+    texto = ' '.join(request.POST.get('texto', '').split())[:1000]
+    if ciclo is None:
+        return JsonResponse({'ok': False, 'erros': ['Escolha a lavoura.']}, status=400)
+    if len(texto) < 5:
+        return JsonResponse({'ok': False, 'erros': ['Escreva um pouco mais sobre o que você fez.']}, status=400)
+    s = assistente_caderno.pedir(request.user, cooperado, ciclo, texto)
+    return JsonResponse({'ok': True, 'id': s.pk, 'status': s.status})

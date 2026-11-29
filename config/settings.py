@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     'fiscal',
     'recibos',
     'editor_visual',
+    'assistente',
 ]
 
 MIDDLEWARE = [
@@ -147,6 +148,9 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # só são entregues pelas views que conferem quem pode ver.
 MEDIA_ROOT = Path(os.environ.get('DJANGO_MEDIA_ROOT') or Path(DATABASES['default']['NAME']).parent / 'arquivos')
 MEDIA_URL = '/arquivos/'
+# Modelo de linguagem local (serviço coopema-llm, llama.cpp). Ver assistente/servico.py.
+ASSISTENTE_URL = os.environ.get('ASSISTENTE_URL', 'http://127.0.0.1:8090')
+ASSISTENTE_SINCRONO = os.environ.get('ASSISTENTE_SINCRONO') == '1'
 COOPEMA_CONSULTAS_OFICIAIS = os.environ.get('COOPEMA_CONSULTAS_OFICIAIS') == '1'
 
 LOGIN_URL = 'login'

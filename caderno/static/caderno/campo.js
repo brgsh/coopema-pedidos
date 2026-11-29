@@ -37,6 +37,7 @@
 
   function abrir(acao) {
     aberto = acao;
+    document.querySelectorAll('.aviso-ia').forEach(function (a) { a.remove(); });
     document.querySelectorAll('.campo-form').forEach(function (f) { f.hidden = f.dataset.acao !== acao; });
     var form = formDe(acao);
     form.querySelector('.campo-titulo').textContent = NOMES[acao] + ' — ' + ciclo.rotulo;
@@ -145,6 +146,129 @@
     div.appendChild(botao);
     caixa.appendChild(div);
   }
+
+
+  // "Descreva o que você fez": o assistente local (IA no servidor da COOPEMA) abre o formulário certo já
+  // preenchido; o produtor confere e registra pelo caminho de sempre. Precisa de internet; sem ela, os botões.
+  function csrfToken() {
+    var m = document.querySelector('meta[name="csrf-token"]');
+    if (m && m.content) return m.content;
+    var c = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+    return c ? decodeURIComponent(c[1]) : '';
+  }
+
+  function postar(dados) {
+    var fd = new FormData();
+    Object.keys(dados).forEach(function (k) { fd.append(k, dados[k]); });
+    return fetch(estado.interpretar, {method: 'POST', body: fd, credentials: 'same-origin',
+                                      headers: {'X-CSRFToken': csrfToken()}})
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error((j.erros && j.erros[0]) || 'O servidor não respondeu (' + r.status + ').');
+          return j;
+        });
+      });
+  }
+
+  function preencher(r) {
+    abrir(r.acao);
+    var form = formDe(r.acao);
+    Object.keys(r.campos || {}).forEach(function (nome) {
+      var valor = r.campos[nome];
+      var els = form.querySelectorAll('[name="' + nome + '"]');
+      if (!els.length) return;
+      if (els[0].type === 'radio') {
+        els.forEach(function (el) { el.checked = String(el.value) === String(valor); });
+      } else if (els[0].type === 'checkbox') {
+        els[0].checked = !!valor;
+      } else {
+        els[0].value = valor;
+      }
+      els[0].classList.add('preenchido-ia');
+    });
+    C.guardarCampos(form, prefixo() + 'campos');
+    var aviso = document.createElement('div');
+    aviso.className = 'aviso aviso-atencao aviso-ia';
+    aviso.style.marginBottom = '.75rem';
+    var t = document.createElement('strong');
+    t.textContent = '✍️ Preenchido a partir do que você escreveu. Confira cada campo antes de registrar.';
+    aviso.appendChild(t);
+    (r.avisos || []).forEach(function (a) {
+      var linha = document.createElement('div');
+      linha.textContent = a;
+      aviso.appendChild(linha);
+    });
+    var titulo = form.querySelector('.campo-titulo');
+    titulo.parentNode.insertBefore(aviso, titulo.nextSibling);
+  }
+
+  function montarAssistente() {
+    var acoes = document.getElementById('acoes');
+    if (!estado.interpretar || !acoes || document.getElementById('campo-assistente')) return;
+    var caixa = document.createElement('div');
+    caixa.id = 'campo-assistente';
+    caixa.className = 'card';
+    caixa.style.margin = '0 0 1rem';
+    var titulo = document.createElement('p');
+    var forte = document.createElement('strong');
+    forte.textContent = 'Ou descreva com suas palavras';
+    titulo.appendChild(forte);
+    titulo.appendChild(document.createTextNode(' — o formulário abre preenchido para você conferir.'));
+    var texto = document.createElement('textarea');
+    texto.rows = 3;
+    texto.maxLength = 1000;
+    texto.setAttribute('aria-label', 'Descreva o que você fez');
+    texto.placeholder = 'Ex.: hoje passei calda bordalesa, 300 mL em 20 L de água, contra míldio';
+    texto.style.width = '100%';
+    var botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'btn btn-secondary';
+    botao.textContent = '✍️ Preencher para mim';
+    var situacao = document.createElement('p');
+    situacao.className = 'discreto';
+    situacao.setAttribute('aria-live', 'polite');
+    caixa.appendChild(titulo);
+    caixa.appendChild(texto);
+    caixa.appendChild(botao);
+    caixa.appendChild(situacao);
+    acoes.appendChild(caixa);
+
+    function terminar(msg) { situacao.textContent = msg || ''; botao.disabled = false; }
+
+    botao.addEventListener('click', function () {
+      if (!ciclo) return;
+      if (navigator.onLine === false) {
+        terminar('Sem internet agora: escolha acima o que você fez e preencha o formulário.');
+        return;
+      }
+      if (texto.value.trim().length < 5) { terminar('Escreva um pouco mais sobre o que você fez.'); return; }
+      botao.disabled = true;
+      situacao.textContent = 'Lendo o que você escreveu… pode levar até um minuto.';
+      var tentativas = 0;
+      postar({ciclo: ciclo.id, texto: texto.value}).then(function (r) {
+        function consultar() {
+          tentativas += 1;
+          return postar({id: r.id}).then(function (s) {
+            if (s.status === 'pronta') {
+              preencher(s);
+              texto.value = '';
+              terminar('');
+            } else if (s.status === 'erro') {
+              terminar((s.erro || 'Não deu certo.') + ' Use os botões acima.');
+            } else if (tentativas > 100) {
+              terminar('Demorou demais. Use os botões acima.');
+            } else {
+              setTimeout(function () { consultar().catch(falhar); }, 3000);
+            }
+          });
+        }
+        return consultar();
+      }).catch(falhar);
+      function falhar(e) { terminar((e && e.message || 'Não deu certo.') + ' Use os botões acima.'); }
+    });
+  }
+
+  montarAssistente();
 
   document.querySelectorAll('input[name="ciclo-escolhido"]').forEach(function (r) {
     r.addEventListener('change', function () { escolherCiclo(r.value); });

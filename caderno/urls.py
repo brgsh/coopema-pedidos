@@ -33,4 +33,5 @@ urlpatterns = [
     path('portal/pedidos/<int:fornecimento_id>/lotes/', views.meus_lotes, name='meus_lotes'),
     path('portal/caderno/campo/', views.caderno_campo, name='caderno_campo'),
     path('portal/caderno/campo/enviar/', views.caderno_enviar, name='caderno_enviar'),
+    path('portal/caderno/campo/interpretar/', views.caderno_interpretar, name='caderno_interpretar'),
 ]

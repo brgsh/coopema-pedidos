@@ -1,0 +1,112 @@
+"""
+Conversa com o modelo de linguagem local (llama.cpp, API compatível com OpenAI) em ASSISTENTE_URL.
+
+- A resposta sai sempre num formato fixo (JSON Schema): o modelo não consegue responder fora dele.
+- O pedido roda em segundo plano (uma thread): o modelo leva de 20 s a 1 min no processador, mais que o tempo
+  limite do gunicorn. Quem pediu consulta a Sugestao até ficar pronta.
+- Uma chamada por vez no servidor inteiro (trava em arquivo): os workers do site nunca ficam presos esperando o
+  modelo, e o modelo não divide o processador entre vários pedidos.
+"""
+import fcntl
+import json
+import logging
+import os
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+
+from django.conf import settings
+from django.db import close_old_connections, connection
+from django.utils import timezone
+
+from .models import Sugestao
+
+log = logging.getLogger(__name__)
+TRAVA = os.path.join(tempfile.gettempdir(), 'coopema-assistente.lock')
+LIMITE_PENDENTE = 300  # segundos sem resposta: a sugestão é dada como perdida
+
+
+class Indisponivel(Exception):
+    """O modelo não respondeu (serviço parado, demora demais ou resposta fora do formato)."""
+
+
+def url_base():
+    return getattr(settings, 'ASSISTENTE_URL', 'http://127.0.0.1:8090').rstrip('/')
+
+
+def chamar(sistema, texto, esquema, max_tokens=600, timeout=180):
+    """Uma chamada ao modelo. Devolve o JSON já convertido em dict."""
+    corpo = {
+        'messages': [{'role': 'system', 'content': sistema}, {'role': 'user', 'content': texto}],
+        'temperature': 0, 'max_tokens': max_tokens,
+        'response_format': {'type': 'json_schema', 'json_schema': {'name': 'resposta', 'schema': esquema}},
+    }
+    req = urllib.request.Request(url_base() + '/v1/chat/completions', data=json.dumps(corpo).encode(),
+                                 headers={'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            resposta = json.load(r)
+        return json.loads(resposta['choices'][0]['message']['content'])
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise Indisponivel(f'Assistente fora do ar ({e.__class__.__name__}).') from e
+    except (KeyError, IndexError, ValueError) as e:
+        raise Indisponivel('O assistente respondeu fora do formato.') from e
+
+
+def disponivel():
+    try:
+        with urllib.request.urlopen(url_base() + '/health', timeout=3) as r:
+            return json.load(r).get('status') == 'ok'
+    except Exception:
+        return False
+
+
+def pedir(tarefa, usuario, entrada, contexto, preparar):
+    """
+    Cria a Sugestao e processa em segundo plano.
+    preparar(sugestao) -> (sistema, esquema, converter); converter(saida_do_modelo) -> dict guardado em saida.
+    """
+    s = Sugestao.objects.create(tarefa=tarefa, usuario=usuario, entrada=entrada, contexto=contexto)
+    if getattr(settings, 'ASSISTENTE_SINCRONO', False):
+        _executar(s.pk, preparar)
+        s.refresh_from_db()
+    else:
+        threading.Thread(target=_executar_em_thread, args=(s.pk, preparar), daemon=True).start()
+    return s
+
+
+def _executar_em_thread(pk, preparar):
+    close_old_connections()
+    try:
+        _executar(pk, preparar)
+    finally:
+        connection.close()
+
+
+def _executar(pk, preparar):
+    s = Sugestao.objects.get(pk=pk)
+    inicio = time.monotonic()
+    try:
+        with open(TRAVA, 'w') as trava:
+            fcntl.flock(trava, fcntl.LOCK_EX)
+            sistema, esquema, converter = preparar(s)
+            saida = converter(chamar(sistema, s.entrada, esquema))
+        s.status, s.saida = Sugestao.PRONTA, saida
+    except Indisponivel as e:
+        s.status, s.erro = Sugestao.ERRO, str(e)[:300]
+    except Exception as e:  # nunca deixar a sugestão pendurada
+        log.exception('Falha no assistente (sugestão %s)', pk)
+        s.status, s.erro = Sugestao.ERRO, f'Erro interno: {e.__class__.__name__}'
+    s.segundos = round(time.monotonic() - inicio, 1)
+    s.concluido_em = timezone.now()
+    s.save(update_fields=['status', 'saida', 'erro', 'segundos', 'concluido_em'])
+
+
+def situacao(s):
+    """Estado para a tela; pendente há tempo demais vira erro (ex.: o worker foi reiniciado no meio)."""
+    if s.status == Sugestao.PENDENTE and (timezone.now() - s.criado_em).total_seconds() > LIMITE_PENDENTE:
+        s.status, s.erro = Sugestao.ERRO, 'O assistente demorou demais. Preencha o formulário à mão.'
+        s.save(update_fields=['status', 'erro'])
+    return s.status

@@ -36,19 +36,42 @@ def url_base():
     return getattr(settings, 'ASSISTENTE_URL', 'http://127.0.0.1:8090').rstrip('/')
 
 
-def chamar(sistema, texto, esquema, max_tokens=600, timeout=180):
-    """Uma chamada ao modelo. Devolve o JSON já convertido em dict."""
+def chamar(sistema, texto, esquema, max_tokens=600, timeout=180, ao_progresso=None, intervalo=5):
+    """
+    Uma chamada ao modelo. Devolve o JSON já convertido em dict.
+    Com `ao_progresso(texto_parcial, segundos)`, a resposta vem em partes (stream) e a função é chamada a cada
+    `intervalo` segundos com o que o modelo já escreveu: dá para mostrar o andamento ao vivo.
+    """
     corpo = {
         'messages': [{'role': 'system', 'content': sistema}, {'role': 'user', 'content': texto}],
         'temperature': 0, 'max_tokens': max_tokens,
         'response_format': {'type': 'json_schema', 'json_schema': {'name': 'resposta', 'schema': esquema}},
     }
+    if ao_progresso:
+        corpo['stream'] = True
     req = urllib.request.Request(url_base() + '/v1/chat/completions', data=json.dumps(corpo).encode(),
                                  headers={'Content-Type': 'application/json'})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            resposta = json.load(r)
-        return json.loads(resposta['choices'][0]['message']['content'])
+            if not ao_progresso:
+                return json.loads(json.load(r)['choices'][0]['message']['content'])
+            partes, inicio, ultimo = [], time.monotonic(), time.monotonic()
+            for linha in r:
+                linha = linha.decode('utf-8', 'replace').strip()
+                if not linha.startswith('data:'):
+                    continue
+                dado = linha[5:].strip()
+                if dado == '[DONE]':
+                    break
+                delta = (json.loads(dado).get('choices') or [{}])[0].get('delta') or {}
+                partes.append(delta.get('content') or '')
+                if time.monotonic() - ultimo >= intervalo:
+                    ultimo = time.monotonic()
+                    try:
+                        ao_progresso(''.join(partes), round(ultimo - inicio))
+                    except Exception:  # andamento é só informativo
+                        log.exception('Falha ao registrar o andamento')
+            return json.loads(''.join(partes))
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise Indisponivel(f'Assistente fora do ar ({e.__class__.__name__}).') from e
     except (KeyError, IndexError, ValueError) as e:

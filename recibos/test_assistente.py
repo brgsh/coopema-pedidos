@@ -186,3 +186,40 @@ class LeituraDeArquivosTests(Base):
         self.assertIn('repolho', leitura.texto('d.docx', buf.getvalue()))
         with self.assertRaises(leitura.SemTexto):
             leitura.texto('f.png', b'\x89PNG')
+
+
+@override_settings(MEDIA_ROOT=MIDIA, ASSISTENTE_SINCRONO=True)
+class AndamentoTests(Base):
+    def test_estimativa_de_frases(self):
+        linhas = DOCUMENTO.split('\n')
+        self.assertEqual(assistente.estimar_frases(linhas), 8, '7 frases, uma com duas ordens; cabeçalhos fora')
+
+    def test_andamento_ao_vivo(self):
+        vistos = []
+
+        def chamar(sistema, texto, esquema, **opcoes):
+            opcoes['ao_progresso']('{"determinacoes":[{"linha":4},{"linha":5},{"linha":7}', 30)
+            vistos.append(AlteracaoSemana.objects.get().leitura)
+            return RESPOSTA
+
+        from .models import AlteracaoSemana
+        with mock.patch.object(servico, 'chamar', side_effect=chamar):
+            a, _ = alt.registrar(self.rede, SEMANA, 'x.txt', DOCUMENTO.encode(), 'e-mail', self.adm)
+            assistente.ler(a, self.adm)
+        self.assertIn('3 de ~8 frase(s) em 30 s; faltam ~50 s', vistos[0])
+        a.refresh_from_db()
+        self.assertIn('propôs', a.leitura)
+
+    def test_stream_do_modelo(self):
+        linhas = [b'data: {"choices":[{"delta":{"content":"{\\"a\\":"}}]}\n', b'\n',
+                  b'data: {"choices":[{"delta":{"content":"1}"}}]}\n', b'data: [DONE]\n']
+
+        class Resposta:
+            def __enter__(self): return iter(linhas)
+            def __exit__(self, *a): return False
+
+        progresso = []
+        with mock.patch('urllib.request.urlopen', return_value=Resposta()):
+            r = servico.chamar('s', 't', {}, ao_progresso=lambda p, s: progresso.append(p), intervalo=0)
+        self.assertEqual(r, {'a': 1})
+        self.assertEqual(progresso[-1], '{"a":1}')

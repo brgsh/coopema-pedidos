@@ -14,6 +14,8 @@ Regras da COOPEMA (gestão, 29/11/2026):
 """
 import difflib
 import logging
+import re
+import time
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -294,8 +296,21 @@ def ler(alteracao, usuario):
         alteracao.save(update_fields=['leitura'])
         return None
     linhas = texto.split('\n')
-    alteracao.leitura = 'Lendo o documento com o assistente (pode levar alguns minutos)…'
+    frases = estimar_frases(linhas)
+    alteracao.leitura = (f'Na fila do assistente: ~{frases} frase(s) a ler. Recarregue a página para ver o andamento.'
+                         if frases else 'Na fila do assistente.')
     alteracao.save(update_fields=['leitura'])
+    AlteracaoSemana = type(alteracao)
+
+    def andamento(parcial, segundos):
+        lidas = parcial.count('"linha"')
+        estimativa = ''
+        if lidas and frases > lidas:
+            restam = round(segundos / lidas * (frases - lidas))
+            estimativa = f'; faltam ~{_tempo(restam)}'
+        texto_andamento = (f'Lendo com o assistente… {lidas} de ~{frases} frase(s) em {_tempo(segundos)}{estimativa}. '
+                           'Recarregue a página para atualizar.')
+        AlteracaoSemana.objects.filter(pk=alteracao.pk).update(leitura=texto_andamento[:300])
 
     def converter(saida):
         criados = []
@@ -305,13 +320,18 @@ def ler(alteracao, usuario):
             except Exception:  # uma frase ruim não derruba as outras
                 log.exception('Determinação não convertida: %s', det)
         conferir = sum(1 for c in criados if c.avisos or c.escola_id is None)
-        alteracao.leitura = (f'O assistente propôs {len(criados)} determinação(ões); {conferir} com pontos a '
-                             'conferir. Nada foi aplicado: confira cada uma antes de aplicar.')[:300]
+        alteracao.leitura = (f'O assistente propôs {len(criados)} determinação(ões) em {_tempo(round(time.monotonic() - inicio))}; '
+                             f'{conferir} com pontos a conferir. Nada foi aplicado: confira cada uma antes de aplicar.')[:300]
         alteracao.save(update_fields=['leitura'])
         return {'propostas': [c.pk for c in criados]}
 
     def preparar(sugestao):
-        return instrucoes(alteracao.data), esquema(), converter, {'max_tokens': 4000, 'timeout': 1500}
+        nonlocal inicio
+        inicio = time.monotonic()
+        return instrucoes(alteracao.data), esquema(), converter, {'max_tokens': 4000, 'timeout': 1500,
+                                                                   'ao_progresso': andamento}
+
+    inicio = time.monotonic()
 
     s = servico.pedir(TAREFA, usuario, _numerar(texto), {'alteracao': alteracao.pk}, preparar)
     if s.status == Sugestao.ERRO:
@@ -320,9 +340,29 @@ def ler(alteracao, usuario):
     return s
 
 
+CABECALHO = re.compile(r'^(de|para|assunto|data|remetente|fonte)\s*:|^gravata[ií],|^(emeis?|emefs?|fundamental|eja|'
+                       r'quilombolas?|filantr[oó]picas?( i+| i e ii)?|observa[cç][oõ]es|reclama[cç][oõ]es)\s*:?\s*$',
+                       re.IGNORECASE)
+
+
+def estimar_frases(linhas):
+    """Quantas ordens o documento tem, mais ou menos: frases fora do cabeçalho; frase com duas ordens conta duas."""
+    total = 0
+    for l in linhas:
+        if CABECALHO.search(l.strip()) or len(l.strip()) < 15:
+            continue
+        total += 1 + len(re.findall(r'\.\s+(reduzir|diminuir|aumentar|cancelar|entregar)\b', l, re.IGNORECASE))
+    return total
+
+
+def _tempo(segundos):
+    m, s = divmod(max(0, int(segundos)), 60)
+    return f'{m} min {s:02d} s' if m else f'{s} s'
+
+
 def atualizar(alteracao):
     """Leitura que ficou pendurada (servidor reiniciado no meio) volta a dizer a verdade."""
-    if not alteracao.leitura.startswith('Lendo'):
+    if not alteracao.leitura.startswith(('Lendo', 'Na fila')):
         return
     s = Sugestao.objects.filter(tarefa=TAREFA, contexto__alteracao=alteracao.pk).order_by('-criado_em').first()
     if s is None or servico.situacao(s, LIMITE) == Sugestao.ERRO:

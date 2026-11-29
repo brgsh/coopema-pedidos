@@ -17,7 +17,11 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
   período próprios ("até"), com aviso quando a frase fala de outra semana (cópia do documento anterior). A
   determinação vale para as entregas da escola na semana inteira (cuca e bolo da quarta inclusos).
 - Andamento ao vivo da leitura na situação do documento ("Lendo… 7 de ~12 frase(s) em 2 min 10 s; faltam ~1 min"),
-  atualizado a cada 5 segundos enquanto o modelo escreve (resposta em stream); no fim, o tempo total.
+  atualizado a cada 5 segundos enquanto o modelo escreve (resposta em stream); no fim, o tempo total. A tela da
+  alteração (interface nova) se atualiza sozinha a cada 5 s enquanto o documento está na fila ou sendo lido, sem
+  piscar, e para quando as propostas chegam.
+- Links na interface nova: "Empenhos e saldo" (Recibos → preparação) e "Ler contratos e AFs com o assistente"
+  (Pedidos → chamada).
 - Ensaio com 12 documentos reais de 2026 e 3 e-mails contra o modelo do servidor e o cadastro real de escolas:
   cerca de 160 propostas conferidas uma a uma; 2 a 10 minutos por documento, em segundo plano.
 - Empenhos da SMED (tela /empenhos-smed/, do Django): PDF da nota de empenho lido por regra (soma dos itens

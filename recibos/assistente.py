@@ -297,8 +297,7 @@ def ler(alteracao, usuario):
         return None
     linhas = texto.split('\n')
     frases = estimar_frases(linhas)
-    alteracao.leitura = (f'Na fila do assistente: ~{frases} frase(s) a ler. Recarregue a página para ver o andamento.'
-                         if frases else 'Na fila do assistente.')
+    alteracao.leitura = f'Na fila do assistente: ~{frases} frase(s) a ler.' if frases else 'Na fila do assistente.'
     alteracao.save(update_fields=['leitura'])
     AlteracaoSemana = type(alteracao)
 
@@ -308,8 +307,7 @@ def ler(alteracao, usuario):
         if lidas and frases > lidas:
             restam = round(segundos / lidas * (frases - lidas))
             estimativa = f'; faltam ~{_tempo(restam)}'
-        texto_andamento = (f'Lendo com o assistente… {lidas} de ~{frases} frase(s) em {_tempo(segundos)}{estimativa}. '
-                           'Recarregue a página para atualizar.')
+        texto_andamento = f'Lendo com o assistente… {lidas} de ~{frases} frase(s) em {_tempo(segundos)}{estimativa}.'
         AlteracaoSemana.objects.filter(pk=alteracao.pk).update(leitura=texto_andamento[:300])
 
     def converter(saida):

@@ -24,6 +24,16 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[local,epoch]);
   useEffect(()=>{if(erro)alerta.current?.focus();},[erro]);
+  // Leitura do documento pelo assistente: atualiza sozinha (sem piscar) até as propostas chegarem.
+  const leitura=String(registro(dados?.alteracao).leitura||'');
+  const lendo=!!local&&local.recurso==='alteracoes'&&!!local.id&&(leitura.startsWith('Lendo')||leitura.startsWith('Na fila'));
+  useEffect(()=>{
+    if(!lendo||!local)return;
+    const url='/api/v1/recibos/'+local.recurso+'/'+local.id+'/'+local.query;
+    const t=setInterval(()=>{api<Registro>(url).then(d=>setDados(d)).catch(e=>{if(e instanceof ErroAPI&&e.status===401)expirou();});},5000);
+    return()=>clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[lendo,local]);
   if(!local)return <p role="status">Abrindo tarefa…</p>;
   const recurso=local.recurso,id=local.id;
   const href=(t:string,r?:Registro)=>{
@@ -80,6 +90,7 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
         <section className="card"><h2>Correspondências ainda pendentes</h2><Valor value={{escolas:registro(dados.plano).nao_identificadas,produtos:registro(dados.plano).produtos_faltando}}/></section>
       </>}
       {recurso==='alteracoes'&&!id&&<Tabela rows={lista(dados.alteracoes)} nome="Documentos de determinação" colunas={['data','nome_original','fonte','criada_por_nome','criada_em']} acoes={r=><><a href={href('alteracoes/'+r.id,r)}>Revisar determinações</a><a href={anexo('alteracao',r.id)}>Baixar documento</a></>}/>}
+      {recurso==='alteracoes'&&id&&leitura&&<p className={'alert '+(lendo?'warning':'success')} role="status" aria-live="polite">{lendo?'⏳ ':'✍️ '}{leitura}{lendo?' A tela se atualiza sozinha.':''}</p>}
       {recurso==='alteracoes'&&id&&<><section className="card"><h2>Documento da SMED</h2><Valor value={dados.alteracao}/><a href={anexo('alteracao',id)}>Baixar determinação original</a></section><Tabela rows={lista(dados.itens)} nome="Propostas, valores e decisões"/><section className="card"><h2>Histórico do documento</h2><Valor value={dados.historico}/></section></>}
       {recurso==='configuracao'&&<>
         <section className="card"><h2>Decisões que dependem da fonte</h2><p>Uma sugestão não cria vínculo automaticamente. A gestão informa a decisão e sua fonte; o servidor registra o responsável.</p><Valor value={{grupos_sem_modalidade:dados.grupos,precos_faltando:dados.sem_preco,unidades_faltando:dados.sem_unidade,rotas_a_conferir:dados.rotas}}/></section>

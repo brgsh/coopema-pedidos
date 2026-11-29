@@ -30,7 +30,9 @@ export default function TarefasRecibos({contexto,expirou}:{contexto:Contexto;exp
   useEffect(()=>{
     if(!lendo||!local)return;
     const url='/api/v1/recibos/'+local.recurso+'/'+local.id+'/'+local.query;
-    const t=setInterval(()=>{api<Registro>(url).then(d=>setDados(d)).catch(e=>{if(e instanceof ErroAPI&&e.status===401)expirou();});},5000);
+    // Só a situação, as propostas e o histórico mudam; opções e formulários continuam os mesmos objetos (nada é
+    // remontado: o que a pessoa está digitando fica).
+    const t=setInterval(()=>{api<Registro>(url).then(d=>setDados(atual=>atual?{...atual,alteracao:d.alteracao,itens:d.itens,historico:d.historico}:d)).catch(e=>{if(e instanceof ErroAPI&&e.status===401)expirou();});},5000);
     return()=>clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[lendo,local]);

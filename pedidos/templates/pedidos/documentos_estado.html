@@ -1,6 +1,5 @@
 {% extends 'pedidos/base.html' %}
 {% block title %}Contratos e AFs do Estado{% endblock %}
-{% block estilos_adicionais %}{% if pendente %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
 {% block content %}
 <div class="cabecalho"><div><h1>Contratos e AFs do Estado</h1>
 <p>Envie o contrato de um colégio ou uma Autorização de Fornecimento (AF). O assistente local lê o documento e monta um rascunho; você confere e grava. Nada sai do servidor e nada é gravado sem a sua confirmação.</p></div></div>
@@ -12,10 +11,10 @@
   <p class="discreto">Cada documento leva de 1 a 5 minutos no processador do servidor. Documento escaneado como imagem ainda não é lido.</p>
 </form>
 
-{% for d in docs %}<div class="card" style="margin-bottom:1rem;">
+{% for d in docs %}<div class="card" style="margin-bottom:1rem;" data-doc="{{ d.pk }}" data-estado="{{ d.estado }}">
   <strong>{{ d.nome_original }}</strong> · {{ d.tipo_nome }} · enviado {{ d.enviado_em|date:"d/m/Y H:i" }} por {{ d.enviado_por }}
   {% if d.aplicado_em %}<div class="aviso aviso-sucesso">✓ {{ d.resultado }}</div>
-  {% elif d.estado == 'pendente' %}<div class="discreto">⏳ Lendo… (a tela se atualiza sozinha)</div>
+  {% elif d.estado == 'pendente' %}<div class="discreto" role="status">⏳ Lendo… este quadro se atualiza sozinho quando a leitura terminar.</div>
   {% elif d.estado == 'erro' %}<div class="texto-perigo">Leitura falhou: {{ d.sugestao.erro|default:"sem leitura" }}</div>
   {% endif %}
   {% if d.rascunho and not d.aplicado_em %}{% with r=d.rascunho %}
@@ -47,3 +46,35 @@
   {% endwith %}{% endif %}
 </div>{% empty %}<div class="card"><p class="vazio">Nenhum documento enviado ainda.</p></div>{% endfor %}
 {% endblock %}
+
+{% block scripts %}<script>
+/* Atualização ao vivo: a cada 5 s pergunta o estado dos documentos; quando um que estava "lendo" termina, troca SÓ
+   o quadro dele pelo novo (quadro em leitura não tem formulário). O resto da página, e o que está sendo digitado
+   nos outros quadros, não é tocado. Sem recarregar a página. */
+(function () {
+  'use strict';
+  function lendo() { return document.querySelectorAll('[data-doc][data-estado="pendente"]'); }
+  if (!lendo().length) return;
+  var timer = setInterval(function () {
+    var pendentes = lendo();
+    if (!pendentes.length) { clearInterval(timer); return; }
+    fetch(location.pathname + '?situacao=1', {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j) return;
+        var mudaram = Array.prototype.filter.call(pendentes, function (c) {
+          var e = j.docs[c.dataset.doc]; return e && e !== 'pendente';
+        });
+        if (!mudaram.length) return;
+        return fetch(location.pathname, {credentials: 'same-origin'}).then(function (r) { return r.text(); })
+          .then(function (html) {
+            var nova = new DOMParser().parseFromString(html, 'text/html');
+            mudaram.forEach(function (c) {
+              var n = nova.querySelector('[data-doc="' + c.dataset.doc + '"]');
+              if (n) c.replaceWith(document.importNode(n, true));
+            });
+          });
+      }).catch(function () {});
+  }, 5000);
+})();
+</script>{% endblock %}

@@ -1,7 +1,7 @@
 """Tela dos documentos do Estado (contratos e AFs) lidos pelo assistente. Fora das rotas do Next: tela do Django."""
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from assistente.models import Documento, Sugestao
@@ -46,6 +46,9 @@ def documentos_estado(request):
                 messages.error(request, m)
         return redirect('documentos_estado')
     docs = list(Documento.objects.filter(tipo__in=list(de.TIPOS)).select_related('sugestao', 'enviado_por')[:30])
+    if request.GET.get('situacao'):
+        # Atualização ao vivo da tela (sem recarregar a página nem apagar formulários): só o estado de cada documento.
+        return JsonResponse({'docs': {str(d.pk): de.situacao(d) for d in docs}})
     pendente = False
     for d in docs:
         d.estado = de.situacao(d)

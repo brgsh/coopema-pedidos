@@ -115,3 +115,10 @@ class DocumentosEstadoTests(TestCase):
         self.assertContains(r, 'EEEM Osvaldo Camargo')
         self.client.force_login(self.colegio.user)
         self.assertEqual(self.client.get(reverse('documentos_estado')).status_code, 403)
+
+    def test_situacao_ao_vivo_em_json(self):
+        doc = self.receber(de.CONTRATO, CONTRATO)
+        self.client.force_login(self.adm)
+        r = self.client.get(reverse('documentos_estado'), {'situacao': '1'})
+        self.assertEqual(r.json(), {'docs': {str(doc.pk): 'pronta'}})
+        self.assertNotContains(self.client.get(reverse('documentos_estado')), 'http-equiv="refresh"')

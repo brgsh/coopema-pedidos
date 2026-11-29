@@ -25,6 +25,7 @@ def construir(request,match,c):
     if name=='fiscal_nota_nova':
         filtros=[campo('tipo','Tipo da nova nota',str(c.get('tipo') if c.get('tipo') is not None else ''),tipo='select',opcoes=[{'id':1,'rotulo':'Saída'},{'id':0,'rotulo':'Entrada'}])]
         if can and c.get('tipo') is not None:add('Criar rascunho',[oculto('tipo',c['tipo']),*esquema(c['form'])])
+        if c.get('tipo')==1:links.append({'titulo':'Nota da SMED a partir dos recibos da semana','url':'/nota-da-smed/'})
         if can and c.get('tipo')==1:
             add('Gerar do pedido',[escolha('pedido','Pedido de origem',c.get('pedidos',[])),escolha('regra','Regra de saída',c['regras'])],u=P+'notas/gerar/pedido/')
         if c.get('cooperados') is not None:links += [{'titulo':'Entregas de '+str(x),'url':'/app/fiscal/notas/entrada/'+str(x.pk)+'/'} for x in c['cooperados']]
@@ -43,6 +44,11 @@ def construir(request,match,c):
         if can and n.status==Nota.AUTORIZADA:
             nota('Registrar carta de correção',[campo('texto','Texto da correção',tipo='textarea',obrigatorio=True)],'carta')
             nota('Criar devolução',[escolha('regra','Operação de devolução',c['devolucoes'])],'devolucao')
+        if can and n.status in (Nota.AUTORIZADA,Nota.CANCELADA) and n.xml_autorizado:
+            ult=n.envios.first()
+            nota('Enviar XML e DANFE por e-mail'+(f' (último: {ult.para} em {ult.enviado_em:%d/%m/%Y %H:%M}{" — falhou" if ult.erro else ""})' if ult else ''),
+                 [campo('para','E-mail(s) do destinatário',n.participante.email or '',obrigatorio=True)],'email',
+                 e='Envia o XML autorizado e o DANFE em anexo para os e-mails informados (até 5, separados por vírgula). O envio fica registrado.')
         if can and n.excluivel():nota('Excluir rascunho ou nota não transmitida',a='excluir',e='A exclusão segue o serviço nativo, inclusive eventual liberação da última numeração.')
         for label,path,valid in [('XML selecionado',f'notas/{n.pk}/xml/',n.xml_autorizado or n.xml),('DANFE',f'notas/{n.pk}/danfe.pdf',n.xml_autorizado and n.status in (Nota.AUTORIZADA,Nota.CANCELADA)),('XML do cancelamento',f'notas/{n.pk}/xml/cancelamento/',n.xml_cancelamento)]:
             if valid:files.append({'titulo':label,'url':P+path})

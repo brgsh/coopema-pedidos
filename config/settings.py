@@ -179,6 +179,16 @@ LOGGING = {
 # Regras de negócio
 EMAIL_CONTATO_PEDIDOS = 'coopemars@gmail.com'
 
+# E-mail de saída (XML/DANFE ao destinatário). Sem EMAIL_HOST no env, o envio fica desligado e o botão explica.
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', '1') == '1'
+EMAIL_TIMEOUT = 30
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'COOPEMA <coopemars@gmail.com>')
+EMAIL_RESPOSTA = os.environ.get('EMAIL_RESPOSTA', EMAIL_CONTATO_PEDIDOS)
+
 # Nos testes, senha com hash rápido: cada usuário criado nos testes não precisa pagar o custo de segurança real
 # (que existe para proteger senhas de verdade, em produção).
 if len(sys.argv) > 1 and sys.argv[1] == 'test':

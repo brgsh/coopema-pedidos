@@ -193,6 +193,10 @@ def nota(request, nota_id):
             elif acao == 'carta':
                 carta = sefaz.carta_correcao(n, request.POST.get('texto'), request.user)
                 messages.success(request, f'Carta de correção {carta.sequencia} registrada: protocolo {carta.protocolo}.')
+            elif acao == 'email':
+                from . import envio
+                r = envio.enviar(n, request.user, request.POST.get('para'))
+                messages.success(request, f'XML e DANFE enviados para {r.para}.')
             elif acao == 'devolucao':
                 regra = RegraFiscal.objects.filter(pk=request.POST.get('regra') or 0).first()
                 devolvida = servicos.devolucao(n, request.user, regra)

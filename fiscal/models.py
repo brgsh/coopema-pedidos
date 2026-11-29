@@ -469,3 +469,21 @@ class NotaAnterior(models.Model):
 
     def __str__(self):
         return f'NF-e {self.numero} ({self.natureza})'
+
+
+class EnvioNota(models.Model):
+    """Cada envio do XML/DANFE por e-mail: para quem, quando, por quem e o erro, se não saiu."""
+
+    nota = models.ForeignKey(Nota, on_delete=models.CASCADE, related_name='envios')
+    para = models.CharField(max_length=300)
+    enviado_em = models.DateTimeField(auto_now_add=True)
+    enviado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    erro = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        verbose_name = 'Envio da nota por e-mail'
+        verbose_name_plural = 'Envios das notas por e-mail'
+        ordering = ['-enviado_em']
+
+    def __str__(self):
+        return f'{self.nota} → {self.para}'

@@ -1,5 +1,7 @@
 """Gerar a nota a partir do que já está no sistema: pedido de um colégio (saída) ou entregas de um cooperado (entrada)."""
 
+import re
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
@@ -155,4 +157,83 @@ def nota_do_empenho(empenho, regra, usuario, entregas, *, entrega_em=None, progr
         if quantidade:
             ItemNota.objects.create(nota=nota, produto=produto, quantidade=quantidade, valor_unitario=preco)
     nota.fornecimentos.set(entregas)
+    return nota
+
+
+# ─── Nota da SMED a partir dos recibos ───────────────────────────────────────
+
+def recibos_em_notas(rede):
+    """Números dos recibos da rede já listados numa NF-e ativa (em preparação ou autorizada) para o comprador."""
+    if not rede.comprador_id:
+        return set()
+    numeros = set()
+    for texto in Nota.objects.filter(participante__comprador_id=rede.comprador_id, status__in=ATIVAS,
+                                     tipo=SAIDA).values_list('recibos', flat=True):
+        numeros |= {int(n) for n in re.findall(r'\d+', texto or '')}
+    return numeros
+
+
+def recibos_sem_nota(rede, modalidade, inicio, fim):
+    """
+    Recibos emitidos da modalidade no período ainda sem nota: a data não tem NF em "Empenhos e NFs da semana" e o
+    número não está em nenhuma NF-e ativa do comprador.
+    """
+    from recibos.models import DocumentosSemana, Recibo
+    com_nota = {d.data for d in DocumentosSemana.objects.filter(rede=rede, modalidade=modalidade,
+                                                                  data__range=(inicio, fim)) if (d.notas or '').strip()}
+    recibos = (Recibo.objects.filter(rede=rede, modalidade=modalidade, status=Recibo.EMITIDO, data__range=(inicio, fim))
+               .select_related('entrega', 'escola').order_by('data', 'numero'))
+    ja = recibos_em_notas(rede)
+    return [r for r in recibos if r.data not in com_nota and r.numero not in ja]
+
+
+def itens_dos_recibos(rede, recibos):
+    """{(produto, preço): quantidade} das entregas dos recibos, pelo preço vigente da rede; e os produtos sem preço."""
+    from recibos.servicos import preco_vigente
+    somas, sem_preco = {}, set()
+    for r in recibos:
+        for i in r.entrega.itens.filter(quantidade__gt=0).select_related('produto'):
+            preco = preco_vigente(rede, i.produto, r.data, r.modalidade)
+            if preco is None:
+                sem_preco.add(i.produto.nome)
+                continue
+            chave = (i.produto, preco.preco)
+            somas[chave] = somas.get(chave, 0) + i.quantidade
+    return somas, sorted(sem_preco)
+
+
+@transaction.atomic
+def nota_da_smed(rede, modalidade, regra, usuario, recibos):
+    """
+    Rascunho da NF-e de venda da SMED: soma as entregas dos recibos por produto e preço, com os números dos recibos,
+    o programa da modalidade e os empenhos informados na semana. A pessoa confere e prepara como qualquer nota.
+    """
+    from recibos.models import DocumentosSemana
+    if regra.tipo != SAIDA:
+        raise ValidationError('Escolha uma operação de saída (venda).')
+    recibos = list(recibos)
+    if not recibos:
+        raise ValidationError('Escolha ao menos um recibo.')
+    if any(r.rede_id != rede.pk or r.modalidade_id != modalidade.pk for r in recibos):
+        raise ValidationError('Os recibos precisam ser da mesma rede e modalidade.')
+    if not rede.comprador_id:
+        raise ValidationError(f'A rede {rede} não tem comprador vinculado (Recibos → configuração).')
+    repetidos = sorted(r.numero for r in recibos if r.numero in recibos_em_notas(rede))
+    if repetidos:
+        raise ValidationError(f'Recibo(s) já em outra NF-e: {", ".join(map(str, repetidos))}.')
+    somas, sem_preco = itens_dos_recibos(rede, recibos)
+    if sem_preco:
+        raise ValidationError(f'Sem preço vigente na rede para: {", ".join(sem_preco)}. Cadastre o preço antes.')
+    datas = sorted({r.data for r in recibos})
+    empenhos = []
+    for d in DocumentosSemana.objects.filter(rede=rede, modalidade=modalidade, data__in=datas):
+        empenhos += [e for e in re.split(r'[;,\s]+', d.empenhos or '') if e and e not in empenhos]
+    nota = nova(regra=regra, participante=_participante(rede.comprador, 'comprador'), usuario=usuario,
+                empenho_numero='; '.join(empenhos)[:50], programa_entrega=modalidade.programa_entrega,
+                recibos=' '.join(str(r.numero) for r in recibos), entrega_em=datas[-1],
+                informacoes=f'{modalidade} — entregas de {datas[0]:%d/%m/%Y}'
+                            + (f' a {datas[-1]:%d/%m/%Y}' if len(datas) > 1 else '') + '.')
+    for (produto, preco), quantidade in sorted(somas.items(), key=lambda kv: kv[0][0].nome):
+        if quantidade:
+            ItemNota.objects.create(nota=nota, produto=produto, quantidade=quantidade, valor_unitario=preco)
     return nota

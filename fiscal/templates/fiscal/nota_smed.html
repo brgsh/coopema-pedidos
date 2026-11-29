@@ -1,0 +1,34 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Nota da SMED{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="/notas/nova/?tipo=1">← Nova nota</a><h1>Nota de venda da SMED a partir dos recibos</h1>
+  <p>Escolha a modalidade e o período: aparecem os recibos emitidos que ainda não estão em nenhuma NF-e. A nota soma as entregas por produto e preço vigente da rede, com os números dos recibos, o programa da modalidade e os empenhos da semana. Você confere e prepara como qualquer nota.</p></div></div>
+{% if pendente %}<div class="aviso aviso-atencao">Já existe uma nota pendente: <a href="{% url 'fiscal_nota' pendente.pk %}"><strong>{{ pendente }}</strong></a>. Termine ou exclua antes.</div>{% endif %}
+<form method="get" class="filtros" style="flex-wrap:wrap;">
+  <select name="rede" aria-label="Rede">{% for r in redes %}<option value="{{ r.pk }}" {% if r == rede %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+  <select name="modalidade" required aria-label="Modalidade"><option value="">Modalidade</option>{% for m in modalidades %}<option value="{{ m.pk }}" {% if m == modalidade %}selected{% endif %}>{{ m }}{% if not m.programa_entrega %} (sem programa){% endif %}</option>{% endfor %}</select>
+  <label>de <input type="date" name="de" value="{{ inicio|date:'Y-m-d' }}"></label><label>até <input type="date" name="ate" value="{{ fim|date:'Y-m-d' }}"></label>
+  <button class="btn btn-secondary">Ver recibos</button>
+</form>
+{% if modalidade %}
+<form method="post" class="card">{% csrf_token %}
+  <input type="hidden" name="rede" value="{{ rede.pk }}"><input type="hidden" name="modalidade" value="{{ modalidade.pk }}"><input type="hidden" name="de" value="{{ inicio|date:'Y-m-d' }}"><input type="hidden" name="ate" value="{{ fim|date:'Y-m-d' }}">
+  {% if not modalidade.programa_entrega %}<div class="aviso aviso-atencao">A modalidade não tem programa da NF-e (Recibos → configuração): a nota sai sem programa.</div>{% endif %}
+  <div class="card-tabela tabela" style="margin-bottom:1rem;"><table>
+    <thead><tr><th></th><th>Recibo</th><th>Data</th><th>Escola</th></tr></thead>
+    <tbody>{% for r in recibos %}<tr><td><input type="checkbox" name="recibo" value="{{ r.pk }}" checked aria-label="Incluir"></td><td>{{ r.numero }}</td><td>{{ r.data|date:"d/m/Y" }}</td><td>{{ r.escola }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="vazio">Nenhum recibo emitido sem nota nesse período.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if recibos %}
+  <h3>Prévia dos itens (todos os recibos acima)</h3>
+  {% if sem_preco %}<div class="aviso aviso-perigo">Sem preço vigente na rede: {{ sem_preco|join:", " }}. Cadastre antes de criar a nota.</div>{% endif %}
+  <div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Quantidade</th><th class="num">Preço</th><th class="num">Total</th></tr></thead><tbody>
+    {% for l in previa %}<tr><td>{{ l.produto }}</td><td class="num">{{ l.quantidade|floatformat:"-3" }}</td><td class="num">{{ l.preco|reais }}</td><td class="num">{{ l.total|reais }}</td></tr>{% endfor %}
+    <tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>{{ total|reais }}</strong></td></tr></tbody></table></div>
+  <div class="campo"><label for="s-r">Operação</label><select id="s-r" name="regra" required>{% for r in regras %}<option value="{{ r.pk }}" {% if r == sugerida %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}</select></div>
+  <button class="btn btn-primary" {% if pendente or sem_preco %}disabled{% endif %}>Criar a nota com os recibos marcados</button>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}

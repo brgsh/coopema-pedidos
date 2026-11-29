@@ -5,6 +5,16 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): nota fiscal a partir das entregas; envio por e-mail
+- Nota da SMED a partir dos recibos (/nota-da-smed/, link em Nova nota → saída e em Gestão → A receber): escolhe
+  modalidade e período, marca os recibos emitidos que ainda não estão em NF-e e cria o rascunho com os itens somados
+  por produto e preço vigente da rede, os números dos recibos, o programa da modalidade e os empenhos informados na
+  semana. Recibo já listado numa NF-e ativa não entra de novo. Produto sem preço impede criar (diz qual).
+- A nota do pedido do colégio (Estado) já existia e leva o número da AF; a do empenho também.
+- Enviar XML e DANFE por e-mail na tela da nota autorizada (ou cancelada, com o XML do cancelamento): para o e-mail
+  do destinatário ou outros (até 5). Cada envio fica registrado, inclusive falhas. Precisa de EMAIL_HOST,
+  EMAIL_HOST_USER, EMAIL_HOST_PASSWORD e DEFAULT_FROM_EMAIL em /etc/coopema-pedidos/env; sem isso o botão explica.
+
 ### Novo (não publicado): contas a receber dos compradores
 - Tela Gestão → A receber (/gestao/a-receber/, para direção e administrador): (1) entregue e não faturado — pedidos
   dos colégios já entregues sem NF-e e semanas/modalidades da SMED com recibo emitido sem NF em "Empenhos e NFs da

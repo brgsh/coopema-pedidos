@@ -69,16 +69,22 @@ def _smed_sem_nota(hoje, desde):
     from recibos.servicos import preco_vigente
     entregas = (Entrega.objects.filter(status=Entrega.PROGRAMADA, data__lt=hoje, data__gte=desde,
                                        recibos__status=Recibo.EMITIDO)
-                .select_related('rede', 'modalidade', 'rede__comprador').distinct()
+                .select_related('rede', 'modalidade', 'rede__comprador').distinct().prefetch_related('recibos')
                 .prefetch_related(Prefetch('itens', queryset=ItemEntrega.objects.filter(quantidade__gt=0)
                                            .select_related('produto'))))
     com_nota = {(d.rede_id, d.data, d.modalidade_id) for d in DocumentosSemana.objects.filter(data__gte=desde)
                 if (d.notas or '').strip()}
+    from fiscal.servicos import recibos_em_notas
+    em_notas = {}
     grupos = defaultdict(lambda: {'valor': ZERO, 'escolas': set(), 'sem_preco': set()})
     precos = {}
     for e in entregas:
         chave = (e.rede_id, e.data, e.modalidade_id)
         if chave in com_nota:
+            continue
+        if e.rede_id not in em_notas:
+            em_notas[e.rede_id] = recibos_em_notas(e.rede)
+        if any(r.numero in em_notas[e.rede_id] for r in e.recibos.all() if r.status == Recibo.EMITIDO):
             continue
         g = grupos[chave]
         g['entrega'] = e
@@ -100,7 +106,8 @@ def _smed_sem_nota(hoje, desde):
         linhas.append({'origem': 'SMED', 'comprador': comprador, 'referencia': f'{e.modalidade} {data:%d/%m/%Y}',
                        'detalhe': f'{len(g["escolas"])} escola(s) com recibo', 'data': data,
                        'dias': (hoje - data).days, 'valor': _q(g['valor']), 'avisos': avisos,
-                       'url': reverse('recibos_documentos') + f'?rede={e.rede.codigo}&data={data:%Y-%m-%d}'})
+                       'url': reverse('fiscal_nota_smed') + f'?rede={e.rede.pk}&modalidade={e.modalidade_id}'
+                              f'&de={data:%Y-%m-%d}&ate={data:%Y-%m-%d}'})
     return linhas
 
 

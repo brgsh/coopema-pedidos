@@ -171,6 +171,15 @@
 </form>
 {% endif %}
 {% endif %}
+{% if nota.status in 'autorizada cancelada' and nota.xml_autorizado and 'fiscal.emitir' in permissoes %}
+<h2 class="secao">Enviar por e-mail</h2>
+<form method="post" class="card">
+  {% csrf_token %}<input type="hidden" name="acao" value="email">
+  <div class="campo"><label for="em">E-mail(s) do destinatário (até 5, separados por vírgula)</label><input id="em" name="para" value="{{ nota.participante.email }}" required></div>
+  <button class="btn btn-secondary">Enviar XML e DANFE</button>
+  {% for e in nota.envios.all|slice:":5" %}<p class="discreto">{{ e.enviado_em|date:"d/m/Y H:i" }} → {{ e.para }} por {{ e.enviado_por }}{% if e.erro %} — <span class="texto-perigo">não saiu: {{ e.erro }}</span>{% endif %}</p>{% endfor %}
+</form>
+{% endif %}
 {% if nota.status == 'autorizada' and 'fiscal.emitir' in permissoes %}
 <h2 class="secao">Devolução</h2>
 <form method="post" class="card">

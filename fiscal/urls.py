@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_smed
 
 urlpatterns = [
     path('notas/', views.notas, name='fiscal_notas'),
@@ -17,6 +17,7 @@ urlpatterns = [
     path('notas/inutilizacoes/<int:inutilizacao_id>/xml/', views.xml_inutilizacao, name='fiscal_xml_inutilizacao'),
     path('notas/cadastros/', views.cadastros, name='fiscal_cadastros'),
     path('notas/empenho/', views.nota_do_empenho, name='fiscal_nota_empenho'),
+    path('nota-da-smed/', views_smed.nota_da_smed, name='fiscal_nota_smed'),
     path('notas/programas/', views.programas, name='fiscal_programas'),
     path('notas/configuracao/', views.configuracao, name='fiscal_configuracao'),
     path('notas/regras/', views.regras, name='fiscal_regras'),

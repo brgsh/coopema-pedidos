@@ -69,6 +69,10 @@ export function acoesRecibos(recurso:string,id:string|undefined,d:Registro,p:str
       escolha('tipo','Tipo de determinação',lista(d.tipos)),escolha('escola','Escola',opts('escolas')),escolha('modalidade','Modalidade',opts('modalidades'),'',false),
       escolha('produto','Produto',opts('produtos'),'',false),{...decimal('fator','Fator de redução (ex.: 0,5)'),obrigatorio:false},
       {...decimal('quantidade','Quantidade a fixar'),obrigatorio:false},{nome:'texto',label:'Trecho do documento que determina a alteração',tipo:'textarea'}]);
+    for(const i of lista(d.itens).filter(v=>v.status==='proposta'&&v.origem==='assistente'))add('produto-'+i.id,
+      'Corrigir produto da determinação #'+i.id+(i.produto_lido?' ("'+String(i.produto_lido)+'")':''),'Corrigir produto','produto',
+      [oculto('item',i.id),escolha('produto','Produto certo',opts('produtos'))],
+      'O nome como veio escrito fica confirmado para esta rede e vale nas próximas leituras e planilhas. Confirma?');
     if(perf(p,'aprovar'))for(const i of lista(d.itens).filter(v=>v.status==='proposta'))for(const acao of ['aplicar','descartar'])add(acao+'-'+i.id,
       (acao==='aplicar'?'Aplicar':'Descartar')+' determinação #'+i.id,acao==='aplicar'?'Aplicar determinação':'Descartar proposta',acao,[oculto('item',i.id)],
       `Confirma ${acao} a determinação #${i.id}? ${acao==='aplicar'?'A programação será revalidada; recibo emitido impede alteração.':'A proposta fica preservada, sem mudar a programação.'}`);

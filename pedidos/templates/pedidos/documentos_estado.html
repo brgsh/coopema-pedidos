@@ -2,7 +2,7 @@
 {% block title %}Contratos e AFs do Estado{% endblock %}
 {% block content %}
 <div class="cabecalho"><div><h1>Contratos e AFs do Estado</h1>
-<p>Envie o contrato de um colégio ou uma Autorização de Fornecimento (AF). O assistente local lê o documento e monta um rascunho; você confere e grava. Nada sai do servidor e nada é gravado sem a sua confirmação.</p></div></div>
+<p>Envie o contrato de um colégio ou uma Autorização de Fornecimento (AF). O assistente local lê o documento e monta um rascunho; você confere e grava. Nada sai do servidor e nada é gravado sem a sua confirmação. <a href="{% url 'nomes_produto' %}">Nomes de produto confirmados</a></p></div></div>
 
 <form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:1rem;">{% csrf_token %}<input type="hidden" name="acao" value="receber">
   <label>Tipo <select name="tipo">{% for v, r in tipos.items %}<option value="{{ v }}">{{ r }}</option>{% endfor %}</select></label>
@@ -28,7 +28,7 @@
     {% if d.tipo == 'estado.contrato' %}
       <form method="post" style="margin-top:.5rem;">{% csrf_token %}<input type="hidden" name="acao" value="cotas"><input type="hidden" name="documento" value="{{ d.pk }}">
         <div class="tabela"><table><thead><tr><th>No documento</th><th>Produto do sistema</th><th>Quantidade</th><th>Preço</th><th>Total</th></tr></thead><tbody>
-        {% for i in r.itens %}<tr><td>{{ i.texto }} <span class="discreto">{{ i.unidade }}</span></td><td><select name="produto_{{ forloop.counter0 }}"><option value="">{% if i.produto_id %}{{ i.produto_nome }} (sugerido){% else %}— não entra —{% endif %}</option>{% for p in produtos %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select>{% for x in i.avisos %}<br><span class="discreto">{{ x }}</span>{% endfor %}</td><td>{{ i.quantidade }}</td><td>{{ i.preco|default:"—" }}</td><td>{{ i.total|default:"—" }}</td></tr>{% endfor %}
+        {% for i in r.itens %}<tr><td>{{ i.texto }} <span class="discreto">{{ i.unidade }}</span></td><td><select name="produto_{{ forloop.counter0 }}"><option value="">{% if i.produto_id %}{{ i.produto_nome }} (sugerido){% else %}— não entra —{% endif %}</option>{% if i.sugestoes and not i.produto_id %}<optgroup label="parecidos">{% for p in i.sugestoes %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</optgroup>{% endif %}{% for p in produtos %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select>{% for x in i.avisos %}<br><span class="discreto">{{ x }}</span>{% endfor %}</td><td>{{ i.quantidade }}</td><td>{{ i.preco|default:"—" }}</td><td>{{ i.total|default:"—" }}</td></tr>{% endfor %}
         </tbody></table></div>
         <strong>Gravar as cotas</strong> em
         <select name="contrato"><option value="">— contrato existente —</option>{% for c in d.contratos %}<option value="{{ c.pk }}"{% if c.pk == r.contrato_id %} selected{% endif %}>{{ c }} ({{ c.chamada|default:"sem chamada" }})</option>{% endfor %}</select>

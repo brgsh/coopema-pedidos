@@ -53,7 +53,7 @@ def documentos_estado(request):
     for d in docs:
         d.estado = de.situacao(d)
         d.tipo_nome = de.TIPOS.get(d.tipo, d.tipo)
-        d.rascunho = d.sugestao.saida if d.estado == Sugestao.PRONTA else None
+        d.rascunho = de.reidentificar(d.sugestao.saida) if d.estado == Sugestao.PRONTA else None
         pendente |= d.estado == Sugestao.PENDENTE
         if d.rascunho and d.rascunho.get('cliente_id'):
             d.contratos = Contrato.objects.filter(cliente_id=d.rascunho['cliente_id']).select_related('chamada')

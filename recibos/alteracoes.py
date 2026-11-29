@@ -84,6 +84,39 @@ def propor(alteracao, usuario, *, tipo, escola, texto, modalidade=None, produto=
     return item
 
 
+@transaction.atomic
+def corrigir_produto(item, produto, usuario):
+    """
+    A pessoa escolhe o produto certo numa proposta do assistente. O nome como veio escrito fica confirmado para a
+    rede (vale nas próximas leituras e planilhas). Se faltava o produto, volta ao tipo que o documento pedia.
+    """
+    from . import smed_servicos as ss
+    if item.status != AlteracaoItem.PROPOSTA:
+        raise ValidationError('Só dá para corrigir uma proposta ainda não aplicada.')
+    if item.produto_lido:
+        ss.confirmar_produto(item.alteracao.rede, item.produto_lido, produto, usuario, trocar=True)
+    if item.escola_id is None:
+        item.avisos = list(item.avisos or []) + [f'Nome "{item.produto_lido}" confirmado como {produto}. '
+                                                 'Ordem sem escola: lance à mão.']
+        item.save(update_fields=['avisos'])
+        return item
+    p = item.pretendido or {}
+    if item.tipo == AlteracaoItem.OBSERVAR and p.get('tipo'):
+        item.tipo = p['tipo']
+        item.quantidade = Decimal(p['quantidade']) if p.get('quantidade') else None
+        item.fator = Decimal(p['fator']) if p.get('fator') else None
+    item.produto = produto
+    validar(item)
+    if item.modalidade_id is None:
+        item.modalidade = _modalidade(item.escola, None)
+    item.antes, item.depois = previa(item)
+    item.avisos = [a for a in (item.avisos or []) if 'produto' not in a.lower() and 'Não deu para montar' not in a] + [
+        f'Produto corrigido para {produto} por {usuario.get_full_name() or usuario.username}.']
+    item._change_reason, item._history_user = 'produto corrigido', usuario
+    item.save()
+    return item
+
+
 def intervalo(item):
     """Datas de entrega alcançadas: da semana (segunda) até o domingo da última semana."""
     inicio = item.semana or item.alteracao.data

@@ -427,6 +427,10 @@ class AlteracaoItem(models.Model):
     ate = models.DateField('até a semana de', null=True, blank=True,
                            help_text='Para determinação que vale por várias semanas (ex.: "fevereiro e março").')
     texto = models.CharField('trecho do documento', max_length=300)
+    produto_lido = models.CharField('produto como veio escrito', max_length=120, blank=True,
+                                    help_text='Lido pelo assistente; corrigir o produto confirma este nome para a rede.')
+    pretendido = models.JSONField('o que o documento pedia', default=dict, blank=True,
+                                  help_text='Tipo/quantidade/fator lidos, guardados quando faltou o produto.')
     origem = models.CharField(max_length=12, choices=ORIGENS, default=MANUAL)
     avisos = models.JSONField('pontos a conferir', default=list, blank=True)
     status = models.CharField(max_length=20, choices=STATUS, default=PROPOSTA)

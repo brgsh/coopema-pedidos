@@ -233,3 +233,22 @@ class RegrasDoTextoTests(Base):
         self.assertEqual(assistente.grupo_do_texto('Cancelamos a Couve flor para as EMEFS na semana de 06/04'), 'EMEF')
         self.assertEqual(assistente.grupo_do_texto('pra todas as escolas do Filantrópicas I e II.'), 'FILANTROPICAS')
         self.assertEqual(assistente.grupo_do_texto('pra todas as Filantrópicas II na quantidade'), 'FILANTROPICAS_II')
+
+
+@override_settings(MEDIA_ROOT=MIDIA, ASSISTENTE_SINCRONO=True)
+class CorrigirProdutoTests(LeituraTests):
+    def test_couve_flor_nao_vira_couve_e_correcao_ensina(self):
+        couve = Produto.objects.create(nome='COUVE')
+        flor = Produto.objects.create(nome='COUVE-FLOR ORGÂNICA')
+        resposta = {'determinacoes': [det(8, 'entregar', 'EMEF Gama', 'EMEF', [('couve flor', 3)])]}
+        a, s, _ = self.receber(resposta)
+        item = a.itens.get()
+        self.assertIsNone(item.produto, 'não troca Couve-flor por Couve')
+        self.assertEqual((item.tipo, item.produto_lido, item.pretendido['tipo']),
+                         (AlteracaoItem.OBSERVAR, 'couve flor', AlteracaoItem.FIXAR))
+        alt.corrigir_produto(item, flor, self.adm)
+        item.refresh_from_db()
+        self.assertEqual((item.tipo, item.produto, item.quantidade), (AlteracaoItem.FIXAR, flor, D('3')))
+        self.assertEqual(assistente.achar_produto(self.rede, 'Couve Flor')[0], flor, 'aprendeu para a rede')
+        self.assertNotEqual(assistente.achar_produto(self.rede, 'couve')[0], flor)
+        self.assertEqual(assistente.achar_produto(self.rede, 'couve')[0], couve)

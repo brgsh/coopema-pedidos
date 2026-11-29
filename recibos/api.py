@@ -101,7 +101,7 @@ def publico(v):
             VinculoModalidade: ('escola_id','modalidade_id','rota_id','ordem'),
             DocumentosSemana: ('data','modalidade_id','empenhos','notas','fonte','registrado_por_id'),
             AlteracaoSemana: ('data','nome_original','sha256','fonte','criada_em','criada_por_id','leitura'),
-            AlteracaoItem: ('alteracao_id','tipo','escola_id','modalidade_id','produto_id','fator','quantidade','semana','ate','texto','origem','avisos','status','antes','depois','criado_por_id','decidido_por_id','decidido_em'),
+            AlteracaoItem: ('alteracao_id','tipo','escola_id','modalidade_id','produto_id','fator','quantidade','semana','ate','texto','produto_lido','pretendido','origem','avisos','status','antes','depois','criado_por_id','decidido_por_id','decidido_em'),
             ModeloRecibo: ('codigo','versao','nome','status','renderizador','configuracao','vigencia_inicio','vigencia_fim','observacoes','publicado_por_id','publicado_em'),
             Recibo: ('numero','data','escola_id','modalidade_id','entrega_id','status','hash','motivo_anulacao','anulado_por_id','anulado_em'),
             RegularizacaoFiscal: ('recibo_id','original_id','natureza','motivo','fonte_hash','autor_id','criada_em','estado','revisao','idempotencia','prova'),
@@ -280,6 +280,8 @@ def alteracao(request,pk):
             alt.propor(a,request.user,tipo=g.get('tipo'),escola=objeto(Escola,g.get('escola'),rede=rede),modalidade=m,produto=p,
                 texto=g.get('texto'),fator=numero(g['fator']) if g.get('fator') else None,
                 quantidade=numero(g['quantidade']) if g.get('quantidade') else None)
+        elif acao=='produto':
+            alt.corrigir_produto(objeto(AlteracaoItem,g.get('item'),alteracao=a),objeto(Produto,g.get('produto')),request.user)
         elif acao in ('aplicar','descartar'):
             exigir_permissao(request,'recibos.aprovar')
             item=objeto(AlteracaoItem,g.get('item'),alteracao=a)

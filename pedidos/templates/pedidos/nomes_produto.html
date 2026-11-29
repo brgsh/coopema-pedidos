@@ -1,0 +1,28 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Nomes de produto{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Nomes de produto dos compradores</h1>
+<p>Como cada comprador escreve o produto (planilhas e e-mails da SMED, contratos e AFs do Estado) e a qual produto do sistema isso corresponde. O sistema só identifica sozinho quando o nome é igual ao cadastro, plural ou o nome seguido de qualificadores ("Aipim descascado", "Alface un"). Nunca por "parecido": "Couve Flor" não vira "Couve". O resto pede uma escolha, e a escolha fica gravada aqui.</p></div></div>
+
+<form method="get" class="card" style="margin-bottom:1rem;">
+  <label>Testar um nome <input name="teste" value="{{ teste }}" placeholder="ex.: Couve flor"></label> <button class="btn btn-secondary">Testar</button>
+  {% if resultado %}<p>{% if resultado.produto %}→ <strong>{{ resultado.produto }}</strong> <span class="discreto">({{ resultado.como }})</span>{% else %}<span class="texto-perigo">{{ resultado.aviso }}</span>{% endif %}</p>{% endif %}
+  <p class="discreto">O teste não usa as correspondências confirmadas (cada comprador tem as suas).</p>
+</form>
+
+<form method="post" class="card" style="margin-bottom:1rem;">{% csrf_token %}<input type="hidden" name="acao" value="novo">
+  <strong>Nova correspondência</strong><br>
+  <label>De onde <select name="origem" required>{% for r in redes %}<option value="rede:{{ r.pk }}">SMED: {{ r }}</option>{% endfor %}{% for v, n in origens %}<option value="{{ v }}">{{ n }}</option>{% endfor %}</select></label>
+  <label>Como vem escrito <input name="nome" required maxlength="120"></label>
+  <label>Produto <select name="produto" required><option value=""></option>{% for p in produtos %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select></label>
+  <button class="btn btn-primary">Gravar</button>
+</form>
+
+<div class="card"><div class="tabela"><table><thead><tr><th>De onde</th><th>Como vem escrito</th><th>Produto do sistema</th><th>Confirmado por</th><th></th></tr></thead><tbody>
+{% for n in smed %}<tr><td>SMED: {{ n.rede }}</td><td>{{ n.nome }}</td><td>{{ n.produto }}</td><td>{{ n.confirmado_por }} <span class="discreto">{{ n.confirmado_em|date:"d/m/Y" }}</span></td>
+<td><form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="tabela" value="smed"><input type="hidden" name="id" value="{{ n.pk }}"><select name="produto">{% for p in produtos %}<option value="{{ p.pk }}"{% if p.pk == n.produto_id %} selected{% endif %}>{{ p }}</option>{% endfor %}</select> <button class="btn btn-secondary btn-sm" name="acao" value="trocar">Trocar</button> <button class="btn btn-secondary btn-sm" name="acao" value="remover" onclick="return confirm('Remover? O nome volta a pedir confirmação.')">Remover</button></form></td></tr>{% endfor %}
+{% for n in outros %}<tr><td>{{ n.get_origem_display }}</td><td>{{ n.nome }}</td><td>{{ n.produto }}</td><td>{{ n.confirmado_por }} <span class="discreto">{{ n.confirmado_em|date:"d/m/Y" }}</span></td>
+<td><form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="tabela" value="outros"><input type="hidden" name="id" value="{{ n.pk }}"><select name="produto">{% for p in produtos %}<option value="{{ p.pk }}"{% if p.pk == n.produto_id %} selected{% endif %}>{{ p }}</option>{% endfor %}</select> <button class="btn btn-secondary btn-sm" name="acao" value="trocar">Trocar</button> <button class="btn btn-secondary btn-sm" name="acao" value="remover" onclick="return confirm('Remover? O nome volta a pedir confirmação.')">Remover</button></form></td></tr>{% endfor %}
+{% if not smed and not outros %}<tr><td colspan="5" class="vazio">Nenhuma correspondência confirmada ainda.</td></tr>{% endif %}
+</tbody></table></div></div>
+{% endblock %}

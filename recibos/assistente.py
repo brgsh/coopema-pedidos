@@ -12,7 +12,6 @@ Regras da COOPEMA (gestão, 29/11/2026):
   documento diz "aumentar".
 - "EMEI Nossa Senhora" é sempre a EMEI Nossa Senhora dos Anjos.
 """
-import difflib
 import logging
 import re
 import time
@@ -180,23 +179,9 @@ def achar_escola(rede, nome, codigos):
 
 
 def achar_produto(rede, nome):
-    """(produto|None, aviso|None). Nome confirmado/exato; depois o produto cujo nome está contido ou é parecido."""
-    nome = ' '.join((nome or '').split())
-    if not nome:
-        return None, None
-    exato = ss.achar_produto(rede, nome)
-    if exato:
-        return exato, None
-    alvo = normalizar(nome)
-    produtos = list(Produto.objects.all())
-    contidos = [p for p in produtos if normalizar(p.nome) and alvo.startswith(normalizar(p.nome) + ' ')]
-    if len(contidos) == 1:
-        return contidos[0], f'Produto "{nome}" entendido como {contidos[0].nome}.'
-    notas = sorted(((difflib.SequenceMatcher(None, alvo, normalizar(p.nome)).ratio(), p) for p in produtos),
-                   key=lambda x: -x[0])
-    if notas and notas[0][0] >= 0.92 and (len(notas) == 1 or notas[0][0] - notas[1][0] >= 0.1):
-        return notas[0][1], f'Produto "{nome}" entendido como {notas[0][1].nome}.'
-    return None, f'Produto "{nome}" não identificado no cadastro.'
+    """(produto|None, aviso|None) pela regra única (pedidos.nomes_produto): nunca por "parecido"."""
+    r = ss.identificar_produto(rede, nome)
+    return r.produto, r.aviso
 
 
 def _modalidade_da_escola(escola, codigos):
@@ -215,6 +200,8 @@ def _modalidade_da_escola(escola, codigos):
 def _criar(alteracao, usuario, linha, **campos):
     """Cria a proposta; regra não atendida vira "observar" com o motivo nos avisos (nada se perde)."""
     avisos = campos.pop('avisos', [])
+    pretendido = {'tipo': campos.get('tipo'),
+                  **{k: str(campos[k]) for k in ('fator', 'quantidade') if campos.get(k) is not None}}
     item = AlteracaoItem(alteracao=alteracao, criado_por=usuario, origem=AlteracaoItem.ASSISTENTE,
                          texto=linha[:300] or '(linha vazia)', **campos)
     try:
@@ -223,6 +210,8 @@ def _criar(alteracao, usuario, linha, **campos):
         avisos.append(f'Não deu para montar a determinação: {" ".join(e.messages)}')
         item.tipo, item.produto, item.fator, item.quantidade = AlteracaoItem.OBSERVAR, None, None, None
     item.avisos = avisos
+    if item.tipo == AlteracaoItem.OBSERVAR and pretendido.get('tipo') not in (None, AlteracaoItem.OBSERVAR):
+        item.pretendido = pretendido
     try:
         item.antes, item.depois = alt.previa(item)
     except Exception:  # prévia é só informativa
@@ -296,8 +285,8 @@ def propor(alteracao, usuario, linhas, det):
     for produto, quantidade, nome, avisos_p in produtos:
         extra = list(avisos) + avisos_p
         if produto is None and tipo in alt.COM_PRODUTO + (AlteracaoItem.REDUZIR,):
-            extra.append(f'Sem produto "{nome}" no cadastro: lance à mão.')
-        criados.append(_criar(alteracao, usuario, linha, produto=produto,
+            extra.append(f'Sem produto "{nome}" no cadastro: escolha em "Corrigir produto".')
+        criados.append(_criar(alteracao, usuario, linha, produto=produto, produto_lido=(nome or '')[:120],
                               fator=fator if tipo == AlteracaoItem.REDUZIR else None,
                               quantidade=quantidade if tipo in alt.COM_QUANTIDADE else None, avisos=extra, **base))
     return criados
@@ -317,8 +306,10 @@ def _propor_grupo(alteracao, usuario, linha, tipo, codigos, produtos, fator, avi
     criados = []
     for produto, _, nome, avisos_p in produtos:
         if produto is None:
-            criados.append(_criar(alteracao, usuario, linha, tipo=AlteracaoItem.OBSERVAR,
-                                  avisos=avisos + avisos_p + [f'Sem produto "{nome}" no cadastro.'], **comuns))
+            criados.append(_criar(alteracao, usuario, linha, tipo=AlteracaoItem.OBSERVAR, produto_lido=(nome or '')[:120],
+                                  avisos=avisos + avisos_p + [f'Sem produto "{nome}" no cadastro: confirme o nome em '
+                                                              '"Corrigir produto" e lance a ordem do grupo à mão.'],
+                                  **comuns))
             continue
         pares = (Entrega.objects.filter(itens__produto=produto, **filtro)
                  .values_list('escola_id', 'modalidade_id').distinct())

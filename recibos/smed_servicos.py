@@ -220,16 +220,43 @@ def aplicar_regra_alface_emefs(importacao, usuario):
     return resultado
 
 
-def confirmar_produto(rede, nome, produto, usuario):
-    if achar_produto(rede, nome) not in (None, produto):
+def confirmar_produto(rede, nome, produto, usuario, trocar=False):
+    """Confirma "como a SMED escreve" → produto. `trocar` permite corrigir uma correspondência já confirmada."""
+    atual = NomeProduto.objects.filter(rede=rede, nome_normalizado=normalizar(nome)).first()
+    if atual:
+        if atual.produto_id == produto.pk:
+            return atual
+        if not trocar:
+            raise ValidationError(f'"{nome}" já corresponde a outro produto ({atual.produto}).')
+        atual.produto, atual.confirmado_por = produto, usuario
+        atual._history_user = usuario
+        atual.save()
+        return atual
+    if not trocar and achar_produto(rede, nome) not in (None, produto):
         raise ValidationError(f'"{nome}" já corresponde a outro produto.')
-    return NomeProduto.objects.get_or_create(rede=rede, nome_normalizado=normalizar(nome),
-                                             defaults={'nome': nome, 'produto': produto, 'confirmado_por': usuario})[0]
+    item = NomeProduto(rede=rede, nome=' '.join(str(nome).split())[:120], produto=produto, confirmado_por=usuario)
+    item._history_user = usuario
+    item.save()
+    return item
+
+
+def confirmados(rede):
+    """{nome normalizado (regra de pedidos.nomes_produto): produto} confirmados para a rede."""
+    from pedidos import nomes_produto as np
+    return {np.normalizar(n.nome): n.produto for n in NomeProduto.objects.filter(rede=rede).select_related('produto')}
+
+
+def identificar_produto(rede, nome):
+    """Resultado completo (produto, como, aviso, sugestões) pela regra única de pedidos.nomes_produto."""
+    from pedidos import nomes_produto as np
+    from pedidos.models import Produto
+    return np.identificar(nome, confirmados=confirmados(rede), produtos=list(Produto.objects.all()))
 
 
 def achar_produto(rede, nome):
-    alternativo = NomeProduto.objects.filter(rede=rede, nome_normalizado=normalizar(nome)).select_related('produto').first()
-    return alternativo.produto if alternativo else imp.achar_produto(nome)
+    """Só o seguro para planilha: nome confirmado, igual ao cadastro ou plural. Qualificadores pedem confirmação."""
+    r = identificar_produto(rede, nome)
+    return r.produto if r.como in ('confirmado', 'igual', 'plural') else None
 
 
 # ─── Plano (prévia) ──────────────────────────────────────────────────────────

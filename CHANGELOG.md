@@ -5,6 +5,17 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): correspondência fixa de produtos dos compradores
+- Regra ÚNICA (pedidos/nomes_produto.py) para achar o produto em planilhas e e-mails da SMED, empenhos e contratos/AFs
+  do Estado: nome confirmado > igual ao cadastro > plural > nome do cadastro seguido só de qualificadores ("Aipim
+  descascado", "Alface un"). Nunca por "parecido": "Couve Flor" não vira "Couve", "Morango" não vira "Moranga". Os
+  parecidos aparecem só como sugestão.
+- A escolha da pessoa fica gravada e vale das próximas vezes: no Estado, ao gravar as cotas com outro produto
+  (tabela nova "Nomes de produto dos compradores", por origem); na SMED, pelo botão "Corrigir produto" nas propostas
+  do assistente (tabela "Nomes de produto nas planilhas", por rede). Corrigir uma proposta que ficou "só registrar"
+  por falta de produto volta ao tipo que o documento pedia (guardado em "o que o documento pedia").
+- Tela /nomes-de-produto/ (links em Pedidos e Recibos): lista, troca e remove correspondências, com teste de nome.
+
 ### Novo (não publicado): SMED — alterações da semana lidas pelo assistente e saldo dos empenhos
 - Alterações da semana: ao receber o documento (.doc, .docx, .pdf, e-mail salvo ou texto do e-mail em .txt), o
   assistente local lê cada frase e cria as determinações como PROPOSTAS (origem "assistente"), com o trecho e os

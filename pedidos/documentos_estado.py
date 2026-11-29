@@ -10,7 +10,6 @@ Contratos e Autorizações de Fornecimento (AF) dos colégios estaduais, lidos p
 
 Os formatos variam de colégio para colégio: por isso o assistente, e não uma regra fixa. Nada sai do servidor.
 """
-import difflib
 import hashlib
 import re
 from datetime import date, timedelta
@@ -25,7 +24,8 @@ from assistente import servico
 from assistente.models import Documento, Sugestao
 from recibos import leitura
 
-from .models import Chamada, Cliente, ClienteProduto, Contrato, Pedido, Produto
+from . import nomes_produto as np
+from .models import Chamada, Cliente, ClienteProduto, Contrato, NomeProdutoComprador, Pedido, Produto
 
 CONTRATO, AF = 'estado.contrato', 'estado.af'
 TIPOS = {CONTRATO: 'Contrato do colégio', AF: 'Autorização de Fornecimento (AF)'}
@@ -55,36 +55,9 @@ def _data(valor):
         return None
 
 
-QUALIFICADORES = {'descascado', 'descascada', 'in', 'natura', 'u', 'n', 'un', 'und', 'unid', 'unidade', 'mc', 'maco',
-                  'molho', 'kg', 'organico', 'organica', 'fresco', 'fresca', 'cx', 'caixa', 'pct', 'pacote'}
-
-
 def achar_produto(nome):
-    """
-    (produto|None, aviso|None). Nome igual; senão o produto cujo nome aparece no texto e o que sobra são só
-    qualificadores ("Aipim descascado", "Alface u n", "Rúcula mç"); senão um nome quase igual (ex.: plural).
-    "Couve Flor" NÃO vira "Couve", "Morango" NÃO vira "Moranga": na dúvida, fica sem produto, com aviso.
-    """
-    alvo = _norm(nome)
-    if not alvo:
-        return None, None
-    produtos = list(Produto.objects.filter(ativo=True))
-    iguais = [p for p in produtos if _norm(p.nome) == alvo]
-    if len(iguais) == 1:
-        return iguais[0], None
-    palavras = alvo.split()
-    contidos = []
-    for p in produtos:
-        pn = _norm(p.nome).split()
-        if pn and palavras[:len(pn)] == pn and set(palavras[len(pn):]) <= QUALIFICADORES:
-            contidos.append(p)
-    if len(contidos) == 1:
-        return contidos[0], f'"{nome}" entendido como {contidos[0].nome}.'
-    notas = sorted(((difflib.SequenceMatcher(None, alvo, _norm(p.nome)).ratio(), p) for p in produtos),
-                   key=lambda x: -x[0])
-    if notas and notas[0][0] >= 0.92 and (len(notas) == 1 or notas[0][0] - notas[1][0] >= 0.1):
-        return notas[0][1], f'"{nome}" entendido como {notas[0][1].nome}.'
-    return None, f'"{nome}" não identificado nos produtos ativos: escolha o produto ou cadastre.'
+    """(produto|None, aviso|None) pela regra única (pedidos.nomes_produto), com os nomes já confirmados do Estado."""
+    return tuple(np.achar(NomeProdutoComprador.ESTADO, nome))
 
 
 def _distintivas(nome):
@@ -179,7 +152,8 @@ def _itens(brutos):
         q, p, t = _dec(b.get('quantidade')), _dec(b.get('preco')), _dec(b.get('total'))
         if not q:
             continue
-        produto, aviso = achar_produto(b.get('produto'))
+        achado = np.achar(NomeProdutoComprador.ESTADO, b.get('produto'))
+        produto, aviso = achado.produto, achado.aviso
         avisos = [aviso] if aviso else []
         if p is not None and t is not None and abs((q * p) - t) > Decimal('0.05'):
             avisos.append(f'{q} × {p} = {(q * p):.2f}, mas o documento diz {t:.2f}.')
@@ -187,6 +161,7 @@ def _itens(brutos):
         soma += total or Decimal('0')
         itens.append({'texto': str(b.get('produto') or '')[:120], 'unidade': str(b.get('unidade') or '')[:20],
                       'produto_id': produto.pk if produto else None, 'produto_nome': produto.nome if produto else None,
+                      'sugestoes': [{'id': p.pk, 'nome': p.nome} for p in achado.sugestoes],
                       'quantidade': str(q), 'preco': str(p) if p is not None else None,
                       'total': str(total.quantize(Decimal('0.01'))) if total is not None else None, 'avisos': avisos})
     return itens, soma
@@ -302,12 +277,28 @@ def situacao(doc):
     return servico.situacao(doc.sugestao, 1800)
 
 
+def reidentificar(rascunho):
+    """Itens sem produto ganham o que já foi confirmado depois da leitura (outro documento, outra pessoa)."""
+    if not rascunho:
+        return rascunho
+    confirmados = np.confirmados_da_origem(NomeProdutoComprador.ESTADO)
+    for i in rascunho.get('itens') or []:
+        if i.get('produto_id'):
+            continue
+        r = np.identificar(i.get('texto'), confirmados=confirmados)
+        if r.produto:
+            i.update({'produto_id': r.produto.pk, 'produto_nome': r.produto.nome,
+                      'avisos': [a for a in i.get('avisos', []) if 'não identificado' not in a]
+                      + ([r.aviso] if r.aviso else []) + (['Nome já confirmado antes.'] if r.como == 'confirmado' else [])})
+    return rascunho
+
+
 def _rascunho(doc):
     if situacao(doc) != Sugestao.PRONTA:
         raise ValidationError('A leitura deste documento ainda não terminou (ou falhou).')
     if doc.aplicado_em:
         raise ValidationError(f'Este documento já foi aplicado: {doc.resultado}')
-    return doc.sugestao.saida
+    return reidentificar(doc.sugestao.saida)
 
 
 def gravar_cotas(doc, usuario, *, contrato=None, cliente=None, chamada=None, escolhas=None):
@@ -334,6 +325,9 @@ def gravar_cotas(doc, usuario, *, contrato=None, cliente=None, chamada=None, esc
             produto_id = escolhas[n].pk if escolhas.get(n) else i['produto_id']
             if not produto_id:
                 continue
+            if escolhas.get(n) and escolhas[n].pk != i['produto_id'] and i.get('texto'):
+                # a pessoa escolheu: vale para os próximos contratos e AFs
+                np.confirmar(NomeProdutoComprador.ESTADO, i['texto'], escolhas[n], usuario)
             cota = ClienteProduto.objects.filter(contrato=contrato, cliente=contrato.cliente,
                                                  produto_id=produto_id).first()
             if cota is None:

@@ -8,7 +8,7 @@ telas do sistema, que aplicam as regras de saldo e prazo.
 from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
 
-from .models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, Pedido, Produto
+from .models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, NomeProdutoComprador, Pedido, Produto
 
 
 class ContratoInline(admin.TabularInline):
@@ -87,3 +87,10 @@ class PedidoAdmin(SimpleHistoryAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(NomeProdutoComprador)
+class NomeProdutoCompradorAdmin(SimpleHistoryAdmin):
+    list_display = ['origem', 'nome', 'produto', 'confirmado_por', 'confirmado_em']
+    list_filter = ['origem']
+    search_fields = ['nome', 'produto__nome']

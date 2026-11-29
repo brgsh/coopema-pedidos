@@ -146,6 +146,10 @@ def alteracao(request, alteracao_id):
                            fator=(g('fator') or '').replace(',', '.') or None,
                            quantidade=(g('quantidade') or '').replace(',', '.') or None, texto=g('texto'))
                 messages.success(request, 'Determinação proposta (ainda não aplicada).')
+            elif acao == 'produto':
+                alt.corrigir_produto(get_object_or_404(AlteracaoItem, pk=request.POST.get('item'), alteracao=a),
+                                     get_object_or_404(Produto, pk=request.POST.get('produto')), request.user)
+                messages.success(request, 'Produto corrigido; o nome fica confirmado para as próximas leituras.')
             elif acao in ('aplicar', 'descartar'):
                 if not pode(request.user, 'recibos.aprovar'):
                     raise Http404

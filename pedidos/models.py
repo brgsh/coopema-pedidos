@@ -96,6 +96,39 @@ class Produto(models.Model):
         return self.nome
 
 
+class NomeProdutoComprador(models.Model):
+    """
+    Como um comprador escreve o produto nos documentos dele (ex.: "Aipim desc. kg" no contrato do Estado) → produto
+    do sistema. Confirmado por uma pessoa; vale para os próximos documentos daquela origem. (A SMED usa a tabela
+    "Nomes de produto nas planilhas", por rede.)
+    """
+
+    ESTADO, OUTRO = 'estado', 'outro'
+    ORIGENS = [(ESTADO, 'Estado: contratos e AFs dos colégios'), (OUTRO, 'Outros compradores')]
+
+    origem = models.CharField(max_length=20, choices=ORIGENS)
+    nome = models.CharField('como vem escrito', max_length=120)
+    nome_normalizado = models.CharField(max_length=120, editable=False)
+    produto = models.ForeignKey(Produto, on_delete=models.PROTECT, related_name='+')
+    confirmado_por = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    confirmado_em = models.DateTimeField(auto_now=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Nome de produto do comprador'
+        verbose_name_plural = 'Nomes de produto dos compradores'
+        ordering = ['origem', 'nome']
+        constraints = [models.UniqueConstraint(fields=['origem', 'nome_normalizado'], name='nome_comprador_unico')]
+
+    def save(self, *args, **kwargs):
+        from .nomes_produto import normalizar
+        self.nome_normalizado = normalizar(self.nome)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'{self.nome} → {self.produto}'
+
+
 def _validar_arquivo(arquivo):
     from django.core.exceptions import ValidationError
     nome = arquivo.name.lower()

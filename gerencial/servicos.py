@@ -322,6 +322,10 @@ def _governanca(hoje, user):
         elif dias <= cargos_do_estatuto.AVISO_MANDATO_DIAS:
             itens.append(_item(f'mandato de {nome} ({membro.get_perfil_display()}) vence em {membro.mandato_fim:%d/%m/%Y}: '
                                'prepare a eleição na assembleia', 1, destino))
+    for gravidade, texto in cargos_do_estatuto.conferencia():
+        itens.append(_item(texto if gravidade == 'vaga' else ('Impedimento de parentesco: ' if gravidade == 'impedimento'
+                                                              else 'Conferir parentesco: ') + texto,
+                           1, reverse('conselhos'), URGENTE if gravidade == 'impedimento' else ATENCAO))
     destino_reunioes = reverse('encontros')
     for conselho in assembleias.reunioes_dos_conselhos(hoje):
         if conselho['atrasada']:

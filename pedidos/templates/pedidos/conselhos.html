@@ -1,0 +1,33 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Conselhos e parentesco{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Conselhos do estatuto</h1><p>Composição dos conselhos, suplentes do Conselho Fiscal e parentesco entre associados (Lei 5.764/71: art. 51, parágrafo único, e art. 56). Os titulares são cadastrados em <a href="{% url 'equipe_lista' %}">Equipe</a>, com o acesso de cada um.</p></div></div>
+
+<h2 class="secao" style="margin-top:0;">Conferência</h2>
+{% for g, t in problemas %}<div class="aviso {% if g == 'impedimento' %}aviso-perigo{% else %}aviso-atencao{% endif %}" style="margin-bottom:.4rem;">{% if g == 'impedimento' %}<strong>Impedimento:</strong>{% elif g == 'conferir' %}<strong>Conferir:</strong>{% endif %} {{ t }}</div>
+{% empty %}<div class="aviso aviso-sucesso">Composição sem impedimento de parentesco registrado e com os suplentes completos.</div>{% endfor %}
+<p class="discreto">Parentes até o 2º grau em linha reta ou colateral (pais e filhos, avós e netos, irmãos) não podem estar no mesmo Conselho de Administração, nem no Fiscal com membros da Administração ou entre si. Cônjuge, afinidade e mesma unidade familiar aparecem para conferir com o estatuto e a assessoria.</p>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;">
+<div class="card"><h3>Conselho de Administração</h3><ul>{% for cargo, m in adm %}<li>{{ cargo }}: {{ m.cooperado|default:m.user.get_full_name }} <span class="discreto">até {{ m.mandato_fim|date:"d/m/Y" }}</span></li>{% empty %}<li class="discreto">Ninguém cadastrado.</li>{% endfor %}</ul></div>
+<div class="card"><h3>Conselho Fiscal — titulares</h3><ul>{% for m in fiscais %}<li>{{ m.cooperado|default:m.user.get_full_name }} <span class="discreto">até {{ m.mandato_fim|date:"d/m/Y" }}</span></li>{% empty %}<li class="discreto">Ninguém cadastrado.</li>{% endfor %}</ul></div>
+<div class="card"><h3>Conselho Fiscal — suplentes</h3><ol>{% for s in suplentes %}<li>{{ s.cooperado }} <span class="discreto">até {{ s.mandato_fim|date:"d/m/Y" }}</span>
+  {% if editar %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="suplente" value="{{ s.pk }}"><button class="btn btn-secondary btn-sm" name="acao" value="assumiu" onclick="return confirm('{{ s.cooperado }} assumiu como titular?')">Assumiu</button> <button class="btn btn-secondary btn-sm" name="acao" value="saiu" onclick="return confirm('Tirar da suplência?')">Saiu</button></form>{% endif %}</li>{% empty %}<li class="discreto">Nenhum suplente.</li>{% endfor %}</ol>
+  {% if editar and suplentes|length < 3 %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="suplente">
+    <select name="cooperado" required aria-label="Associado"><option value="">Associado…</option>{% for c in cooperados %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select>
+    <label>início <input type="date" name="inicio" required></label><label>fim <input type="date" name="fim"></label>
+    <button class="btn btn-primary btn-sm">Incluir suplente</button><p class="discreto">Fim em branco: 1 ano.</p></form>{% endif %}</div>
+</div>
+
+<h2 class="secao">Parentesco entre associados</h2>
+<div class="tabela"><table><thead><tr><th>Associado</th><th>Parente</th><th>Parentesco</th><th>Observação</th><th></th></tr></thead><tbody>
+{% for p in parentescos %}<tr><td>{{ p.cooperado }}</td><td>{{ p.parente }}</td><td>{{ p.get_tipo_display }}</td><td>{{ p.observacao }}</td><td>{% if editar %}<form method="post">{% csrf_token %}<input type="hidden" name="parentesco" value="{{ p.pk }}"><button class="btn btn-secondary btn-sm" name="acao" value="tirar_parentesco" onclick="return confirm('Remover?')">Remover</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="vazio">Nenhum parentesco registrado.</td></tr>{% endfor %}</tbody></table></div>
+{% if editar %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="acao" value="parentesco">
+  <select name="a" required aria-label="Associado"><option value="">Associado…</option>{% for c in cooperados %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select>
+  <select name="tipo" required aria-label="Parentesco"><option value="">é…</option>{% for k, n in tipos %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select>
+  <select name="b" required aria-label="Parente"><option value="">de…</option>{% for c in cooperados %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select>
+  <input name="observacao" placeholder="Observação (opcional)" maxlength="200">
+  <button class="btn btn-primary">Registrar</button></form>{% endif %}
+{% if antigos %}<h2 class="secao">Suplências encerradas</h2><ul>{% for s in antigos %}<li>{{ s.cooperado }} — {% if s.assumiu_em %}assumiu como titular em {{ s.assumiu_em|date:"d/m/Y" }}{% else %}saiu em {{ s.encerrado_em|date:"d/m/Y" }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% endblock %}

@@ -4,7 +4,7 @@ from django.views.generic import RedirectView
 from . import cadastros, views
 
 from . import views_auditoria
-from . import views_estado, views_nomes
+from . import views_conselhos, views_estado, views_nomes
 
 urlpatterns = [
     path('admin-auditoria/<str:app>/<str:modelo>/<int:history_id>/', views_auditoria.detalhe, name='auditoria_detalhe'),
@@ -62,4 +62,5 @@ urlpatterns = [
     path('cadastros/chamadas/<int:chamada_id>/importar/', cadastros.chamada_importar, name='chamada_importar'),
     path('documentos-estado/', views_estado.documentos_estado, name='documentos_estado'),
     path('nomes-de-produto/', views_nomes.nomes_produto, name='nomes_produto'),
+    path('conselhos/', views_conselhos.conselhos, name='conselhos'),
 ]

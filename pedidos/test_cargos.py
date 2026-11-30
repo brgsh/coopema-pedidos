@@ -215,5 +215,51 @@ class GovernancaNaVisaoGeralTests(Base):
         # quem não cuida da equipe é levado às reuniões e assembleias
         presidente = User.objects.get(username='maria')
         textos = {i['url'] for g in gerencial.pendencias(presidente) if g['area'] == 'Cargos do estatuto' for i in g['itens']}
-        textos -= {reverse('assembleias_livros')}  # alerta dos livros do art. 47, de outro assunto
+        textos -= {reverse('assembleias_livros'), reverse('conselhos')}  # livros (art. 47) e suplentes: outros assuntos
         self.assertEqual(textos, {reverse('encontros')}, 'quem não cuida da equipe vai para as reuniões e assembleias')
+
+
+class SuplentesEParentescoTests(Base):
+    def test_parentesco_ate_2o_grau_bloqueia_e_afinidade_avisa(self):
+        from cooperados.models import Parentesco
+        from . import views_conselhos as vc
+        self.cargo('presidente', 'Maria Presidente', 'maria')
+        s = self.socios
+        vc.registrar_parentesco(s['Maria Presidente'], s['Pedro Vice'], Parentesco.IRMAOS, self.admin)
+        r = self.cadastrar('vice_presidente', 'Pedro Vice', 'pedro')
+        self.assertContains(r, 'Parentesco até o 2º grau impede')
+        self.assertFalse(User.objects.filter(username='pedro').exists())
+        vc.registrar_parentesco(s['Tereza Tesoureira'], s['Maria Presidente'], Parentesco.CUNHADOS, self.admin)
+        self.cargo('tesoureiro', 'Tereza Tesoureira', 'tereza')  # afinidade: entra, com aviso
+        self.assertIn('conferir', [g for g, _ in cargos.conferencia()])
+        vc.registrar_parentesco(s['Fátima Fiscal'], s['Maria Presidente'], Parentesco.PAI_FILHO, self.admin)
+        r = self.cadastrar('conselho_fiscal', 'Fátima Fiscal', 'fatima')
+        self.assertContains(r, 'impede')
+        with self.assertRaisesMessage(Exception, 'já está registrado'):
+            vc.registrar_parentesco(s['Maria Presidente'], s['Pedro Vice'], Parentesco.IRMAOS, self.admin)
+
+    def test_suplentes_tres_sem_cargo_e_sem_parente(self):
+        from django.core.exceptions import ValidationError
+        from cooperados.models import Parentesco
+        from . import views_conselhos as vc
+        self.cargo('conselho_fiscal', 'Fátima Fiscal', 'fatima')
+        s, inicio = self.socios, self.hoje - timedelta(days=10)
+        self.assertIn('vaga', [g for g, _ in cargos.conferencia()])
+        with self.assertRaisesMessage(ValidationError, 'já ocupa um cargo'):
+            vc.incluir_suplente(s['Fátima Fiscal'], inicio, None, self.admin)
+        vc.registrar_parentesco(s['Fabio Fiscal'], s['Fátima Fiscal'], Parentesco.IRMAOS, self.admin)
+        with self.assertRaisesMessage(ValidationError, 'impede'):
+            vc.incluir_suplente(s['Fabio Fiscal'], inicio, None, self.admin)
+        for n in ('Flávia Fiscal', 'Fernando Fiscal', 'Sílvio Secretário'):
+            sup, _ = vc.incluir_suplente(s[n], inicio, None, self.admin)
+        self.assertEqual([x.ordem for x in cargos.suplentes()], [1, 2, 3])
+        self.assertEqual(sup.mandato_fim, cargos.fim_padrao('conselho_fiscal', inicio))
+        with self.assertRaisesMessage(ValidationError, 'Já há 3'):
+            vc.incluir_suplente(s['Pedro Vice'], inicio, None, self.admin)
+        r = self.cadastrar('secretario', 'Sílvio Secretário', 'silvio')
+        self.assertContains(r, 'é suplente do Conselho Fiscal')
+        self.assertNotIn('vaga', [g for g, _ in cargos.conferencia()])
+        self.assertContains(self.client.get('/conselhos/'), 'Fernando Fiscal')
+        r = self.client.post('/conselhos/', {'acao': 'assumiu', 'suplente': cargos.suplentes()[0].pk})
+        self.assertEqual(len(cargos.suplentes()), 2)
+        self.assertIn('suplente', str(gerencial.pendencias(self.admin)))

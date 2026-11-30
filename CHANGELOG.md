@@ -5,6 +5,16 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): suplentes do Conselho Fiscal e parentesco nos conselhos
+- Tela "Conselhos e parentesco" (/conselhos/, no menu Cooperativa): composição do Conselho de Administração, titulares
+  e os 3 suplentes do Conselho Fiscal (Lei 5.764/71, art. 56), com mandato (padrão 1 ano), "assumiu como titular" e
+  "saiu". Suplente não tem acesso ao sistema até assumir (aí é cadastrado em Equipe).
+- Parentesco entre associados registrado no cadastro (nos dois sentidos). Parentes até o 2º grau em linha reta ou
+  colateral (pais/filhos, avós/netos, irmãos) BLOQUEIAM o cadastro no mesmo Conselho de Administração, e no Fiscal
+  com membros da Administração ou entre si (arts. 51, par. único, e 56, § 1º). Cônjuge, afinidade, "outro" e mesma
+  unidade familiar (CAF) aparecem como "conferir". Suplente não entra no Conselho de Administração.
+- Visão geral: impedimento de parentesco (urgente), pontos a conferir e suplentes faltando.
+
 ### Novo (não publicado): frete do entregador no financeiro; nota pelo que foi entregue
 - Viagem concluída vira conta a pagar ao entregador no financeiro (categoria "Transporte e fretes", vencimento no
   dia da entrega, origem "frete": corrige-se pela entrega, não à mão). "Pagar fretes" na ficha do entregador:

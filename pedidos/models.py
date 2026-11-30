@@ -37,6 +37,34 @@ class MembroEquipe(models.Model):
         return f'{self.user.get_full_name() or self.user.username} ({self.get_perfil_display()})'
 
 
+class SuplenteFiscal(models.Model):
+    """
+    Suplente do Conselho Fiscal (Lei 5.764/71, art. 56: 3 efetivos e 3 suplentes, eleitos pela assembleia). Não tem
+    acesso ao sistema: quando assume no lugar de um titular, é cadastrado em Equipe como Conselho Fiscal.
+    """
+
+    cooperado = models.ForeignKey('cooperados.Cooperado', on_delete=models.PROTECT, related_name='suplencias')
+    ordem = models.PositiveSmallIntegerField('ordem de convocação', default=1)
+    mandato_inicio = models.DateField('início do mandato')
+    mandato_fim = models.DateField('fim do mandato')
+    assumiu_em = models.DateField('assumiu como titular em', null=True, blank=True)
+    encerrado_em = models.DateField('saiu em', null=True, blank=True)
+    observacao = models.CharField('observação', max_length=200, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Suplente do Conselho Fiscal'
+        verbose_name_plural = 'Suplentes do Conselho Fiscal'
+        ordering = ['ordem', 'mandato_inicio']
+
+    def __str__(self):
+        return f'{self.ordem}º suplente: {self.cooperado}'
+
+    @property
+    def ativo(self):
+        return self.assumiu_em is None and self.encerrado_em is None
+
+
 class Cliente(models.Model):
     user = models.OneToOneField(User, on_delete=models.PROTECT, related_name='cliente')
     nome = models.CharField('nome ou razão social', max_length=200)

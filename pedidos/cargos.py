@@ -69,3 +69,82 @@ def situacao(hoje=None):
                 mandatos.append((membro, (membro.mandato_fim - hoje).days))
     return {'vagos': vagos, 'fiscal_faltam': max(TITULARES_FISCAL - len(fiscais), 0), 'mandatos': mandatos,
             'nenhum': not any(ocupantes(p) for p in perfis.CARGOS)}
+
+
+# ─── Suplentes do Conselho Fiscal e parentesco (Lei 5.764/71, arts. 51 e 56) ─
+
+SUPLENTES_FISCAL = 3  # art. 56: 3 efetivos e 3 suplentes
+ADMINISTRACAO, FISCAL = 'administracao', 'fiscal'
+
+
+def suplentes():
+    from .models import SuplenteFiscal
+    return list(SuplenteFiscal.objects.filter(assumiu_em__isnull=True, encerrado_em__isnull=True)
+                .select_related('cooperado').order_by('ordem'))
+
+
+def composicao():
+    """{'administracao': [cooperados], 'fiscal': [cooperados titulares e suplentes]}."""
+    adm = [m.cooperado for p in perfis.CARGOS_ADMINISTRACAO for m in ocupantes(p) if m.cooperado_id]
+    fiscal = [m.cooperado for m in ocupantes(perfis.CONSELHO_FISCAL) if m.cooperado_id]
+    return {ADMINISTRACAO: adm, FISCAL: fiscal + [s.cooperado for s in suplentes()]}
+
+
+def _parentes(cooperado):
+    """{outro cooperado: (tipo, rótulo)} pelos parentescos declarados (nos dois sentidos)."""
+    from cooperados.models import Parentesco
+    saida = {}
+    for p in Parentesco.objects.filter(cooperado=cooperado).select_related('parente'):
+        saida[p.parente.pk] = (p.tipo, p.get_tipo_display())
+    for p in Parentesco.objects.filter(parente=cooperado).select_related('cooperado'):
+        saida.setdefault(p.cooperado.pk, (p.tipo, p.get_tipo_display()))
+    return saida
+
+
+def _mesma_familia(a, b):
+    return a.vinculos.filter(unidade__vinculos__cooperado=b).exists()
+
+
+def impedimentos(cooperado, orgao, ignorar=()):
+    """
+    (bloqueios, avisos) para `cooperado` entrar no órgão ('administracao' ou 'fiscal'):
+    - Administração: parentes até o 2º grau no próprio Conselho de Administração (art. 51, parágrafo único).
+    - Fiscal: parentes até o 2º grau de membros da Administração ou do próprio Conselho Fiscal (art. 56, § 1º).
+    Cônjuge, afinidade, "outro" e mesma unidade familiar (CAF) viram aviso para conferir com o estatuto.
+    """
+    from cooperados.models import Parentesco
+    comp = composicao()
+    alvo = comp[ADMINISTRACAO] if orgao == ADMINISTRACAO else comp[ADMINISTRACAO] + comp[FISCAL]
+    ignorar = {getattr(c, 'pk', c) for c in ignorar} | {cooperado.pk}
+    parentes = _parentes(cooperado)
+    bloqueios, avisos = [], []
+    for outro in alvo:
+        if outro.pk in ignorar:
+            continue
+        onde = 'no Conselho de Administração' if outro in comp[ADMINISTRACAO] else 'no Conselho Fiscal'
+        if outro.pk in parentes:
+            tipo, rotulo = parentes[outro.pk]
+            texto = f'{cooperado} e {outro} ({onde}): {rotulo.split(" — ")[0].lower()}'
+            (bloqueios if tipo in Parentesco.IMPEDEM else avisos).append(texto)
+        elif _mesma_familia(cooperado, outro):
+            avisos.append(f'{cooperado} e {outro} ({onde}) são da mesma unidade familiar (CAF): confira o parentesco.')
+    return bloqueios, avisos
+
+
+def conferencia():
+    """Problemas na composição atual dos conselhos: [(gravidade, texto)], sem repetir o mesmo par."""
+    comp = composicao()
+    vistos, saida = set(), []
+    for orgao, membros in ((ADMINISTRACAO, comp[ADMINISTRACAO]), (FISCAL, comp[FISCAL])):
+        for c in membros:
+            bloqueios, avisos = impedimentos(c, orgao)
+            for gravidade, lista in (('impedimento', bloqueios), ('conferir', avisos)):
+                for t in lista:
+                    chave = frozenset(t.split(' (')[0].split(' e ', 1))
+                    if chave not in vistos:
+                        vistos.add(chave)
+                        saida.append((gravidade, t))
+    faltam = SUPLENTES_FISCAL - len(suplentes())
+    if faltam > 0:
+        saida.append(('vaga', f'{faltam} suplente(s) a menos no Conselho Fiscal (são {SUPLENTES_FISCAL}, art. 56).'))
+    return saida

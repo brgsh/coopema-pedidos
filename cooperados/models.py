@@ -515,3 +515,38 @@ class ParcelaCapital(models.Model):
 
     def atrasada(self, hoje=None):
         return self.pago_em is None and self.vencimento < (hoje or timezone.localdate())
+
+
+class Parentesco(models.Model):
+    """
+    Parentesco declarado entre dois associados (vale nos dois sentidos). Serve para conferir a composição dos
+    conselhos: Lei 5.764/71, art. 51, parágrafo único (Conselho de Administração) e art. 56, § 1º (Conselho Fiscal).
+    """
+
+    PAI_FILHO, AVO_NETO, IRMAOS = 'pai_filho', 'avo_neto', 'irmaos'
+    CONJUGE, SOGRO_GENRO, CUNHADOS, OUTRO = 'conjuge', 'sogro_genro', 'cunhados', 'outro'
+    TIPOS = [(PAI_FILHO, 'Pai/mãe e filho(a) — 1º grau, linha reta'),
+             (AVO_NETO, 'Avô/avó e neto(a) — 2º grau, linha reta'),
+             (IRMAOS, 'Irmãos — 2º grau, colateral'),
+             (CONJUGE, 'Cônjuge ou companheiro(a)'),
+             (SOGRO_GENRO, 'Sogro(a) e genro/nora — afinidade, 1º grau'),
+             (CUNHADOS, 'Cunhados — afinidade, 2º grau'),
+             (OUTRO, 'Outro (tio, sobrinho, primo...)')]
+    # Até o 2º grau, em linha reta ou colateral: impedem (arts. 51 e 56). Os demais pedem conferência.
+    IMPEDEM = (PAI_FILHO, AVO_NETO, IRMAOS)
+
+    cooperado = models.ForeignKey(Cooperado, on_delete=models.CASCADE, related_name='parentescos')
+    parente = models.ForeignKey(Cooperado, on_delete=models.CASCADE, related_name='parentescos_de')
+    tipo = models.CharField(max_length=14, choices=TIPOS)
+    observacao = models.CharField('observação', max_length=200, blank=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    registrado_em = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Parentesco entre associados'
+        verbose_name_plural = 'Parentescos entre associados'
+        constraints = [models.UniqueConstraint(fields=['cooperado', 'parente'], name='parentesco_unico')]
+
+    def __str__(self):
+        return f'{self.cooperado} — {self.parente}: {self.get_tipo_display()}'

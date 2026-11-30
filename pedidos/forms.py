@@ -159,6 +159,16 @@ class EquipeForm(_ComUsuario):
             if outro.exists():
                 self.add_error('cooperado', f'{cooperado} já ocupa o cargo de {outro.first().get_perfil_display()}. '
                                             'Quem é do Conselho de Administração não pode ser do Fiscal.')
+            orgao = cargos.FISCAL if perfil == perfis.CONSELHO_FISCAL else cargos.ADMINISTRACAO
+            membro_atual = MembroEquipe.objects.filter(user=self.user).first() if self.user else None
+            ignorar = [membro_atual.cooperado_id] if membro_atual and membro_atual.cooperado_id else []
+            bloqueios, _ = cargos.impedimentos(cooperado, orgao, ignorar=ignorar)
+            for b in bloqueios:
+                self.add_error('cooperado', f'Parentesco até o 2º grau impede (Lei 5.764/71, arts. 51 e 56): {b}.')
+            if cooperado.suplencias.filter(assumiu_em__isnull=True, encerrado_em__isnull=True).exists() \
+                    and perfil != perfis.CONSELHO_FISCAL:
+                self.add_error('cooperado', f'{cooperado} é suplente do Conselho Fiscal: não pode ser do Conselho de '
+                                            'Administração.')
             if cooperado.nascimento and cargos.idade(cooperado.nascimento) < cargos.IDADE_MINIMA[perfil]:
                 self.add_error('cooperado', f'{rotulo} exige no mínimo {cargos.IDADE_MINIMA[perfil]} anos '
                                             f'(estatuto, art. {"6º, b" if perfil == perfis.CONSELHO_FISCAL else "33"}).')

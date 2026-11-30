@@ -116,8 +116,19 @@ class ConfirmacaoTests(Base):
         self.assertEqual(v.status, Viagem.CONCLUIDA)
         x = servicos.extrato(self.ze, date(2026, 10, 1), date(2026, 10, 31))
         self.assertEqual((x['viagens'], x['saldo']), (1, D('150')))
-        servicos.pagar(self.ze, self.equipe, date(2026, 10, 30), '100', 'PIX')
-        self.assertEqual(servicos.extrato(self.ze, date(2026, 10, 1), date(2026, 10, 31))['saldo'], D('50'))
+        m = servicos.movimento_da_viagem(v)
+        self.assertEqual((m.valor, m.categoria.chave, m.data_pagamento), (D('150'), 'fretes', None), 'conta a pagar')
+        from financeiro.models import Conta
+        conta = Conta.objects.create(nome='Sicredi teste')
+        with self.assertRaisesMessage(ValidationError, 'Marque as viagens'):
+            servicos.pagar(self.ze, self.equipe, date(2026, 10, 30), [], conta)
+        servicos.pagar(self.ze, self.equipe, date(2026, 10, 30), [v], conta, 'PIX')
+        m.refresh_from_db()
+        self.assertEqual((m.data_pagamento, m.conta), (date(2026, 10, 30), conta))
+        self.assertEqual(servicos.extrato(self.ze, date(2026, 10, 1), date(2026, 10, 31))['saldo'], D('0'))
+        self.assertEqual(servicos.viagens_a_pagar(self.ze), [])
+        with self.assertRaisesMessage(ValidationError, 'não está em aberto'):
+            servicos.pagar(self.ze, self.equipe, date(2026, 10, 30), [v], conta)
 
     def test_aplicar_quantidades_ao_pedido(self):
         self.confirmar(self.e0, quantidades={str(self.tomate.pk): '4'})
@@ -346,3 +357,24 @@ class PrestacaoTests(Base):
                             '&de=2026-07-01&ate=2026-12-31')
         z = zipfile.ZipFile(io.BytesIO(b''.join(r.streaming_content)))
         self.assertIn('sem nota fiscal', z.read('00-LEIA-ME.txt').decode())
+
+
+class NotaPeloEntregueTests(Base):
+    def test_nota_usa_o_confirmado_e_avisa(self):
+        from fiscal import servicos as fiscal
+        from fiscal.models import Participante, RegraFiscal, SAIDA
+        v = servicos.abrir_viagem(self.rota, ENTREGA)
+        e2 = v.entregas.get(pedido=self.pedidos[self.escolas[2].pk])
+        servicos.confirmar(e2, self.ze.user, codigo=qr.codigo(e2.pedido), entregue=True,
+                           quantidades={str(self.alface.pk): '8', str(self.tomate.pk): '0'}, ocorrencias=[],
+                           gps='ok', latitude='-29.9', longitude='-50.9')
+        Participante.objects.create(nome='Colégio 2', documento='92941681000100', logradouro='R', bairro='C',
+                                    codigo_municipio='4309209', municipio='Gravataí', cep='94000000',
+                                    cliente=self.escolas[2])
+        from pedidos.models import Pedido
+        pedido = Pedido.objects.get(pk=e2.pedido_id)
+        self.assertEqual(len(fiscal.diferencas_de_entrega([pedido])), 2)
+        nota = fiscal.nota_do_pedido(pedido, RegraFiscal.objects.get(tipo=SAIDA), self.equipe)
+        self.assertEqual([(i.produto.nome, i.quantidade) for i in nota.itens.all()], [('Alface', D('8'))],
+                         'tomate entregue zero sai da nota')
+        self.assertEqual(pedido.itens.get(produto=self.alface).quantidade, D('10'), 'o pedido não muda')

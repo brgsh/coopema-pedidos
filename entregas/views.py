@@ -291,8 +291,11 @@ def entregador(request, entregador_id):
         g, acao = request.POST.get, request.POST.get('acao')
         try:
             if acao == 'pagar' and pode(request.user, 'entregas.pagar'):
-                servicos.pagar(e, request.user, _data(g('data'), timezone.localdate()), g('valor'), g('descricao'))
-                messages.success(request, 'Pagamento registrado no extrato do entregador.')
+                from financeiro.models import Conta
+                viagens = Viagem.objects.filter(entregador=e, pk__in=request.POST.getlist('viagem'))
+                p = servicos.pagar(e, request.user, _data(g('data'), timezone.localdate()), viagens,
+                                   Conta.objects.filter(pk=g('conta') or 0, ativa=True).first(), g('descricao'))
+                messages.success(request, f'Pagamento de R$ {p.valor} registrado: baixado no financeiro e no extrato.')
             elif acao == 'dados' and pode(request.user, 'entregas.gerir'):
                 for campo in ('nome', 'documento', 'telefone', 'chave_pix', 'dados_bancarios', 'observacoes'):
                     setattr(e, campo, (g(campo) or '').strip())
@@ -309,9 +312,11 @@ def entregador(request, entregador_id):
     inicio, fim = _data(request.GET.get('de'), hoje.replace(day=1)), _data(request.GET.get('ate'), hoje)
     if request.GET.get('pdf'):
         return _extrato(request, e, '')
+    from financeiro.models import Conta
     return render(request, 'entregas/entregador.html', {
         **AREA, 'e': e, 'x': servicos.extrato(e, inicio, fim), 'gerir': pode(request.user, 'entregas.gerir'),
-        'pagar': pode(request.user, 'entregas.pagar'), 'hoje': hoje})
+        'pagar': pode(request.user, 'entregas.pagar'), 'hoje': hoje, 'a_pagar': servicos.viagens_a_pagar(e),
+        'contas': Conta.objects.filter(ativa=True)})
 
 
 @requer('entregas.ver')

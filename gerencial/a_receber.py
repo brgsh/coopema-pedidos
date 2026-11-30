@@ -52,8 +52,9 @@ def _estado_sem_nota(hoje, desde):
                .select_related('cliente')
                .prefetch_related(Prefetch('itens', queryset=ItemPedido.objects.select_related('produto'))))
     linhas = []
+    from fiscal.servicos import itens_entregues
     for p in pedidos:
-        valor = _q(p.total())
+        valor = _q(sum((q * preco for _, q, preco, _ in itens_entregues(p)), ZERO))
         if valor <= 0:
             continue
         avisos = [] if p.af_numero else ['sem AF anexada']

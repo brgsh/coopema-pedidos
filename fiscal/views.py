@@ -115,7 +115,10 @@ def gerar(request, origem):
         if regra is None:
             raise ValidationError('Escolha a regra fiscal.')
         if origem == 'pedido':
-            nota = servicos.nota_do_pedido(get_object_or_404(Pedido, pk=request.POST.get('pedido')), regra, request.user)
+            pedido = get_object_or_404(Pedido, pk=request.POST.get('pedido'))
+            nota = servicos.nota_do_pedido(pedido, regra, request.user)
+            for d in servicos.diferencas_de_entrega([pedido]):
+                messages.warning(request, f'Pela entrega confirmada: {d}.')
         elif origem == 'entrada':
             cooperado = get_object_or_404(Cooperado, pk=request.POST.get('cooperado'))
             entregas = servicos.entregas_sem_nota(cooperado).filter(pk__in=request.POST.getlist('entrega'))

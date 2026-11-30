@@ -80,6 +80,30 @@ def _participante(dono, rotulo):
     return participante
 
 
+def itens_entregues(pedido):
+    """
+    [(produto, quantidade para a nota, preço, quantidade pedida)]. Se o entregador confirmou a entrega, vale o que
+    ele confirmou (inclusive zero, que sai da nota); senão, o pedido.
+    """
+    from decimal import Decimal as _D
+    registro = getattr(pedido, 'entrega_registrada', None)
+    entregues = {}
+    if registro is not None and registro.status != 'pendente' and not registro.aplicada_em:
+        entregues = {int(i['produto_id']): _D(i['entregue']) for i in registro.itens}
+    return [(i.produto, entregues.get(i.produto_id, i.quantidade), i.preco, i.quantidade)
+            for i in pedido.itens.select_related('produto')]
+
+
+def diferencas_de_entrega(pedidos):
+    """Textos das diferenças entre o pedido e o confirmado na entrega (para avisar na tela)."""
+    saida = []
+    for p in pedidos:
+        for produto, q, _, pedida in itens_entregues(p):
+            if q != pedida:
+                saida.append(f'{p.data_entrega:%d/%m} {produto}: pedido {pedida:g}, entregue {q:g}')
+    return saida
+
+
 def tem_nota(pedido):
     """O pedido está numa NF-e ativa (só dele ou juntado com outros)."""
     return (pedido.notas_emitidas.filter(status__in=ATIVAS).exists()
@@ -122,9 +146,9 @@ def nota_dos_pedidos(pedidos, regra, usuario):
             raise ValidationError(f'O pedido {p.pk} (entrega {p.data_entrega:%d/%m/%Y}) já tem nota.')
     somas = {}
     for p in pedidos:
-        for item in p.itens.select_related('produto'):
-            chave = (item.produto_id, item.preco)
-            somas.setdefault(chave, [item.produto, 0])[1] += item.quantidade
+        for produto, quantidade, preco, _ in itens_entregues(p):
+            chave = (produto.pk, preco)
+            somas.setdefault(chave, [produto, 0])[1] += quantidade
     if not somas:
         raise ValidationError('Os pedidos não têm itens.')
     partes = [f'{p.pk} (entrega {p.data_entrega:%d/%m/%Y}' + (f', AF {p.af_numero}' if p.af_numero else '') + ')'
@@ -148,15 +172,15 @@ def nota_do_pedido(pedido, regra, usuario):
         raise ValidationError('O pedido está cancelado.')
     if tem_nota(pedido):
         raise ValidationError('Este pedido já tem nota emitida ou em preparação.')
-    itens = list(pedido.itens.select_related('produto'))
+    itens = [i for i in itens_entregues(pedido) if i[1] > 0]
     if not itens:
-        raise ValidationError('O pedido não tem itens.')
+        raise ValidationError('O pedido não tem itens (ou nada foi entregue).')
     nota = nova(
         regra=regra, participante=_participante(pedido.cliente, 'comprador'), pedido=pedido, usuario=usuario,
         informacoes=f'Pedido {pedido.pk}' + (f', AF {pedido.af_numero}' if pedido.af_numero else '') +
                     f', entrega em {pedido.data_entrega:%d/%m/%Y}.')
-    for item in itens:
-        ItemNota.objects.create(nota=nota, produto=item.produto, quantidade=item.quantidade, valor_unitario=item.preco)
+    for produto, quantidade, preco, _ in itens:
+        ItemNota.objects.create(nota=nota, produto=produto, quantidade=quantidade, valor_unitario=preco)
     return nota
 
 

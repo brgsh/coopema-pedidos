@@ -194,6 +194,8 @@ def confirmar(entrega, usuario, *, codigo, entregue, quantidades, ocorrencias, r
     if not viagem.entregas.filter(status=EntregaEscola.PENDENTE).exists():
         viagem.status, viagem.concluida_em = Viagem.CONCLUIDA, agora
     viagem.save()
+    if viagem.status == Viagem.CONCLUIDA:
+        lancar_frete(viagem, usuario)
     return entrega
 
 
@@ -300,13 +302,77 @@ def extrato(entregador, inicio, fim):
             'pagos': sum((p.valor for p in pagamentos), ZERO)}
 
 
+# ─── Frete no financeiro ─────────────────────────────────────────────────────
+
+ORIGEM_FRETE = 'frete'
+
+
+def movimento_da_viagem(viagem):
+    from financeiro.models import Movimento
+    return Movimento.objects.filter(origem=ORIGEM_FRETE, origem_id=viagem.pk).first()
+
+
+def lancar_frete(viagem, usuario):
+    """Viagem concluída vira conta a pagar ao entregador (categoria "Transporte e fretes"). Idempotente. Devolve o
+    lançamento, ou None se não houver valor/categoria (o motivo vai no log)."""
+    import logging
+    from financeiro import servicos as financeiro
+    from financeiro.models import Categoria, Movimento
+    if viagem.status != Viagem.CONCLUIDA or not viagem.entregador_id or not viagem.valor_frete:
+        return None
+    existente = movimento_da_viagem(viagem)
+    if existente:
+        return existente
+    categoria = Categoria.objects.filter(chave='fretes', ativa=True).first()
+    if categoria is None:
+        logging.getLogger(__name__).warning('Sem a categoria "fretes": viagem %s não foi ao financeiro.', viagem.pk)
+        return None
+    m = Movimento(tipo=Movimento.DESPESA, categoria=categoria, valor=viagem.valor_frete, data=viagem.data,
+                  emissao=viagem.data, vencimento=viagem.data, contraparte=viagem.entregador.nome[:200],
+                  descricao=f'Frete {viagem.rota} — entrega de {viagem.data:%d/%m/%Y}'[:250],
+                  documento=f'Viagem {viagem.pk}', origem=ORIGEM_FRETE, origem_id=viagem.pk)
+    try:
+        return financeiro.lancar_de_origem(m, usuario, 'frete da viagem concluída')
+    except ValidationError as erro:  # exercício fechado, etc.: a viagem vale; o financeiro se acerta à mão
+        logging.getLogger(__name__).warning('Frete da viagem %s não lançado: %s', viagem.pk, erro.messages)
+        return None
+
+
+def viagens_a_pagar(entregador):
+    """Viagens concluídas cujo frete ainda não foi pago (com ou sem lançamento no financeiro)."""
+    saida = []
+    for v in Viagem.objects.filter(entregador=entregador, status=Viagem.CONCLUIDA).select_related('rota').order_by('data'):
+        m = movimento_da_viagem(v)
+        if v.valor_frete and (m is None or (not m.data_pagamento and not m.cancelado)):
+            saida.append((v, m))
+    return saida
+
+
 @transaction.atomic
-def pagar(entregador, usuario, data, valor, descricao=''):
-    valor = _dec(valor)
-    if not valor:
-        raise ValidationError('Informe o valor pago.')
-    return PagamentoEntregador.objects.create(entregador=entregador, data=data, valor=valor,
-                                              descricao=(descricao or '')[:200], registrado_por=usuario)
+def pagar(entregador, usuario, data, viagens, conta, descricao=''):
+    """Paga as viagens escolhidas: baixa cada conta a pagar no financeiro (lança antes, se faltar) e registra um
+    pagamento no extrato do entregador com o total."""
+    from financeiro import servicos as financeiro
+    viagens = list(viagens)
+    if not viagens:
+        raise ValidationError('Marque as viagens que estão sendo pagas.')
+    if conta is None:
+        raise ValidationError('Escolha a conta de onde saiu o pagamento.')
+    a_pagar = {v.pk for v, _ in viagens_a_pagar(entregador)}
+    total = ZERO
+    for v in viagens:
+        if v.entregador_id != entregador.pk or v.pk not in a_pagar:
+            raise ValidationError(f'A viagem de {v.data:%d/%m/%Y} não está em aberto para este entregador.')
+        m = lancar_frete(v, usuario)
+        if m is None:
+            raise ValidationError('Não foi possível lançar o frete no financeiro (veja a categoria "Transporte e '
+                                  'fretes" e se o exercício está aberto).')
+        financeiro.baixar(m, usuario, data=data, conta=conta)
+        total += v.valor_frete
+    texto = ', '.join(f'{v.rota} {v.data:%d/%m}' for v in viagens)
+    return PagamentoEntregador.objects.create(
+        entregador=entregador, data=data, valor=total, registrado_por=usuario,
+        descricao=(((descricao or '').strip() + ' — ' if descricao else '') + f'viagens: {texto}')[:200])
 
 
 @transaction.atomic

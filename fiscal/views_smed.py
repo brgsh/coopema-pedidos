@@ -75,6 +75,8 @@ def nota_dos_pedidos(request):
             if regra is None:
                 raise ValidationError('Escolha a operação.')
             nota = servicos.nota_dos_pedidos(escolhidos, regra, request.user)
+            for d in servicos.diferencas_de_entrega(escolhidos):
+                messages.warning(request, f'Pela entrega confirmada: {d}.')
         except ValidationError as erro:
             for m in erro.messages:
                 messages.error(request, m)
@@ -83,13 +85,14 @@ def nota_dos_pedidos(request):
             return redirect(reverse('fiscal_nota', args=[nota.pk]))
     somas = {}
     for p in pedidos:
-        for i in p.itens.all():
-            somas.setdefault((i.produto, i.preco), Decimal('0'))
-            somas[(i.produto, i.preco)] += i.quantidade
+        for produto, q, preco, _ in servicos.itens_entregues(p):
+            somas.setdefault((produto, preco), Decimal('0'))
+            somas[(produto, preco)] += q
     previa = [{'produto': pr, 'preco': preco, 'quantidade': q, 'total': (q * preco).quantize(Decimal('0.01'))}
               for (pr, preco), q in sorted(somas.items(), key=lambda kv: kv[0][0].nome)]
     sem_fiscal = Cliente.objects.filter(fiscal__isnull=True).exists()
     return render(request, 'fiscal/nota_pedidos.html', {
         'clientes': clientes, 'cliente': cliente, 'pedidos': pedidos, 'previa': previa,
         'total': sum((l['total'] for l in previa), Decimal('0')), 'regras': regras, 'sem_fiscal': sem_fiscal,
+        'diferencas': servicos.diferencas_de_entrega(pedidos),
         'sugerida': regras.exclude(modelo_observacoes='').first(), 'pendente': servicos.pendente()})

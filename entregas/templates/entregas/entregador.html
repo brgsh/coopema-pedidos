@@ -9,8 +9,15 @@
   <button class="btn btn-primary">Salvar</button></form></details>{% endif %}
 <h2 class="secao">Extrato</h2>
 {% include 'entregas/_extrato.html' %}
-{% if pagar %}<h2 class="secao">Registrar pagamento</h2><form method="post" class="filtros">{% csrf_token %}<input type="hidden" name="acao" value="pagar">
-  <input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" aria-label="Data"><input name="valor" placeholder="Valor (R$)" inputmode="decimal" required><input name="descricao" placeholder="Descrição (PIX, transferência…)" maxlength="200">
-  <button class="btn btn-primary">Registrar</button></form>
-<p class="discreto">O pagamento entra só no extrato do entregador. Lance também no financeiro (ou concilie pelo extrato do banco).</p>{% endif %}
+{% if pagar %}<h2 class="secao">Pagar fretes</h2>
+{% if a_pagar %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="acao" value="pagar">
+  <div class="tabela"><table><thead><tr><th></th><th>Viagem</th><th class="num">Frete</th><th>Financeiro</th></tr></thead><tbody>
+  {% for v, m in a_pagar %}<tr><td><input type="checkbox" name="viagem" value="{{ v.pk }}" checked aria-label="Pagar"></td><td>{{ v.rota }} · {{ v.data|date:"d/m/Y" }}</td><td class="num">R$ {{ v.valor_frete }}</td><td>{% if m %}a pagar (lançamento #{{ m.pk }}){% else %}<span class="discreto">será lançado ao pagar</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" aria-label="Data do pagamento">
+  <select name="conta" required aria-label="Conta"><option value="">Conta de onde saiu</option>{% for c in contas %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select>
+  <input name="descricao" placeholder="PIX, transferência…" maxlength="120">
+  <button class="btn btn-primary">Pagar as marcadas</button>
+  <p class="discreto">Cada viagem concluída já entra no financeiro como conta a pagar ("Transporte e fretes"); aqui ela é baixada e o total vai para o extrato do entregador.</p>
+</form>{% else %}<p class="discreto">Nenhum frete em aberto.</p>{% endif %}{% endif %}
 {% endblock %}

@@ -35,7 +35,8 @@ FINANCEIROS = ('tipo', 'valor', 'categoria', 'data', 'emissao', 'vencimento', 'c
 DESCRITIVOS = ('descricao', 'contraparte', 'documento', 'anexo', 'observacoes')
 LIVRES_NA_ORIGEM = ('descricao', 'observacoes', 'anexo')
 ORIGENS = {'nfe': 'uma NF-e', 'banco': 'o extrato do banco', 'extrato': 'o extrato de um cooperado',
-           'capital': 'o capital social'}
+           'capital': 'o capital social', 'frete': 'o frete das entregas (viagem do entregador)',
+           'frete_smed': 'o frete da SMED (apuração da transportadora)'}
 
 
 def _gravar(movimento, motivo, usuario=None, campos=None):

@@ -5,6 +5,15 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): frete do entregador no financeiro; nota pelo que foi entregue
+- Viagem concluída vira conta a pagar ao entregador no financeiro (categoria "Transporte e fretes", vencimento no
+  dia da entrega, origem "frete": corrige-se pela entrega, não à mão). "Pagar fretes" na ficha do entregador:
+  marca as viagens, escolhe a conta e a data; cada conta a pagar é baixada e o total entra no extrato dele.
+  Viagens concluídas antes desta versão são lançadas na hora do pagamento.
+- Nota do pedido (e de várias entregas) usa as quantidades que o entregador confirmou na escola (entregue zero sai
+  da nota); a tela avisa as diferenças em relação ao pedido. O pedido não muda. Contas a receber do Estado também
+  passam a usar o confirmado.
+
 ### Novo (não publicado): prestação de contas, aviso por e-mail à escola e contestação de ocorrências
 - Pacote de prestação de contas (ZIP) por escola e período (padrão: o semestre): extrato em PDF, contrato
   assinado, por entrega a guia, a AF e o recibo assinado escaneado, as notas (XML, DANFE e cancelamento) e uma

@@ -13,11 +13,12 @@
   {% for p in pedidos %}<tr><td><input type="checkbox" name="pedido" value="{{ p.pk }}" checked aria-label="Incluir"></td><td>{{ p.data_entrega|date:"d/m/Y" }}</td><td>nº {{ p.pk }}</td><td>{{ p.af_numero|default:"—" }}</td><td class="num">{{ p.total|reais }}</td></tr>
   {% empty %}<tr><td colspan="5" class="vazio">Nenhuma entrega desta escola sem nota.</td></tr>{% endfor %}</tbody></table></div>
   {% if pedidos %}<h3>Prévia (todas as entregas acima)</h3>
+  {% if diferencas %}<div class="aviso aviso-atencao">Quantidades pelo que o entregador confirmou (diferente do pedido): {{ diferencas|join:"; " }}.</div>{% endif %}
   <div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Quantidade</th><th class="num">Preço</th><th class="num">Total</th></tr></thead><tbody>
   {% for l in previa %}<tr><td>{{ l.produto }}</td><td class="num">{{ l.quantidade|floatformat:"-2" }}</td><td class="num">{{ l.preco|reais }}</td><td class="num">{{ l.total|reais }}</td></tr>{% endfor %}
   <tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>{{ total|reais }}</strong></td></tr></tbody></table></div>
   <div class="campo"><label for="p-r">Operação</label><select id="p-r" name="regra" required>{% for r in regras %}<option value="{{ r.pk }}" {% if r == sugerida %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}</select></div>
   <button class="btn btn-primary" {% if pendente %}disabled{% endif %}>Criar a nota com as entregas marcadas</button>
-  <p class="discreto">Se as entregas já foram confirmadas pelo entregador, leve as quantidades entregues ao pedido antes (Entregas do Estado → entrega).</p>{% endif %}
+  <p class="discreto">Entregas confirmadas pelo entregador entram com as quantidades entregues; as não confirmadas, com as do pedido.</p>{% endif %}
 </form>{% endif %}
 {% endblock %}

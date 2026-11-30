@@ -2,5 +2,6 @@
   <a href="{% url 'entregas_acompanhar' %}" {% if aba == 'acompanhar' %}class="ativo" aria-current="page"{% endif %}>Acompanhar</a>
   <a href="{% url 'entregas_rotas' %}" {% if aba == 'rotas' %}class="ativo" aria-current="page"{% endif %}>Rotas</a>
   <a href="{% url 'entregas_entregadores' %}" {% if aba == 'entregadores' %}class="ativo" aria-current="page"{% endif %}>Entregadores</a>
+  <a href="{% url 'entregas_lotes' %}" {% if aba == 'lotes' %}class="ativo" aria-current="page"{% endif %}>Recibos assinados</a>
   <a href="{% url 'entregas_ocorrencias' %}?pendentes=1" {% if aba == 'ocorrencias' %}class="ativo" aria-current="page"{% endif %}>Ocorrências</a>
 </nav>

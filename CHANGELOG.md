@@ -5,6 +5,18 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): área da escola e recibos assinados escaneados
+- Escola (colégio estadual) → "Extrato e documentos": por período, cada pedido com o que foi entregue (confirmado
+  pelo entregador), AF, notas fiscais (baixar DANFE e XML), guia de entrega e recibo assinado, e as ocorrências
+  com a ciência e a observação da escola; saldo do contrato por produto. Extrato em PDF. A escola só vê o que é dela.
+- Equipe → Entregas do Estado → "Recibos assinados": envia o PDF do scanner (ou fotos do celular). O original fica
+  guardado como veio (SHA-256; o mesmo arquivo não entra duas vezes); cada página vira um arquivo próprio. O QR de
+  cada página é lido no navegador (jsQR; tenta o canto do QR, a página inteira, tamanhos e a página de ponta-cabeça)
+  e mostra a escola e a data para conferir com o papel; o servidor confere a assinatura do código ao anexar. Página
+  sem QR legível é ligada ao pedido à mão; página em branco é descartada com motivo. Tudo com histórico; o papel
+  continua arquivado na COOPEMA.
+- O recibo assinado aparece na entrega (equipe) e no extrato da escola.
+
 ### Novo (não publicado): entregas às escolas estaduais — rotas, entregadores e QR da guia
 - Guia de entrega do Estado com QR ÚNICO por pedido (código "E<pedido>-<assinatura>", que ninguém consegue
   inventar). Sozinho o QR não mostra nada: quem lê precisa estar logado e ter acesso ao pedido.

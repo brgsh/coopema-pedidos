@@ -1,0 +1,20 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Extrato e documentos{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Extrato e documentos</h1><p>{{ x.cliente }}{% if x.contrato %} · contrato {{ x.contrato.numero }}{% endif %}. Pedidos, o que foi entregue, notas fiscais, guias e recibos assinados.</p></div></div>
+<form method="get" class="filtros"><label>de <input type="date" name="de" value="{{ x.inicio|date:'Y-m-d' }}"></label><label>até <input type="date" name="ate" value="{{ x.fim|date:'Y-m-d' }}"></label><button class="btn btn-secondary">Ver</button>
+<a class="btn btn-primary" href="?de={{ x.inicio|date:'Y-m-d' }}&ate={{ x.fim|date:'Y-m-d' }}&pdf=1">Extrato em PDF</a></form>
+<div class="indicadores"><div class="indicador"><div class="valor">{{ x.linhas|length }}</div><div class="rotulo-ind">pedido(s) no período</div></div>
+<div class="indicador"><div class="valor">{{ x.total_pedido|reais }}</div><div class="rotulo-ind">valor pedido</div></div>
+<div class="indicador"><div class="valor">{{ x.ocorrencias }}</div><div class="rotulo-ind">ocorrência(s){% if x.sem_ciencia %} · <a href="{% url 'entregas_escola' %}">{{ x.sem_ciencia }} sem ciência</a>{% endif %}</div></div></div>
+<div class="tabela"><table><thead><tr><th>Entrega</th><th>Pedido</th><th class="num">Valor</th><th>Entregue</th><th>Notas fiscais</th><th>Guia / recibo assinado</th><th>Ocorrências</th></tr></thead><tbody>
+{% for l in x.linhas %}<tr><td>{{ l.pedido.data_entrega|date:"d/m/Y" }}</td><td>nº {{ l.pedido.pk }}{% if l.pedido.af_numero %}<br><span class="discreto">AF {{ l.pedido.af_numero }}</span>{% endif %}</td><td class="num">{{ l.valor|reais }}</td>
+<td>{% if l.entrega %}{{ l.entrega.get_status_display }} {{ l.entrega.confirmada_em|date:"d/m H:i" }}{% if l.entrega.recebedor %}<br><span class="discreto">{{ l.entrega.recebedor }}</span>{% endif %}{% else %}—{% endif %}</td>
+<td>{% for n in l.notas %}NF-e {{ n.numero }}{% if n.status == 'cancelada' %} (cancelada){% endif %}: <a href="{% url 'entregas_escola_nota' n.pk 'danfe' %}">DANFE</a> · <a href="{% url 'entregas_escola_nota' n.pk 'xml' %}">XML</a><br>{% empty %}—{% endfor %}</td>
+<td><a href="{% url 'entregas_escola_guia' l.pedido.pk %}">Guia</a>{% for r in l.recibos %} · <a href="{% url 'entregas_recibo_assinado' r.pk %}">Recibo assinado</a>{% endfor %}</td>
+<td>{% for o in l.ocorrencias %}{{ o }}{% if not o.ciencia_em %} <strong class="texto-perigo">(sem ciência)</strong>{% endif %}<br>{% empty %}—{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="7" class="vazio">Nenhum pedido no período.</td></tr>{% endfor %}</tbody></table></div>
+{% if x.saldo %}<h2 class="secao">Saldo do contrato</h2><div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Contratado</th><th class="num">Pedido</th><th class="num">Saldo</th></tr></thead><tbody>
+{% for s in x.saldo %}<tr><td>{{ s.produto }}</td><td class="num">{{ s.contratado|floatformat:"-2" }} {{ s.unidade }}</td><td class="num">{{ s.pedido|floatformat:"-2" }}</td><td class="num">{{ s.saldo|floatformat:"-2" }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% endblock %}

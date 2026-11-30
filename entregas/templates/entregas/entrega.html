@@ -9,6 +9,7 @@
   <div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Pedido</th><th class="num">Entregue</th></tr></thead><tbody>
   {% for i in e.itens %}<tr><td>{{ i.produto }}</td><td class="num">{{ i.pedido }} {{ i.unidade }}</td><td class="num">{{ i.entregue }}</td></tr>{% endfor %}</tbody></table></div>
   {% if ocorrencias %}<h3>Ocorrências</h3><ul>{% for o in ocorrencias %}<li>{{ o }}{% if o.descricao %} — {{ o.descricao }}{% endif %} · {% if o.ciencia_em %}ciência da escola em {{ o.ciencia_em|date:"d/m H:i" }}{% if o.resposta %}: "{{ o.resposta }}"{% endif %}{% else %}<em>escola ainda não deu ciência</em>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% with recibos=e.pedido.recibos_assinados.all %}{% if recibos %}<p>Recibo assinado: {% for r in recibos %}{% if r.status == 'anexada' %}<a href="{% url 'entregas_recibo_assinado' r.pk %}" target="_blank">página {{ r.numero }} de {{ r.lote.nome_original }}</a> {% endif %}{% endfor %}</p>{% endif %}{% endwith %}
   {% if e.foto %}<p><a href="{% url 'entregas_foto' e.pk %}" target="_blank"><img src="{% url 'entregas_foto' e.pk %}" alt="Foto da entrega" style="max-width:320px;border-radius:6px;"></a></p>{% endif %}
   {% if gerir %}{% if e.aplicada_em %}<p class="discreto">Quantidades levadas ao pedido em {{ e.aplicada_em|date:"d/m/Y H:i" }} por {{ e.aplicada_por }}.</p>{% else %}
   <form method="post">{% csrf_token %}<button class="btn btn-primary" onclick="return confirm('Trocar as quantidades do pedido pelas entregues?')">Levar as quantidades entregues ao pedido</button>

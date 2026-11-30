@@ -1,0 +1,29 @@
+{% extends 'pedidos/base.html' %}
+{% load static %}
+{% block title %}{{ l.nome_original }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="{% url 'entregas_lotes' %}">← Recibos assinados</a><h1>{{ l.nome_original }}</h1>
+<p>{{ l.paginas }} página(s) · enviado em {{ l.enviado_em|date:"d/m/Y H:i" }} por {{ l.enviado_por }} · <a href="{% url 'entregas_lote_original' l.pk %}" target="_blank" rel="noopener">arquivo original</a></p></div></div>
+<div id="leitura" class="aviso aviso-atencao" role="status" hidden></div>
+<form method="post" id="lote-form">{% csrf_token %}
+{% for pg in paginas %}<div class="card" style="margin-bottom:.75rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-start;" data-pagina="{{ pg.pk }}" data-status="{{ pg.status }}">
+  <a href="{% url 'entregas_recibo_assinado' pg.pk %}" target="_blank" rel="noopener" style="flex:0 0 160px;">
+    {% if pg.imagem %}<img src="{% url 'entregas_recibo_imagem' pg.pk %}" alt="Página {{ pg.numero }}" loading="lazy" style="width:160px;border:1px solid #ddd;border-radius:4px;" data-ler="{% if pg.status == 'pendente' %}1{% endif %}">{% else %}<span class="discreto">Página {{ pg.numero }} (sem imagem: abrir)</span>{% endif %}</a>
+  <div style="flex:1 1 280px;">
+    <strong>Página {{ pg.numero }}</strong> · {{ pg.get_status_display }}
+    {% if pg.status == 'anexada' %}<br>{{ pg.pedido.cliente }} · entrega {{ pg.pedido.data_entrega|date:"d/m/Y" }} (pedido {{ pg.pedido.pk }}) · {{ pg.get_como_display }} por {{ pg.decidido_por }}
+      {% if gerir %}<br><button class="btn btn-secondary btn-sm" name="acao" value="desfazer_{{ pg.pk }}" onclick="return confirm('Desfazer a ligação desta página?')">Desfazer</button>{% endif %}
+    {% elif pg.status == 'descartada' %}<br><span class="discreto">{{ pg.observacao }}</span>{% if gerir %} <button class="btn btn-secondary btn-sm" name="acao" value="desfazer_{{ pg.pk }}">Desfazer</button>{% endif %}
+    {% elif gerir %}
+      <input type="hidden" name="codigo_{{ pg.pk }}" data-codigo>
+      <p data-achado class="discreto">{% if pg.imagem %}Lendo o QR…{% else %}Página sem imagem: escolha o pedido.{% endif %}</p>
+      <label>Ou escolha o pedido <select name="pedido_{{ pg.pk }}" data-pedido><option value="">—</option>{% for p in pedidos %}<option value="{{ p.pk }}">{{ p.data_entrega|date:"d/m" }} · {{ p.cliente }} (nº {{ p.pk }})</option>{% endfor %}</select></label>
+      <details><summary class="discreto">Descartar página</summary><input name="motivo_{{ pg.pk }}" placeholder="Motivo (ex.: página em branco)" maxlength="200"> <button class="btn btn-secondary btn-sm" name="acao" value="descartar_{{ pg.pk }}">Descartar</button></details>
+    {% endif %}
+  </div></div>{% endfor %}
+{% if gerir %}<button class="btn btn-primary" name="acao" value="anexar">Anexar as páginas identificadas</button>
+<p class="discreto">Só anexa as páginas com QR lido ou pedido escolhido; o servidor confere de novo cada QR.</p>{% endif %}
+</form>
+<script defer src="{% static 'entregas/jsQR.js' %}"></script>
+<script defer src="{% static 'entregas/recibos.js' %}"></script>
+{% endblock %}

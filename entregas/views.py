@@ -315,3 +315,146 @@ def ocorrencias(request):
         qs = qs.filter(ciencia_em__isnull=True)
     return render(request, 'entregas/ocorrencias.html', {**AREA, 'lista': qs[:300],
                                                          'pendentes': bool(request.GET.get('pendentes'))})
+
+
+# ─── Escola: extrato e documentos ────────────────────────────────────────────
+
+def _cliente(request):
+    c = getattr(request.user, 'cliente', None)
+    if c is None or request.user.is_staff:
+        raise Http404
+    return c
+
+
+@login_required
+def escola_documentos(request):
+    from . import escola as ext
+    c = _cliente(request)
+    hoje = timezone.localdate()
+    inicio = _data(request.GET.get('de'), hoje.replace(month=1, day=1))
+    fim = _data(request.GET.get('ate'), hoje)
+    x = ext.extrato(c, inicio, fim)
+    if request.GET.get('pdf'):
+        resposta = HttpResponse(ext.pdf(x), content_type='application/pdf')
+        resposta['Content-Disposition'] = f'inline; filename="extrato_{inicio:%Y%m%d}_{fim:%Y%m%d}.pdf"'
+        return resposta
+    return render(request, 'entregas/escola_documentos.html', {'x': x})
+
+
+@login_required
+def escola_nota(request, nota_id, formato):
+    from urllib.parse import quote
+    from fiscal import leitura, sefaz
+    from fiscal.models import Nota
+    c = _cliente(request)
+    n = get_object_or_404(Nota, pk=nota_id, pedido__cliente=c, status__in=(Nota.AUTORIZADA, Nota.CANCELADA))
+    if formato == 'xml':
+        conteudo, tipo, nome = n.xml_autorizado, 'application/xml; charset=utf-8', leitura.nome_do_arquivo(n, 'xml')
+    elif formato == 'danfe':
+        conteudo, tipo, nome = sefaz.danfe(n), 'application/pdf', leitura.nome_do_arquivo(n, 'pdf')
+    else:
+        raise Http404
+    if not conteudo:
+        raise Http404
+    resposta = HttpResponse(conteudo, content_type=tipo)
+    resposta['Content-Disposition'] = f"attachment; filename*=UTF-8''{quote(nome)}"
+    return resposta
+
+
+@login_required
+def escola_guia(request, pedido_id):
+    from pedidos.guias import gerar_guias_pdf
+    c = _cliente(request)
+    p = get_object_or_404(Pedido, pk=pedido_id, cliente=c)
+    resposta = HttpResponse(gerar_guias_pdf([p]), content_type='application/pdf')
+    resposta['Content-Disposition'] = f'inline; filename="guia_{p.pk:04d}.pdf"'
+    return resposta
+
+
+@login_required
+def recibo_assinado(request, pagina_id, qual='arquivo'):
+    """Página escaneada: a equipe vê qualquer uma; a escola, só as anexadas aos pedidos dela."""
+    from .models import PaginaRecibo
+    p = get_object_or_404(PaginaRecibo.objects.select_related('pedido'), pk=pagina_id)
+    if not pode(request.user, 'entregas.ver'):
+        c = getattr(request.user, 'cliente', None)
+        if c is None or p.status != PaginaRecibo.ANEXADA or p.pedido.cliente_id != c.pk or qual != 'arquivo':
+            raise Http404
+    campo = p.imagem if qual == 'imagem' else p.arquivo
+    if not campo:
+        raise Http404
+    tipo = 'application/pdf' if campo.name.lower().endswith('.pdf') else 'image/jpeg'
+    return FileResponse(campo.open('rb'), content_type=tipo)
+
+
+# ─── Equipe: lotes de recibos assinados ──────────────────────────────────────
+
+@requer('entregas.ver')
+def lotes(request):
+    from . import escaneados
+    from .models import LoteRecibos
+    if request.method == 'POST':
+        if not pode(request.user, 'entregas.gerir'):
+            raise Http404
+        arquivos = request.FILES.getlist('arquivos')
+        if not arquivos:
+            messages.error(request, 'Escolha o PDF do scanner ou as fotos.')
+            return redirect('entregas_lotes')
+        ultimo = None
+        for f in arquivos:
+            try:
+                ultimo, novo = escaneados.receber(f.name, f.read(), request.user)
+                messages.success(request, f'{f.name}: {ultimo.paginas} página(s).' if novo else
+                                 f'{f.name}: este arquivo já tinha sido enviado.')
+            except ValidationError as erro:
+                _erros(request, erro)
+        if ultimo and len(arquivos) == 1:
+            return redirect('entregas_lote', ultimo.pk)
+        return redirect('entregas_lotes')
+    from django.db.models import Count, Q
+    from .models import PaginaRecibo
+    lista = LoteRecibos.objects.annotate(
+        pendentes=Count('paginas_do_lote', filter=Q(paginas_do_lote__status=PaginaRecibo.PENDENTE))).select_related('enviado_por')[:100]
+    return render(request, 'entregas/lotes.html', {**AREA, 'lista': lista, 'gerir': pode(request.user, 'entregas.gerir')})
+
+
+@requer('entregas.ver')
+def lote(request, lote_id):
+    from . import escaneados
+    from .models import LoteRecibos, PaginaRecibo
+    l = get_object_or_404(LoteRecibos, pk=lote_id)
+    if request.method == 'POST':
+        if not pode(request.user, 'entregas.gerir'):
+            raise Http404
+        acao, feitas = request.POST.get('acao'), 0
+        for pg in l.paginas_do_lote.all():
+            try:
+                if acao == 'anexar' and pg.status == PaginaRecibo.PENDENTE:
+                    codigo = (request.POST.get(f'codigo_{pg.pk}') or '').strip()
+                    pedido = Pedido.objects.filter(pk=request.POST.get(f'pedido_{pg.pk}') or 0).first()
+                    if codigo or pedido:
+                        escaneados.anexar(pg, request.user, codigo=codigo, pedido=None if codigo else pedido)
+                        feitas += 1
+                elif acao == f'descartar_{pg.pk}':
+                    escaneados.descartar(pg, request.user, request.POST.get(f'motivo_{pg.pk}'))
+                    feitas += 1
+                elif acao == f'desfazer_{pg.pk}':
+                    escaneados.desfazer(pg, request.user)
+                    feitas += 1
+            except ValidationError as erro:
+                _erros(request, erro)
+        if feitas:
+            messages.success(request, f'{feitas} página(s) atualizada(s).')
+        return redirect('entregas_lote', l.pk)
+    paginas = list(l.paginas_do_lote.select_related('pedido__cliente', 'decidido_por'))
+    return render(request, 'entregas/lote.html', {
+        **AREA, 'l': l, 'paginas': paginas, 'gerir': pode(request.user, 'entregas.gerir'),
+        'pedidos': escaneados.pedidos_para_escolher() if any(p.status == PaginaRecibo.PENDENTE for p in paginas) else []})
+
+
+@requer('entregas.ver')
+def lote_original(request, lote_id):
+    from .models import LoteRecibos
+    l = get_object_or_404(LoteRecibos, pk=lote_id)
+    tipo = 'application/pdf' if l.nome_original.lower().endswith('.pdf') else 'image/jpeg'
+    return FileResponse(l.arquivo.open('rb'), content_type=tipo)

@@ -4,7 +4,9 @@ from decimal import Decimal as D
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+import tempfile
+
+from django.test import TestCase, override_settings
 
 from pedidos import servicos as pedidos
 from pedidos.models import Chamada, Cliente, ClienteProduto, Contrato, ItemPedido, MembroEquipe, Pedido, Produto
@@ -14,6 +16,7 @@ from . import qr, servicos
 from .models import EntregaEscola, Ocorrencia, Rota, Viagem
 
 
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix='entregas-teste-'))
 class Base(TestCase):
     def setUp(self):
         self.alface = Produto.objects.create(nome='Alface')
@@ -165,3 +168,102 @@ class TelasTests(Base):
         from pedidos.guias import gerar_guias_pdf
         pdf = gerar_guias_pdf([self.pedidos[self.escolas[0].pk]])
         self.assertTrue(pdf.startswith(b'%PDF'))
+
+
+def _pdf_escaneado(paginas=2):
+    """PDF como o do scanner: cada página é uma imagem."""
+    import io
+    from PIL import Image
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    saida = io.BytesIO()
+    c = canvas.Canvas(saida, pagesize=A4)
+    for n in range(paginas):
+        img = Image.new('RGB', (850, 1200), (255, 255, 255 - n * 40))
+        c.drawImage(ImageReader(img), 0, 0, width=A4[0], height=A4[1])
+        c.showPage()
+    c.save()
+    return saida.getvalue()
+
+
+class RecibosEscaneadosTests(Base):
+    def test_lote_separa_paginas_e_anexa_pelo_qr_ou_a_mao(self):
+        from . import escaneados
+        from .models import PaginaRecibo
+        conteudo = _pdf_escaneado(3)
+        lote, novo = escaneados.receber('scanner.pdf', conteudo, self.equipe)
+        self.assertEqual((novo, lote.paginas), (True, 3))
+        self.assertEqual(escaneados.receber('outro-nome.pdf', conteudo, self.equipe), (lote, False), 'mesmo arquivo')
+        p1, p2, p3 = lote.paginas_do_lote.all()
+        self.assertTrue(p1.arquivo.name.endswith('.pdf') and p1.imagem.name.endswith('.jpg'))
+        pedido = self.pedidos[self.escolas[0].pk]
+        with self.assertRaisesMessage(ValidationError, 'não é um código válido'):
+            escaneados.anexar(p1, self.equipe, codigo=f'E{pedido.pk}-0000000000')
+        escaneados.anexar(p1, self.equipe, codigo=qr.endereco(pedido))
+        p1.refresh_from_db()
+        self.assertEqual((p1.pedido, p1.como, p1.status), (pedido, 'qr', PaginaRecibo.ANEXADA))
+        escaneados.anexar(p2, self.equipe, pedido=self.pedidos[self.escolas[2].pk])
+        with self.assertRaisesMessage(ValidationError, 'Diga por que'):
+            escaneados.descartar(p3, self.equipe, '')
+        escaneados.descartar(p3, self.equipe, 'página em branco')
+        foto, _ = escaneados.receber('foto.jpg', p1.imagem.open('rb').read(), self.equipe)
+        self.assertEqual(foto.paginas, 1)
+
+    def test_escola_ve_so_o_que_e_dela(self):
+        from . import escaneados
+        lote, _ = escaneados.receber('scanner.pdf', _pdf_escaneado(2), self.equipe)
+        p1, p2 = lote.paginas_do_lote.all()
+        escaneados.anexar(p1, self.equipe, pedido=self.pedidos[self.escolas[0].pk])
+        self.client.force_login(self.escolas[0].user)
+        self.assertEqual(self.client.get(f'/entregas/recibo-assinado/{p1.pk}/').status_code, 200)
+        self.assertEqual(self.client.get(f'/entregas/recibo-assinado/{p2.pk}/').status_code, 404, 'não anexada')
+        self.assertEqual(self.client.get(f'/entregas/recibo-assinado/{p1.pk}/imagem/').status_code, 404)
+        self.client.force_login(self.escolas[2].user)
+        self.assertEqual(self.client.get(f'/entregas/recibo-assinado/{p1.pk}/').status_code, 404, 'de outra escola')
+        pedido_alheio = self.pedidos[self.escolas[0].pk]
+        self.assertEqual(self.client.get(f'/entregas/escola/guia/{pedido_alheio.pk}/').status_code, 404)
+
+    def test_telas_da_equipe(self):
+        from . import escaneados
+        lote, _ = escaneados.receber('scanner.pdf', _pdf_escaneado(1), self.equipe)
+        self.client.force_login(self.equipe)
+        self.assertContains(self.client.get(f'/entregas/equipe/recibos-assinados/{lote.pk}/'), 'Lendo o QR')
+        pg = lote.paginas_do_lote.get()
+        pedido = self.pedidos[self.escolas[2].pk]
+        r = self.client.post(f'/entregas/equipe/recibos-assinados/{lote.pk}/',
+                             {'acao': 'anexar', f'codigo_{pg.pk}': qr.codigo(pedido)})
+        self.assertEqual(r.status_code, 302)
+        pg.refresh_from_db()
+        self.assertEqual(pg.pedido, pedido)
+        self.assertEqual(self.client.get(f'/entregas/equipe/recibos-assinados/{lote.pk}/original/').status_code, 200)
+        self.assertEqual(self.client.get('/entregas/equipe/recibos-assinados/').status_code, 200)
+
+
+class ExtratoEscolaTests(Base):
+    def test_extrato_com_entrega_nota_recibo_e_ocorrencia(self):
+        from fiscal.models import PRODUCAO, SAIDA, Nota, Participante, RegraFiscal
+        from . import escaneados
+        v = servicos.abrir_viagem(self.rota, ENTREGA)
+        e2 = v.entregas.get(pedido=self.pedidos[self.escolas[2].pk])
+        servicos.confirmar(e2, self.ze.user, codigo=qr.codigo(e2.pedido), entregue=True,
+                           quantidades={str(self.tomate.pk): '4'}, ocorrencias=[], gps='ok', latitude='-29.9',
+                           longitude='-50.9')
+        escola = self.escolas[2]
+        part = Participante.objects.create(nome=escola.nome, documento='92941681000100', logradouro='R', bairro='C',
+                                           codigo_municipio='4309209', municipio='Gravataí', cep='94000000')
+        nota = Nota.objects.create(tipo=SAIDA, regra=RegraFiscal.objects.get(tipo=SAIDA), participante=part,
+                                   ambiente=PRODUCAO, serie=1, numero=321, status=Nota.AUTORIZADA, pedido=e2.pedido,
+                                   valor_total=D('45'), xml_autorizado='<nfeProc/>')
+        lote, _ = escaneados.receber('s.pdf', _pdf_escaneado(1), self.equipe)
+        escaneados.anexar(lote.paginas_do_lote.get(), self.equipe, pedido=e2.pedido)
+        self.client.force_login(escola.user)
+        r = self.client.get('/entregas/escola/documentos/?de=2026-10-01&ate=2026-10-31')
+        self.assertContains(r, 'NF-e 321')
+        self.assertContains(r, 'Recibo assinado')
+        self.assertContains(r, 'Falta de produto')
+        r = self.client.get('/entregas/escola/documentos/?de=2026-10-01&ate=2026-10-31&pdf=1')
+        self.assertEqual(r['Content-Type'], 'application/pdf')
+        self.assertEqual(self.client.get(f'/entregas/escola/nota/{nota.pk}/xml/').content, b'<nfeProc/>')
+        self.client.force_login(self.escolas[0].user)
+        self.assertEqual(self.client.get(f'/entregas/escola/nota/{nota.pk}/xml/').status_code, 404, 'nota de outra escola')

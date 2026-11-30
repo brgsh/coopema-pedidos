@@ -196,3 +196,55 @@ class PagamentoEntregador(models.Model):
 
     def __str__(self):
         return f'{self.entregador} {self.data:%d/%m/%Y} R$ {self.valor}'
+
+
+class LoteRecibos(models.Model):
+    """PDF do scanner (ou fotos do celular) com guias de entrega assinadas. O original fica guardado como veio."""
+
+    arquivo = models.FileField(upload_to='recibos_assinados/lotes/%Y/%m/')
+    nome_original = models.CharField(max_length=200)
+    hash = models.CharField('SHA-256', max_length=64, unique=True)
+    paginas = models.PositiveIntegerField(default=0)
+    enviado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    enviado_em = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Lote de recibos escaneados'
+        verbose_name_plural = 'Lotes de recibos escaneados'
+        ordering = ['-enviado_em']
+
+    def __str__(self):
+        return f'{self.nome_original} ({self.paginas} pág.)'
+
+
+class PaginaRecibo(models.Model):
+    """Uma página (guia assinada) do lote. Anexada ao pedido pelo QR lido ou escolhida à mão; o papel fica arquivado."""
+
+    PENDENTE, ANEXADA, DESCARTADA = 'pendente', 'anexada', 'descartada'
+    STATUS = [(PENDENTE, 'A identificar'), (ANEXADA, 'Anexada ao pedido'), (DESCARTADA, 'Descartada')]
+    QR, MANUAL = 'qr', 'manual'
+
+    lote = models.ForeignKey(LoteRecibos, on_delete=models.PROTECT, related_name='paginas_do_lote')
+    numero = models.PositiveIntegerField('página')
+    arquivo = models.FileField('página (PDF ou imagem)', upload_to='recibos_assinados/paginas/%Y/%m/')
+    imagem = models.FileField('imagem para leitura', upload_to='recibos_assinados/imagens/%Y/%m/', blank=True)
+    pedido = models.ForeignKey('pedidos.Pedido', on_delete=models.PROTECT, null=True, blank=True,
+                               related_name='recibos_assinados')
+    codigo = models.CharField('QR lido', max_length=40, blank=True)
+    como = models.CharField(max_length=8, choices=[(QR, 'Pelo QR'), (MANUAL, 'Escolhido à mão')], blank=True)
+    status = models.CharField(max_length=12, choices=STATUS, default=PENDENTE)
+    decidido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name='+')
+    decidido_em = models.DateTimeField(null=True, blank=True)
+    observacao = models.CharField('observação', max_length=200, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Recibo assinado (página)'
+        verbose_name_plural = 'Recibos assinados (páginas)'
+        ordering = ['lote', 'numero']
+        constraints = [models.UniqueConstraint(fields=['lote', 'numero'], name='pagina_unica_no_lote')]
+
+    def __str__(self):
+        return f'{self.lote.nome_original} p.{self.numero}'

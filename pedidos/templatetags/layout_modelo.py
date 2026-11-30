@@ -23,7 +23,7 @@ def navegacao_modelo(context):
  elif profile=='entregador':
   add('Entregas','Minhas rotas','entregas_inicio','entregas',name in ('entregas_inicio','entregas_viagem'));add('Entregas','Meu extrato','entregas_meu_extrato','financeiro',name=='entregas_meu_extrato')
  else:
-  add('Pedidos e entregas','Fazer pedido','painel','pedidos',name=='painel');add('Pedidos e entregas','Meus pedidos','historico','documentos',name=='historico');add('Pedidos e entregas','Ocorrências das entregas','entregas_escola','documentos',name=='entregas_escola')
+  add('Pedidos e entregas','Fazer pedido','painel','pedidos',name=='painel');add('Pedidos e entregas','Meus pedidos','historico','documentos',name=='historico');add('Pedidos e entregas','Ocorrências das entregas','entregas_escola','documentos',name=='entregas_escola');add('Pedidos e entregas','Extrato e documentos','entregas_escola_documentos','financeiro',name=='entregas_escola_documentos')
  mobile=[items[0],*items[1:3],{'titulo':'Menu','href':'#menu','icone':'menu'}]
  return {'grupos':[{'titulo':title,'itens':rows} for title,rows in groups.items()],'mobile':mobile}
 

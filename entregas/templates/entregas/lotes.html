@@ -1,0 +1,14 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Recibos assinados{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Recibos assinados</h1><p>Envie o PDF do scanner com as guias de entrega assinadas (ou fotos do celular). Cada página é ligada ao pedido pelo QR da guia; a que não tiver QR legível você escolhe à mão. O arquivo original fica guardado como veio; o papel continua arquivado.</p></div></div>
+{% include 'entregas/_abas.html' with aba='lotes' %}
+{% if gerir %}<form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:1rem;">{% csrf_token %}
+  <input type="file" name="arquivos" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple required>
+  <button class="btn btn-primary">Enviar</button>
+  <p class="discreto">Scanner: 200 a 300 dpi, PDF com várias páginas. Foto: de frente, com a guia inteira e o QR nítido.</p>
+</form>{% endif %}
+<div class="tabela"><table><thead><tr><th>Arquivo</th><th>Páginas</th><th>A identificar</th><th>Enviado</th><th></th></tr></thead><tbody>
+{% for l in lista %}<tr><td>{{ l.nome_original }}</td><td>{{ l.paginas }}</td><td>{% if l.pendentes %}<strong class="texto-perigo">{{ l.pendentes }}</strong>{% else %}—{% endif %}</td><td>{{ l.enviado_em|date:"d/m/Y H:i" }} · {{ l.enviado_por }}</td><td><a href="{% url 'entregas_lote' l.pk %}">Abrir</a></td></tr>
+{% empty %}<tr><td colspan="5" class="vazio">Nenhum lote enviado.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

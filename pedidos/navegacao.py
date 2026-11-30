@@ -30,7 +30,7 @@ def menu(user,request=None):
  inicio=[item('Minha rotina','/app/','inicio')]
  if pode(user,'gerencial.ver'):inicio.append(item('Gestão e pendências','/app/gestao/','gestao'))
  grupo('Início',inicio)
- pedidos=permitidos([('Pedidos das escolas','/app/pedidos/equipe/','pedidos','pedidos'),('Entregas do Estado','/entregas/equipe/','entregas.ver','entregas'),('Fornecimentos','/app/fornecimentos/distribuir/','fornecimentos.ver','entregas'),('Recibos de entrega','/app/recibos/','recibos.ver','documentos')])
+ pedidos=permitidos([('Pedidos das escolas','/app/pedidos/equipe/','pedidos','pedidos'),('Entregas do Estado','/entregas/equipe/','entregas.ver','entregas'),('Frete da SMED','/frete-smed/','recibos.ver','entregas'),('Fornecimentos','/app/fornecimentos/distribuir/','fornecimentos.ver','entregas'),('Recibos de entrega','/app/recibos/','recibos.ver','documentos')])
  if escola is not None and not user.is_staff:pedidos=[item('Fazer pedido','/app/pedidos/escola/','pedidos'),item('Meus pedidos','/app/pedidos/escola/historico/','documentos'),item('Ocorrências das entregas','/entregas/escola/','documentos'),item('Extrato e documentos','/entregas/escola/documentos/','financeiro')]
  if p=='entregador':pedidos=[item('Minhas rotas','/entregas/','entregas'),item('Meu extrato','/entregas/meu-extrato/','financeiro')]
  if co is not None and not pode(user,'fornecimentos.ver'):pedidos.append(item('Fornecimentos','/app/fornecimentos/portal/','entregas'))

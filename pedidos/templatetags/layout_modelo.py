@@ -2,6 +2,10 @@
 from django import template
 from django.urls import reverse
 register=template.Library()
+def route_name_is_frete(name):
+ return str(name or '').startswith('frete_')
+
+
 @register.simple_tag(takes_context=True)
 def navegacao_modelo(context):
  request=context.get('request');user=getattr(request,'user',None)
@@ -18,6 +22,7 @@ def navegacao_modelo(context):
    ('Pedidos e entregas','Painel','admin_painel','pedidos','pedidos','pedidos'),('Início','Visão geral','visao_geral','gerencial.ver','gestao','gerencial'),('Pedidos e entregas','Fornecimentos','distribuir','fornecimentos.ver','entregas','fornecimentos'),('Pedidos e entregas','Recibos','recibos','recibos.ver','recibos','recibos'),('Fiscal e financeiro','Financeiro','financeiro','financeiro.ver','financeiro','financeiro'),('Fiscal e financeiro','Notas fiscais','fiscal_notas','fiscal.ver','documentos','fiscal'),('Cooperativa','Atas e assembleias','encontros','assembleias.ver','assembleias','assembleias'),('Cooperativa','Atendimento'+badge('novidades_atendimento'),'solicitacoes','atendimento.ver','atendimento','atendimento'),('Cooperativa','Cooperados','cooperados_lista','cooperados.ver','cooperados','cooperados'),('Campo e máquinas','Caderno de campo','caderno','caderno.ver','caderno','caderno'),('Campo e máquinas','Trator'+badge('trator_novidades'),'trator','trator.ver','trator','trator'),('Administração','Cadastros','clientes_lista','pedidos','cadastro','cadastros'),('Administração','Auditoria','auditoria','auditoria','auditoria','auditoria')]:
    if perm in perms:add(group,title,route,icon,key==area or route==name)
   if 'entregas.ver' in perms:add('Pedidos e entregas','Entregas do Estado','entregas_acompanhar','entregas',area=='entregas')
+  if 'recibos.ver' in perms:add('Pedidos e entregas','Frete da SMED','frete_romaneio','entregas',route_name_is_frete(name))
  elif profile=='cooperado':
   for title,route,icon in [('Pedidos','meus_fornecimentos','pedidos'),('Notas fiscais','minhas_notas','documentos'),('Extrato','meu_extrato','financeiro'),('Solicitações'+badge('novas_respostas'),'minhas_solicitacoes','atendimento'),('Caderno de campo','meu_caderno','caderno'),('Trator'+badge('trator_novidades'),'meus_servicos','trator'),('Avisos'+badge('avisos_a_confirmar'),'meus_avisos','documentos'),('Meu cadastro','meu_cadastro','cooperados')]:add('Minha rotina',title,route,icon,route==name)
  elif profile=='entregador':

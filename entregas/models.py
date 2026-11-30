@@ -254,3 +254,115 @@ class PaginaRecibo(models.Model):
 
     def __str__(self):
         return f'{self.lote.nome_original} p.{self.numero}'
+
+
+# ─── Frete da SMED: transportadora terceirizada, cobrada por kg entregue ─────
+
+class Transportadora(models.Model):
+    """Empresa que faz as rotas da SMED (frete terceirizado, cobrado por kg entregue)."""
+
+    nome = models.CharField(max_length=150)
+    documento = models.CharField('CNPJ/CPF', max_length=20, blank=True)
+    email = models.EmailField('e-mail (recebe recibos e romaneios)', blank=True)
+    telefone = models.CharField(max_length=30, blank=True)
+    rede = models.ForeignKey('recibos.Rede', on_delete=models.PROTECT, related_name='transportadoras')
+    ativa = models.BooleanField(default=True)
+    observacoes = models.TextField('observações', blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Transportadora'
+        verbose_name_plural = 'Transportadoras'
+        ordering = ['nome']
+
+    def __str__(self):
+        return self.nome
+
+
+class PrecoFrete(models.Model):
+    transportadora = models.ForeignKey(Transportadora, on_delete=models.PROTECT, related_name='precos')
+    preco_kg = models.DecimalField('R$ por kg entregue', max_digits=10, decimal_places=4,
+                                   validators=[MinValueValidator(ZERO)])
+    inicio = models.DateField('vale a partir de')
+    fim = models.DateField('até', null=True, blank=True)
+    fonte = models.CharField('contrato/proposta', max_length=200, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Preço do frete por kg'
+        verbose_name_plural = 'Preços do frete por kg'
+        ordering = ['-inicio']
+
+    def __str__(self):
+        return f'{self.transportadora}: R$ {self.preco_kg}/kg desde {self.inicio:%d/%m/%Y}'
+
+
+class PesoProduto(models.Model):
+    """Peso de uma unidade do produto (maço, unidade, dúzia...) segundo o termo de referência da SMED."""
+
+    rede = models.ForeignKey('recibos.Rede', on_delete=models.PROTECT, related_name='pesos_de_produto')
+    produto = models.ForeignKey('pedidos.Produto', on_delete=models.PROTECT, related_name='+')
+    unidade = models.CharField('unidade (como no recibo)', max_length=10, help_text='Ex.: UN, MC, DZ.')
+    kg_por_unidade = models.DecimalField('kg por unidade', max_digits=10, decimal_places=4,
+                                         validators=[MinValueValidator(Decimal('0.0001'))])
+    fonte = models.CharField('item do termo de referência', max_length=200, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Peso do produto (termo de referência)'
+        verbose_name_plural = 'Pesos dos produtos (termo de referência)'
+        ordering = ['produto__nome']
+        constraints = [models.UniqueConstraint(fields=['rede', 'produto', 'unidade'], name='peso_unico')]
+
+    def __str__(self):
+        return f'{self.produto} ({self.unidade}) = {self.kg_por_unidade} kg'
+
+
+class ApuracaoFrete(models.Model):
+    """Fechamento do frete de um período: kg entregues por rota × R$/kg, mais os ajustes acertados com a empresa."""
+
+    transportadora = models.ForeignKey(Transportadora, on_delete=models.PROTECT, related_name='apuracoes')
+    inicio = models.DateField()
+    fim = models.DateField()
+    kg = models.DecimalField(max_digits=12, decimal_places=3)
+    preco_kg = models.DecimalField(max_digits=10, decimal_places=4)
+    valor_kg = models.DecimalField('valor pelos kg', max_digits=12, decimal_places=2)
+    ajustes = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    valor = models.DecimalField('valor a pagar', max_digits=12, decimal_places=2)
+    detalhe = models.JSONField(default=dict)
+    fechada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    fechada_em = models.DateTimeField(auto_now_add=True)
+    cancelada_em = models.DateTimeField(null=True, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Apuração do frete'
+        verbose_name_plural = 'Apurações do frete'
+        ordering = ['-inicio']
+
+    def __str__(self):
+        return f'{self.transportadora} {self.inicio:%d/%m} a {self.fim:%d/%m/%Y}: R$ {self.valor}'
+
+
+class AjusteFrete(models.Model):
+    """Ocorrência da SMED acertada entre a cooperativa e a transportadora: kg ou valor a mais (+) ou a menos (−)."""
+
+    transportadora = models.ForeignKey(Transportadora, on_delete=models.PROTECT, related_name='ajustes')
+    data = models.DateField('data da entrega')
+    rota = models.PositiveSmallIntegerField('rota', null=True, blank=True)
+    kg = models.DecimalField('kg (+/−)', max_digits=10, decimal_places=3, null=True, blank=True)
+    valor = models.DecimalField('R$ (+/−)', max_digits=10, decimal_places=2, null=True, blank=True)
+    motivo = models.CharField(max_length=300)
+    apuracao = models.ForeignKey(ApuracaoFrete, on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name='ajustes_incluidos')
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    registrado_em = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Ajuste do frete'
+        verbose_name_plural = 'Ajustes do frete'
+        ordering = ['data', 'pk']
+
+    def __str__(self):
+        return f'{self.data:%d/%m} rota {self.rota or "—"}: {self.motivo}'

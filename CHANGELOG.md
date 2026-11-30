@@ -5,6 +5,17 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): frete da SMED por kg entregue (transportadora terceirizada)
+- Recibos → "Frete e romaneio" (/frete-smed/): por data, o romaneio de cada rota (escolas na ordem do roteiro, nº do
+  recibo, kg por escola e total por produto para carregar) e o pacote para a transportadora (ZIP com, por rota, os
+  recibos para imprimir e o romaneio); envio por e-mail para a transportadora. Só entregas com recibo emitido.
+- kg: produto em KG conta a quantidade; nas demais unidades (UN, MC...), quantidade × kg por unidade do termo de
+  referência da SMED, cadastrado em "Transportadora, preço e pesos" (produto sem peso aparece e impede fechar).
+- Apuração por período: kg por rota × R$/kg vigente + ajustes acertados com a transportadora (kg ou R$, + ou −,
+  com motivo: as ocorrências da SMED). Fechar grava a apuração e lança a conta a pagar no financeiro ("Transporte e
+  fretes", origem frete_smed); cancelar (se ainda não paga) desfaz e reabre os ajustes. Não fecha período já apurado.
+- Recibo com problema de integridade não entra no pacote: a rota leva um aviso.
+
 ### Novo (não publicado): suplentes do Conselho Fiscal e parentesco nos conselhos
 - Tela "Conselhos e parentesco" (/conselhos/, no menu Cooperativa): composição do Conselho de Administração, titulares
   e os 3 suplentes do Conselho Fiscal (Lei 5.764/71, art. 56), com mandato (padrão 1 ano), "assumiu como titular" e

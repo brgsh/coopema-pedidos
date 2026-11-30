@@ -1,0 +1,25 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Frete SMED: cadastros{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Frete da SMED</h1><p>A transportadora das rotas da SMED, o preço por kg (com vigência) e o peso de cada produto vendido por unidade, maço etc., conforme o termo de referência da SMED. Produto vendido em KG não precisa de peso.</p></div></div>
+{% include 'entregas/_frete_abas.html' %}
+<div class="card" style="margin-bottom:1rem;"><h3>Transportadora</h3>
+{% if editar %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="transportadora"><input type="hidden" name="id" value="{{ t.pk|default:'' }}">
+  <label>Nome <input name="nome" value="{{ t.nome|default:'' }}" required maxlength="150"></label> <label>CNPJ <input name="documento" value="{{ t.documento|default:'' }}"></label>
+  <label>E-mail <input type="email" name="email" value="{{ t.email|default:'' }}"></label> <label>Telefone <input name="telefone" value="{{ t.telefone|default:'' }}"></label>
+  <label>Observações <input name="observacoes" value="{{ t.observacoes|default:'' }}"></label>
+  <button class="btn btn-primary">{% if t %}Salvar{% else %}Cadastrar{% endif %}</button></form>
+{% else %}<p>{{ t|default:"Não cadastrada." }} {{ t.email|default:'' }}</p>{% endif %}</div>
+{% if t %}
+<div class="card" style="margin-bottom:1rem;"><h3>Preço por kg</h3>
+<ul>{% for p in precos %}<li>R$ {{ p.preco_kg }}/kg de {{ p.inicio|date:"d/m/Y" }}{% if p.fim %} a {{ p.fim|date:"d/m/Y" }}{% else %} em diante{% endif %}{% if p.fonte %} — {{ p.fonte }}{% endif %}</li>{% empty %}<li class="discreto">Nenhum.</li>{% endfor %}</ul>
+{% if editar %}<form method="post" class="filtros">{% csrf_token %}<input type="hidden" name="acao" value="preco"><input type="hidden" name="t" value="{{ t.pk }}"><input name="preco_kg" placeholder="R$ por kg" inputmode="decimal" required style="max-width:8rem"><label>desde <input type="date" name="inicio" required></label><input name="fonte" placeholder="Contrato/proposta" maxlength="200"><button class="btn btn-secondary">Cadastrar preço</button></form>{% endif %}</div>
+<div class="card"><h3>Peso por unidade (termo de referência da SMED)</h3>
+<div class="tabela"><table><thead><tr><th>Produto</th><th>Unidade</th><th class="num">kg por unidade</th><th>Item do termo</th><th></th></tr></thead><tbody>
+{% for p in pesos %}<tr><td>{{ p.produto }}</td><td>{{ p.unidade }}</td><td class="num">{{ p.kg_por_unidade }}</td><td>{{ p.fonte }}</td><td>{% if editar %}<form method="post">{% csrf_token %}<input type="hidden" name="t" value="{{ t.pk }}"><input type="hidden" name="peso" value="{{ p.pk }}"><button class="btn btn-secondary btn-sm" name="acao" value="tirar_peso">Remover</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="vazio">Nenhum peso cadastrado.</td></tr>{% endfor %}</tbody></table></div>
+{% if editar %}<form method="post" class="filtros">{% csrf_token %}<input type="hidden" name="acao" value="peso"><input type="hidden" name="t" value="{{ t.pk }}">
+  <select name="produto" required aria-label="Produto"><option value="">Produto</option>{% for p in produtos %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select>
+  <input name="unidade" placeholder="Unidade (UN, MC…)" required style="max-width:8rem"><input name="kg" placeholder="kg por unidade" inputmode="decimal" required style="max-width:8rem"><input name="fonte" placeholder="Item do termo" maxlength="200"><button class="btn btn-secondary">Salvar peso</button></form>{% endif %}</div>
+{% endif %}
+{% endblock %}

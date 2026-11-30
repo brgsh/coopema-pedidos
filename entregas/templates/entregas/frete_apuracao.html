@@ -1,0 +1,31 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Apuração do frete{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Frete da SMED</h1><p>kg entregues por rota no período × R$ por kg, mais os ajustes acertados com a transportadora (ocorrências da SMED). Fechar gera a conta a pagar no financeiro.</p></div></div>
+{% include 'entregas/_frete_abas.html' %}
+{% if t %}
+<form method="get" class="filtros"><input type="hidden" name="t" value="{{ t.pk }}"><label>de <input type="date" name="de" value="{{ inicio|date:'Y-m-d' }}"></label><label>até <input type="date" name="ate" value="{{ fim|date:'Y-m-d' }}"></label><button class="btn btn-secondary">Apurar</button></form>
+{% for x in a.avisos %}<div class="aviso aviso-atencao">{{ x }}</div>{% endfor %}
+{% if a.sem_peso %}<div class="aviso aviso-perigo">Sem peso no termo de referência: {{ a.sem_peso|join:", " }}. <a href="{% url 'frete_cadastros' %}?t={{ t.pk }}">Cadastrar</a> antes de fechar.</div>{% endif %}
+<div class="tabela"><table><thead><tr><th>Rota</th><th>Entregas</th><th>Dias</th><th class="num">kg</th></tr></thead><tbody>
+{% for numero, r in a.por_rota.items %}<tr><td>{{ numero|default:"sem rota" }}</td><td>{{ r.entregas }}</td><td>{{ r.datas|length }}</td><td class="num">{{ r.kg|floatformat:"-3" }}</td></tr>{% empty %}<tr><td colspan="4" class="vazio">Nada no período.</td></tr>{% endfor %}
+<tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>{{ a.kg|floatformat:"-3" }} kg</strong></td></tr></tbody></table></div>
+<p>{% if a.preco %}R$ {{ a.preco.preco_kg }}/kg → <strong>{{ a.valor_kg|reais }}</strong>{% endif %}{% if a.ajuste_valor %} · ajustes em R$: {{ a.ajuste_valor|reais }}{% endif %} · <strong>a pagar: {{ a.valor|reais }}</strong></p>
+<h2 class="secao">Ajustes do período (ocorrências acertadas com a transportadora)</h2>
+<div class="tabela"><table><thead><tr><th>Data</th><th>Rota</th><th class="num">kg</th><th class="num">R$</th><th>Motivo</th><th></th></tr></thead><tbody>
+{% for j in a.ajustes %}<tr><td>{{ j.data|date:"d/m/Y" }}</td><td>{{ j.rota|default:"—" }}</td><td class="num">{{ j.kg|default:"" }}</td><td class="num">{{ j.valor|default:"" }}</td><td>{{ j.motivo }} <span class="discreto">({{ j.registrado_por }})</span></td><td>{% if preparar %}<form method="post">{% csrf_token %}<input type="hidden" name="t" value="{{ t.pk }}"><input type="hidden" name="de" value="{{ inicio|date:'Y-m-d' }}"><input type="hidden" name="ate" value="{{ fim|date:'Y-m-d' }}"><input type="hidden" name="ajuste" value="{{ j.pk }}"><button class="btn btn-secondary btn-sm" name="acao" value="tirar_ajuste">Remover</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="vazio">Nenhum ajuste.</td></tr>{% endfor %}</tbody></table></div>
+{% if preparar %}<form method="post" class="filtros">{% csrf_token %}<input type="hidden" name="acao" value="ajuste"><input type="hidden" name="t" value="{{ t.pk }}"><input type="hidden" name="de" value="{{ inicio|date:'Y-m-d' }}"><input type="hidden" name="ate" value="{{ fim|date:'Y-m-d' }}">
+  <input type="date" name="data_ajuste" value="{{ fim|date:'Y-m-d' }}" aria-label="Data"><input name="rota" placeholder="Rota" style="max-width:5rem" inputmode="numeric"><input name="kg" placeholder="kg (+/−)" style="max-width:7rem" inputmode="decimal"><input name="valor" placeholder="R$ (+/−)" style="max-width:7rem" inputmode="decimal"><input name="motivo" placeholder="Motivo acertado" maxlength="300" required><button class="btn btn-secondary">Registrar ajuste</button></form>{% endif %}
+{% if pagar %}<form method="post">{% csrf_token %}<input type="hidden" name="t" value="{{ t.pk }}"><input type="hidden" name="de" value="{{ inicio|date:'Y-m-d' }}"><input type="hidden" name="ate" value="{{ fim|date:'Y-m-d' }}">
+  <button class="btn btn-primary" name="acao" value="fechar" {% if not a.pode_fechar %}disabled{% endif %} onclick="return confirm('Fechar a apuração de {{ inicio|date:"d/m" }} a {{ fim|date:"d/m/Y" }} ({{ a.valor|reais }})?')">Fechar a apuração e lançar no financeiro</button></form>{% endif %}
+<h2 class="secao">Apurações fechadas</h2>
+<div class="tabela"><table><thead><tr><th>Período</th><th class="num">kg</th><th class="num">R$/kg</th><th class="num">Ajustes</th><th class="num">Valor</th><th>Financeiro</th><th></th></tr></thead><tbody>
+{% for ap in fechadas %}<tr {% if ap.cancelada_em %}class="discreto"{% endif %}><td>{{ ap.inicio|date:"d/m" }} a {{ ap.fim|date:"d/m/Y" }}{% if ap.cancelada_em %} (cancelada){% endif %}</td><td class="num">{{ ap.kg|floatformat:"-3" }}</td><td class="num">{{ ap.preco_kg }}</td><td class="num">{{ ap.ajustes|reais }}</td><td class="num">{{ ap.valor|reais }}</td>
+<td>{% if ap.mov %}{% if ap.mov.data_pagamento %}pago em {{ ap.mov.data_pagamento|date:"d/m/Y" }}{% elif ap.mov.cancelado %}cancelado{% else %}a pagar (<a href="{% url 'lancamento_editar' ap.mov.pk %}">#{{ ap.mov.pk }}</a>){% endif %}{% endif %}</td>
+<td>{% if pagar and not ap.cancelada_em and ap.mov and not ap.mov.data_pagamento %}<form method="post">{% csrf_token %}<input type="hidden" name="t" value="{{ t.pk }}"><input type="hidden" name="apuracao" value="{{ ap.pk }}"><input name="motivo" placeholder="Motivo" required maxlength="200" style="max-width:9rem"><button class="btn btn-secondary btn-sm" name="acao" value="cancelar">Cancelar</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="vazio">Nenhuma.</td></tr>{% endfor %}</tbody></table></div>
+<p class="discreto">O pagamento é feito no financeiro (dar baixa no lançamento, ou conciliar pelo extrato do banco).</p>
+{% endif %}
+{% endblock %}

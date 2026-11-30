@@ -1,0 +1,5 @@
+<nav class="abas" aria-label="Frete da SMED">
+  <a href="{% url 'frete_romaneio' %}{% if t %}?t={{ t.pk }}{% endif %}" {% if aba == 'romaneio' %}class="ativo" aria-current="page"{% endif %}>Romaneio e recibos</a>
+  <a href="{% url 'frete_apuracao' %}{% if t %}?t={{ t.pk }}{% endif %}" {% if aba == 'apuracao' %}class="ativo" aria-current="page"{% endif %}>Apuração do frete</a>
+  <a href="{% url 'frete_cadastros' %}{% if t %}?t={{ t.pk }}{% endif %}" {% if aba == 'cadastros' %}class="ativo" aria-current="page"{% endif %}>Transportadora, preço e pesos</a>
+</nav>

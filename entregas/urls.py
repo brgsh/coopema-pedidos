@@ -1,8 +1,11 @@
 from django.urls import path
 
-from . import views
+from . import views, views_frete
 
 urlpatterns = [
+    path('frete-smed/', views_frete.romaneio, name='frete_romaneio'),
+    path('frete-smed/apuracao/', views_frete.apuracao, name='frete_apuracao'),
+    path('frete-smed/cadastros/', views_frete.cadastros, name='frete_cadastros'),
     path('entregas/', views.inicio, name='entregas_inicio'),
     path('entregas/termo/', views.termo, name='entregas_termo'),
     path('entregas/viagem/<int:viagem_id>/', views.viagem, name='entregas_viagem'),

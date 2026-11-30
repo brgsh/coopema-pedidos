@@ -1,0 +1,18 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Romaneio SMED{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Frete da SMED</h1><p>Recibos e quantidade (kg) por rota para a transportadora. Só entram as entregas com recibo emitido; kg pelo termo de referência da SMED.</p></div></div>
+{% include 'entregas/_frete_abas.html' %}
+{% if not t %}<div class="aviso aviso-atencao">Cadastre a transportadora em "Transportadora, preço e pesos".</div>{% endif %}
+<form method="get" class="filtros">{% if transportadoras|length > 1 %}<select name="t">{% for x in transportadoras %}<option value="{{ x.pk }}" {% if x == t %}selected{% endif %}>{{ x }}</option>{% endfor %}</select>{% elif t %}<input type="hidden" name="t" value="{{ t.pk }}">{% endif %}
+  <input type="date" name="data" value="{{ dia|date:'Y-m-d' }}" aria-label="Data da entrega"><button class="btn btn-secondary">Ver</button>
+  {% if rotas %}<a class="btn btn-secondary" href="?t={{ t.pk }}&data={{ dia|date:'Y-m-d' }}&formato=pdf">Romaneio (PDF)</a>
+  <a class="btn btn-primary" href="?t={{ t.pk }}&data={{ dia|date:'Y-m-d' }}&formato=zip">Baixar pacote para a transportadora (ZIP)</a>{% endif %}</form>
+{% if rotas and preparar and t.email %}<form method="post" class="filtros">{% csrf_token %}<input type="hidden" name="t" value="{{ t.pk }}"><input type="hidden" name="data" value="{{ dia|date:'Y-m-d' }}"><button class="btn btn-secondary" name="acao" value="email" onclick="return confirm('Enviar recibos e romaneio para {{ t.email }}?')">Enviar por e-mail para {{ t.email }}</button></form>{% endif %}
+{% if sem_peso %}<div class="aviso aviso-perigo">Sem peso no termo de referência (contam 0 kg): {{ sem_peso|join:", " }}. <a href="{% url 'frete_cadastros' %}?t={{ t.pk }}">Cadastrar</a>.</div>{% endif %}
+{% if rotas %}<div class="indicadores"><div class="indicador"><div class="valor">{{ rotas|length }}</div><div class="rotulo-ind">rota(s)</div></div><div class="indicador"><div class="valor">{{ total|floatformat:"-3" }} kg</div><div class="rotulo-ind">total do dia</div></div></div>{% endif %}
+{% for r in rotas %}<div class="card" style="margin-bottom:1rem;"><strong>Rota {{ r.rota }}</strong> · {{ r.escolas|length }} escola(s) · <strong>{{ r.kg|floatformat:"-3" }} kg</strong>
+  <div class="tabela"><table><thead><tr><th>#</th><th>Escola</th><th>Modalidade</th><th>Recibo</th><th class="num">kg</th></tr></thead><tbody>
+  {% for e in r.escolas %}<tr><td>{{ forloop.counter }}</td><td>{{ e.escola }}</td><td>{{ e.modalidade }}</td><td>{{ e.recibo|default:"—" }}</td><td class="num">{{ e.kg|floatformat:"-3" }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% empty %}<div class="card vazio">Nenhuma entrega com recibo emitido em {{ dia|date:"d/m/Y" }}.</div>{% endfor %}
+{% endblock %}

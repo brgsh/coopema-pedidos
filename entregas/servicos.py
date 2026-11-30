@@ -243,15 +243,38 @@ def exigir_ciencia(cliente):
 
 
 @transaction.atomic
-def dar_ciencia(cliente, usuario, ocorrencias, resposta=''):
+def dar_ciencia(cliente, usuario, ocorrencias, resposta='', contestar=False):
+    """Ciência = a escola viu (libera o próximo pedido). `contestar`: viu, mas não concorda; precisa dizer por quê, e
+    a contestação vai para a equipe responder."""
+    resposta = (resposta or '').strip()[:300]
+    if contestar and len(resposta) < 10:
+        raise ValidationError('Para contestar, explique o que não está certo (ao menos uma frase).')
     feitas = 0
     for o in Ocorrencia.objects.select_for_update().filter(cliente=cliente, ciencia_em__isnull=True,
                                                           pk__in=[x.pk for x in ocorrencias]):
-        o.ciencia_em, o.ciencia_por, o.resposta = timezone.now(), usuario, (resposta or '').strip()[:300]
+        o.ciencia_em, o.ciencia_por, o.resposta, o.contestada = timezone.now(), usuario, resposta, bool(contestar)
         o._history_user = usuario
         o.save()
         feitas += 1
     return feitas
+
+
+def contestacoes_sem_resposta():
+    return Ocorrencia.objects.filter(contestada=True, respondida_em__isnull=True)
+
+
+@transaction.atomic
+def responder_contestacao(ocorrencia, usuario, texto):
+    texto = (texto or '').strip()
+    if len(texto) < 5:
+        raise ValidationError('Escreva a resposta para a escola.')
+    o = Ocorrencia.objects.select_for_update().get(pk=ocorrencia.pk)
+    if not o.contestada:
+        raise ValidationError('Esta ocorrência não foi contestada.')
+    o.resposta_equipe, o.respondida_em, o.respondida_por = texto[:500], timezone.now(), usuario
+    o._history_user = usuario
+    o.save()
+    return o
 
 
 # ─── Extrato do entregador ───────────────────────────────────────────────────

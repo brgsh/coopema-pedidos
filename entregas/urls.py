@@ -27,4 +27,6 @@ urlpatterns = [
     path('entregas/escola/documentos/', views.escola_documentos, name='entregas_escola_documentos'),
     path('entregas/escola/nota/<int:nota_id>/<slug:formato>/', views.escola_nota, name='entregas_escola_nota'),
     path('entregas/escola/guia/<int:pedido_id>/', views.escola_guia, name='entregas_escola_guia'),
+    path('entregas/escola/prestacao-de-contas/', views.escola_prestacao, name='entregas_escola_prestacao'),
+    path('entregas/equipe/prestacao-de-contas/', views.prestacao_equipe, name='entregas_prestacao'),
 ]

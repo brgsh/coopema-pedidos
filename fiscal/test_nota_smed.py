@@ -74,3 +74,30 @@ class NotaDaSmedTests(Base):
             self.skipTest('base de testes sem nota autorizada com XML')
         with self.assertRaisesMessage(ValidationError, 'EMAIL_HOST'):
             envio.enviar(nota, self.admin, 'escola@exemplo.org')
+
+
+@override_settings(MEDIA_ROOT=MIDIA, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class AvisoEscolaTests(Base):
+    def test_aviso_automatico_so_em_producao_para_escola_e_uma_vez(self):
+        from pedidos.models import Cliente
+        from django.contrib.auth.models import User
+        from .models import Configuracao
+        nota = Nota.objects.filter(status=Nota.AUTORIZADA).exclude(xml_autorizado='').first()
+        if nota is None:
+            self.skipTest('base de testes sem nota autorizada com XML')
+        Nota.objects.filter(pk=nota.pk).update(criado_por=self.admin, importada=False, ambiente=PRODUCAO)
+        self.assertIsNone(envio.avisar_escola(nota.pk), 'destinatário não é escola')
+        cliente = Cliente.objects.create(user=User.objects.create_user('colegio', password='x', email='c@escola.rs.gov.br'),
+                                         nome='Colégio')
+        nota.participante.cliente = cliente
+        nota.participante.email = ''
+        nota.participante.save()
+        self.assertIsNotNone(envio.avisar_escola(nota.pk))
+        self.assertEqual(mail.outbox[-1].to, ['c@escola.rs.gov.br'])
+        self.assertIn('/entregas/escola/documentos/', mail.outbox[-1].body)
+        self.assertIsNone(envio.avisar_escola(nota.pk), 'só uma vez')
+        cfg = Configuracao.atual()
+        cfg.avisar_escola_por_email = False
+        cfg.save()
+        nota.envios.all().delete()
+        self.assertIsNone(envio.avisar_escola(nota.pk), 'desligado na configuração')

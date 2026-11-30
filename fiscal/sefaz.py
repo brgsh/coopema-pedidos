@@ -291,6 +291,9 @@ def _aplicar_protocolo(nota, protocolo, conexao=None):
         problema = lancamento.lancar(nota)
         if problema:
             nota.motivo = f'{nota.motivo}. Não lançada no financeiro: {problema}'[:500]
+        # Aviso à escola só depois que a autorização estiver gravada (se a transação cair, nada sai).
+        from . import envio
+        transaction.on_commit(lambda pk=nota.pk: envio.avisar_escola(pk))
     elif codigo in DENEGADA:
         nota.status, nota.protocolo, nota.xml_autorizado = Nota.DENEGADA, _texto(inf, 'nProt') or '', _processo(nota, protocolo)
     elif codigo == '204':  # duplicidade: já foi autorizada antes (a resposta anterior se perdeu)

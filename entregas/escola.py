@@ -110,7 +110,10 @@ def pdf(x):
         tab.setStyle(estilo)
         bloco.append(tab)
         for o in l['ocorrencias']:
-            ciencia = (f'ciência em {timezone.localtime(o.ciencia_em):%d/%m/%Y}' + (f' — "{escape(o.resposta)}"' if o.resposta else '')
+            ciencia = (f'ciência em {timezone.localtime(o.ciencia_em):%d/%m/%Y}'
+                       + (' (NÃO CONCORDA)' if o.contestada else '')
+                       + (f' — "{escape(o.resposta)}"' if o.resposta else '')
+                       + (f' · resposta da COOPEMA: "{escape(o.resposta_equipe)}"' if o.respondida_em else '')
                        if o.ciencia_em else 'SEM CIÊNCIA')
             bloco.append(Paragraph(f'Ocorrência: {escape(str(o))}' + (f' ({escape(o.descricao)})' if o.descricao else '')
                                    + f' · {ciencia}', CELULA))

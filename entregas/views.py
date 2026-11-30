@@ -145,8 +145,14 @@ def escola(request):
         raise Http404
     if request.method == 'POST':
         escolhidas = Ocorrencia.objects.filter(cliente=cliente, pk__in=request.POST.getlist('ocorrencia'))
-        n = servicos.dar_ciencia(cliente, request.user, escolhidas, request.POST.get('resposta', ''))
-        messages.success(request, f'Ciência registrada em {n} ocorrência(s).' if n else 'Marque as ocorrências.')
+        try:
+            n = servicos.dar_ciencia(cliente, request.user, escolhidas, request.POST.get('resposta', ''),
+                                     contestar=request.POST.get('contestar') == '1')
+            messages.success(request, (f'Ciência registrada em {n} ocorrência(s).'
+                                       + (' A COOPEMA vai responder a contestação.' if request.POST.get('contestar') == '1' else ''))
+                             if n else 'Marque as ocorrências.')
+        except ValidationError as erro:
+            _erros(request, erro)
         return redirect('entregas_escola')
     return render(request, 'entregas/escola.html', {
         'cliente': cliente, 'pendentes': servicos.pendentes_de_ciencia(cliente),
@@ -310,11 +316,25 @@ def entregador(request, entregador_id):
 
 @requer('entregas.ver')
 def ocorrencias(request):
-    qs = Ocorrencia.objects.select_related('cliente', 'produto', 'pedido', 'entrega__viagem__rota')
-    if request.GET.get('pendentes'):
+    if request.method == 'POST':
+        if not pode(request.user, 'entregas.gerir'):
+            raise Http404
+        try:
+            o = get_object_or_404(Ocorrencia, pk=request.POST.get('ocorrencia'))
+            servicos.responder_contestacao(o, request.user, request.POST.get('texto'))
+            messages.success(request, f'Resposta registrada para {o.cliente}. A escola vê no extrato.')
+        except ValidationError as erro:
+            _erros(request, erro)
+        return redirect(request.get_full_path())
+    qs = Ocorrencia.objects.select_related('cliente', 'produto', 'pedido', 'entrega__viagem__rota', 'respondida_por')
+    filtro = request.GET.get('filtro') or ('pendentes' if request.GET.get('pendentes') else '')
+    if filtro == 'pendentes':
         qs = qs.filter(ciencia_em__isnull=True)
-    return render(request, 'entregas/ocorrencias.html', {**AREA, 'lista': qs[:300],
-                                                         'pendentes': bool(request.GET.get('pendentes'))})
+    elif filtro == 'contestadas':
+        qs = qs.filter(contestada=True, respondida_em__isnull=True)
+    return render(request, 'entregas/ocorrencias.html', {
+        **AREA, 'lista': qs[:300], 'filtro': filtro, 'gerir': pode(request.user, 'entregas.gerir'),
+        'n_contestadas': servicos.contestacoes_sem_resposta().count()})
 
 
 # ─── Escola: extrato e documentos ────────────────────────────────────────────
@@ -460,3 +480,35 @@ def lote_original(request, lote_id):
     l = get_object_or_404(LoteRecibos, pk=lote_id)
     tipo = 'application/pdf' if l.nome_original.lower().endswith('.pdf') else 'image/jpeg'
     return FileResponse(l.arquivo.open('rb'), content_type=tipo)
+
+
+# ─── Prestação de contas (ZIP) ───────────────────────────────────────────────
+
+def _zip(cliente, inicio, fim):
+    from . import prestacao
+    arquivo = prestacao.pacote(cliente, inicio, fim)
+    nome = f'prestacao_{prestacao._nome(cliente.nome).replace(" ", "_")}_{inicio:%Y%m%d}_{fim:%Y%m%d}.zip'
+    return FileResponse(arquivo, as_attachment=True, filename=nome, content_type='application/zip')
+
+
+def _periodo(request):
+    from . import prestacao
+    ini, fim = prestacao.semestre()
+    return _data(request.GET.get('de'), ini), _data(request.GET.get('ate'), fim)
+
+
+@login_required
+def escola_prestacao(request):
+    c = _cliente(request)
+    inicio, fim = _periodo(request)
+    return _zip(c, inicio, fim)
+
+
+@requer('entregas.ver')
+def prestacao_equipe(request):
+    inicio, fim = _periodo(request)
+    cliente = Cliente.objects.filter(pk=request.GET.get('cliente') or 0).first()
+    if cliente and request.GET.get('baixar'):
+        return _zip(cliente, inicio, fim)
+    return render(request, 'entregas/prestacao.html', {**AREA, 'clientes': Cliente.objects.order_by('nome'),
+                                                       'cliente': cliente, 'inicio': inicio, 'fim': fim})

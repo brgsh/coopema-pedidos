@@ -14,7 +14,8 @@ class ConfiguracaoForm(forms.ModelForm):
                                         'uf', 'cep']),
               ('Reforma tributária: alíquotas do ano (IBS e CBS)', ['reforma_ano', 'aliquota_ibs_uf', 'aliquota_ibs_mun',
                                                                     'aliquota_cbs', 'informar_ibscbs']),
-              ('Responsável técnico pelo sistema', ['resp_cnpj', 'resp_contato', 'resp_email', 'resp_fone'])]
+              ('Responsável técnico pelo sistema', ['resp_cnpj', 'resp_contato', 'resp_email', 'resp_fone']),
+              ('Avisos', ['avisar_escola_por_email'])]
 
     class Meta:
         model = Configuracao

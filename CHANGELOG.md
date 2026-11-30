@@ -5,6 +5,21 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): prestação de contas, aviso por e-mail à escola e contestação de ocorrências
+- Pacote de prestação de contas (ZIP) por escola e período (padrão: o semestre): extrato em PDF, contrato
+  assinado, por entrega a guia, a AF e o recibo assinado escaneado, as notas (XML, DANFE e cancelamento) e uma
+  planilha-índice; o LEIA-ME lista o que falta (sem nota, sem AF, sem recibo assinado, ocorrência sem ciência). A
+  escola baixa o dela em "Extrato e documentos"; a equipe, de qualquer escola em Entregas do Estado → Prestação de
+  contas. Montado na hora.
+- Aviso por e-mail: quando uma NF-e de escola é autorizada (produção), o XML e o DANFE vão sozinhos para o e-mail da
+  escola (cadastro fiscal ou, sem ele, o do acesso), uma vez, com o link do extrato. Só depois que a autorização
+  está gravada; falha fica registrada nos envios da nota. Liga/desliga em Notas fiscais → Configuração → Avisos.
+  Precisa do e-mail do servidor configurado.
+- Contestação: ao dar ciência, a escola escolhe "Estou ciente" ou "Estou ciente, mas não concordo" (com
+  explicação). As duas liberam o próximo pedido. A contestação vai para Entregas do Estado → Ocorrências
+  ("Contestadas sem resposta") e para a Visão geral (urgente); a resposta da COOPEMA aparece para a escola e no
+  extrato. (O Atendimento é só de cooperados; por isso a fila das escolas fica nas Entregas.)
+
 ### Novo (não publicado): uma nota fiscal para várias entregas da mesma escola
 - Notas fiscais → Nova nota (saída) → "Várias entregas de uma escola" (/nota-dos-pedidos/; também pelo "Faturar"
   em Gestão → A receber): escolhe a escola, marca as entregas ainda sem nota e cria o rascunho com os itens somados

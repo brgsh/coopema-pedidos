@@ -280,3 +280,69 @@ class ExtratoEscolaTests(Base):
         self.client.force_login(escola.user)
         self.assertContains(self.client.get('/entregas/escola/documentos/?de=2026-10-01&ate=2026-10-31'), 'NF-e 555')
         self.assertEqual(self.client.get(f'/entregas/escola/nota/{nota.pk}/xml/').status_code, 200)
+
+
+class ContestacaoTests(Base):
+    def test_escola_contesta_equipe_responde_e_aparece_no_extrato(self):
+        v = servicos.abrir_viagem(self.rota, ENTREGA)
+        e2 = v.entregas.get(pedido=self.pedidos[self.escolas[2].pk])
+        servicos.confirmar(e2, self.ze.user, codigo=qr.codigo(e2.pedido), entregue=True,
+                           quantidades={str(self.alface.pk): '7'}, ocorrencias=[], gps='ok', latitude='-29.9',
+                           longitude='-50.9')
+        escola = self.escolas[2]
+        with self.assertRaisesMessage(ValidationError, 'explique'):
+            servicos.dar_ciencia(escola, escola.user, Ocorrencia.objects.all(), '', contestar=True)
+        self.client.force_login(escola.user)
+        r = self.client.post('/entregas/escola/', {'ocorrencia': [o.pk for o in Ocorrencia.objects.all()],
+                                                   'resposta': 'Recebemos as 10 alfaces, conferimos na hora.',
+                                                   'contestar': '1'})
+        self.assertEqual(r.status_code, 302)
+        o = Ocorrencia.objects.get()
+        self.assertTrue(o.contestada and o.ciencia_em)
+        self.assertEqual(list(servicos.contestacoes_sem_resposta()), [o])
+        from gerencial import servicos as gerencial
+        self.assertIn('contestada', str(gerencial.pendencias(self.equipe)))
+        self.client.force_login(self.equipe)
+        self.assertContains(self.client.get('/entregas/equipe/ocorrencias/?filtro=contestadas'), 'Recebemos as 10')
+        self.client.post('/entregas/equipe/ocorrencias/?filtro=contestadas',
+                         {'ocorrencia': o.pk, 'texto': 'Conferimos a guia: faltaram 3. Vai na próxima.'})
+        o.refresh_from_db()
+        self.assertTrue(o.respondida_em)
+        self.client.force_login(escola.user)
+        self.assertContains(self.client.get('/entregas/escola/'), 'faltaram 3')
+        self.assertContains(self.client.get('/entregas/escola/documentos/?de=2026-10-01&ate=2026-10-31'), 'faltaram 3')
+
+
+class PrestacaoTests(Base):
+    def test_zip_com_extrato_guias_recibo_nota_e_lista_do_que_falta(self):
+        import io
+        import zipfile
+        from fiscal.models import PRODUCAO, SAIDA, Nota, Participante, RegraFiscal
+        from . import escaneados
+        escola = self.escolas[2]
+        pedido = self.pedidos[escola.pk]
+        part = Participante.objects.create(nome=escola.nome, documento='92941681000100', logradouro='R', bairro='C',
+                                           codigo_municipio='4309209', municipio='Gravataí', cep='94000000')
+        Nota.objects.create(tipo=SAIDA, regra=RegraFiscal.objects.get(tipo=SAIDA), participante=part, ambiente=PRODUCAO,
+                            serie=1, numero=777, status=Nota.AUTORIZADA, pedido=pedido, valor_total=D('45'),
+                            xml_autorizado='<nfeProc/>')
+        lote, _ = escaneados.receber('s.pdf', _pdf_escaneado(1), self.equipe)
+        escaneados.anexar(lote.paginas_do_lote.get(), self.equipe, pedido=pedido)
+        self.client.force_login(escola.user)
+        r = self.client.get('/entregas/escola/prestacao-de-contas/?de=2026-07-01&ate=2026-12-31')
+        self.assertEqual(r['Content-Type'], 'application/zip')
+        z = zipfile.ZipFile(io.BytesIO(b''.join(r.streaming_content)))
+        nomes = z.namelist()
+        self.assertIn('01-extrato.pdf', nomes)
+        pasta = f'entregas/2026-10-26 pedido {pedido.pk}/'
+        self.assertIn(pasta + 'guia de entrega.pdf', nomes)
+        self.assertIn(pasta + 'recibo assinado p1.pdf', nomes)
+        self.assertTrue(any(n.startswith('notas/777') and n.endswith('.xml') for n in nomes), nomes)
+        leia = z.read('00-LEIA-ME.txt').decode()
+        self.assertIn('sem AF', leia)
+        self.assertIn('Contrato', leia)
+        self.client.force_login(self.equipe)
+        r = self.client.get(f'/entregas/equipe/prestacao-de-contas/?cliente={self.escolas[0].pk}&baixar=1'
+                            '&de=2026-07-01&ate=2026-12-31')
+        z = zipfile.ZipFile(io.BytesIO(b''.join(r.streaming_content)))
+        self.assertIn('sem nota fiscal', z.read('00-LEIA-ME.txt').decode())

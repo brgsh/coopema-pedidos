@@ -1,0 +1,12 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Prestação de contas{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Prestação de contas das escolas</h1><p>Um ZIP por escola e período (padrão: o semestre): extrato, contrato, guias, AFs, recibos assinados e as notas fiscais (XML e DANFE), com um LEIA-ME do que falta. A escola baixa o dela em "Extrato e documentos".</p></div></div>
+{% include 'entregas/_abas.html' with aba='prestacao' %}
+<form method="get" class="card filtros"><input type="hidden" name="baixar" value="1">
+  <select name="cliente" required aria-label="Escola"><option value="">Escola</option>{% for c in clientes %}<option value="{{ c.pk }}" {% if c == cliente %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <label>de <input type="date" name="de" value="{{ inicio|date:'Y-m-d' }}"></label><label>até <input type="date" name="ate" value="{{ fim|date:'Y-m-d' }}"></label>
+  <button class="btn btn-primary">Baixar o pacote (ZIP)</button>
+</form>
+<p class="discreto">Muitas notas no período deixam a montagem mais demorada (o DANFE de cada uma é gerado na hora).</p>
+{% endblock %}

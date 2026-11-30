@@ -1,9 +1,15 @@
 {% extends 'pedidos/base.html' %}
 {% block title %}Ocorrências das entregas{% endblock %}
 {% block content %}
-<div class="cabecalho"><div><h1>Ocorrências das entregas</h1><p>{% if pendentes %}Esperando ciência da escola (a escola não faz novo pedido enquanto houver). <a href="?">Ver todas</a>{% else %}Todas. <a href="?pendentes=1">Só as sem ciência</a>{% endif %}</p></div></div>
+<div class="cabecalho"><div><h1>Ocorrências das entregas</h1><p>A escola não faz novo pedido enquanto houver ocorrência sem ciência. Quando ela dá ciência mas não concorda, a contestação aparece aqui para a COOPEMA responder.</p></div></div>
 {% include 'entregas/_abas.html' with aba='ocorrencias' %}
-<div class="tabela"><table><thead><tr><th>Entrega</th><th>Escola</th><th>Ocorrência</th><th>Detalhe</th><th>Ciência da escola</th><th></th></tr></thead><tbody>
-{% for o in lista %}<tr><td>{{ o.pedido.data_entrega|date:"d/m/Y" }}</td><td>{{ o.cliente }}</td><td>{{ o }}</td><td>{{ o.descricao }}</td><td>{% if o.ciencia_em %}{{ o.ciencia_em|date:"d/m H:i" }}{% if o.resposta %}: "{{ o.resposta }}"{% endif %}{% else %}<em>pendente</em>{% endif %}</td><td>{% if o.entrega_id %}<a href="{% url 'entregas_entrega' o.entrega_id %}">Entrega</a>{% endif %}</td></tr>
+<nav class="filtros"><a class="btn btn-sm {% if filtro == 'contestadas' %}btn-primary{% else %}btn-secondary{% endif %}" href="?filtro=contestadas">Contestadas sem resposta ({{ n_contestadas }})</a>
+<a class="btn btn-sm {% if filtro == 'pendentes' %}btn-primary{% else %}btn-secondary{% endif %}" href="?filtro=pendentes">Sem ciência da escola</a>
+<a class="btn btn-sm {% if not filtro %}btn-primary{% else %}btn-secondary{% endif %}" href="?">Todas</a></nav>
+<div class="tabela"><table><thead><tr><th>Entrega</th><th>Escola</th><th>Ocorrência</th><th>Ciência / contestação</th><th>Resposta da COOPEMA</th><th></th></tr></thead><tbody>
+{% for o in lista %}<tr><td>{{ o.pedido.data_entrega|date:"d/m/Y" }}</td><td>{{ o.cliente }}</td><td>{{ o }}{% if o.descricao %}<br><span class="discreto">{{ o.descricao }}</span>{% endif %}</td>
+<td>{% if o.ciencia_em %}{{ o.ciencia_em|date:"d/m H:i" }}{% if o.contestada %} · <strong class="texto-perigo">não concorda</strong>{% endif %}{% if o.resposta %}<br>"{{ o.resposta }}"{% endif %}{% else %}<em>sem ciência</em>{% endif %}</td>
+<td>{% if o.respondida_em %}{{ o.resposta_equipe }}<br><span class="discreto">{{ o.respondida_por }} · {{ o.respondida_em|date:"d/m/Y" }}</span>{% elif o.contestada and gerir %}<form method="post">{% csrf_token %}<input type="hidden" name="ocorrencia" value="{{ o.pk }}"><textarea name="texto" rows="2" maxlength="500" required placeholder="Resposta para a escola" style="width:100%"></textarea><button class="btn btn-primary btn-sm">Responder</button></form>{% endif %}</td>
+<td>{% if o.entrega_id %}<a href="{% url 'entregas_entrega' o.entrega_id %}">Entrega</a>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="6" class="vazio">Nenhuma ocorrência.</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

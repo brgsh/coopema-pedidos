@@ -223,6 +223,21 @@ def _financeiro(hoje):
     return itens
 
 
+def _entregas():
+    from entregas import servicos as entregas
+    from entregas.models import Ocorrencia
+    itens = []
+    n = entregas.contestacoes_sem_resposta().count()
+    if n:
+        itens.append(_item(f'{_plural(n, "ocorrência contestada", "ocorrências contestadas")} por escola, sem resposta',
+                           n, reverse('entregas_ocorrencias') + '?filtro=contestadas', URGENTE))
+    sem = Ocorrencia.objects.filter(ciencia_em__isnull=True).values('cliente').distinct().count()
+    if sem:
+        itens.append(_item(f'{_plural(sem, "escola com ocorrência", "escolas com ocorrências")} sem ciência (pedido travado)',
+                           sem, reverse('entregas_ocorrencias') + '?filtro=pendentes', INFO))
+    return itens
+
+
 def _a_receber(hoje):
     from . import a_receber
     t = a_receber.situacao(hoje)['totais']
@@ -385,6 +400,8 @@ def pendencias(user):
         grupo('Financeiro', _financeiro(hoje))
     if pode(user, 'gerencial.financeiro'):
         grupo('Contas a receber', _a_receber(hoje))
+    if pode(user, 'entregas.ver'):
+        grupo('Entregas do Estado', _entregas())
     if pode(user, 'trator.gerir'):
         grupo('Trator', _trator(hoje, user))
     if pode(user, 'atendimento.ver'):

@@ -6,10 +6,12 @@
   <div class="tabela"><table><thead><tr><th></th><th>Entrega</th><th>Ocorrência</th><th>Detalhe</th></tr></thead><tbody>
   {% for o in pendentes %}<tr><td><input type="checkbox" name="ocorrencia" value="{{ o.pk }}" checked aria-label="Dar ciência"></td><td>{{ o.pedido.data_entrega|date:"d/m/Y" }}</td><td>{{ o }}</td><td>{{ o.descricao }}</td></tr>{% endfor %}
   </tbody></table></div>
-  <label>Observação da escola (opcional) <input name="resposta" maxlength="300" style="width:100%"></label>
-  <button class="btn btn-primary">Dar ciência das marcadas</button>
+  <label>Observação da escola <input name="resposta" maxlength="300" style="width:100%" placeholder="Obrigatória se não concordar"></label>
+  <button class="btn btn-primary" name="contestar" value="0">Estou ciente</button>
+  <button class="btn btn-secondary" name="contestar" value="1">Estou ciente, mas não concordo</button>
+  <p class="discreto">As duas opções liberam o próximo pedido. Se não concordar, explique: a COOPEMA responde aqui.</p>
 </form>{% else %}<div class="card aviso aviso-sucesso">Nenhuma ocorrência esperando ciência. Pode fazer o pedido.</div>{% endif %}
-{% if historico %}<h2 class="secao">Já com ciência</h2><div class="tabela"><table><thead><tr><th>Entrega</th><th>Ocorrência</th><th>Detalhe</th><th>Ciência</th><th>Observação</th></tr></thead><tbody>
-{% for o in historico %}<tr><td>{{ o.pedido.data_entrega|date:"d/m/Y" }}</td><td>{{ o }}</td><td>{{ o.descricao }}</td><td>{{ o.ciencia_em|date:"d/m/Y H:i" }}</td><td>{{ o.resposta }}</td></tr>{% endfor %}
+{% if historico %}<h2 class="secao">Já com ciência</h2><div class="tabela"><table><thead><tr><th>Entrega</th><th>Ocorrência</th><th>Detalhe</th><th>Ciência</th><th>Observação da escola</th><th>Resposta da COOPEMA</th></tr></thead><tbody>
+{% for o in historico %}<tr><td>{{ o.pedido.data_entrega|date:"d/m/Y" }}</td><td>{{ o }}</td><td>{{ o.descricao }}</td><td>{{ o.ciencia_em|date:"d/m/Y H:i" }}{% if o.contestada %}<br><strong>não concorda</strong>{% endif %}</td><td>{{ o.resposta }}</td><td>{% if o.contestada %}{% if o.respondida_em %}{{ o.resposta_equipe }} <span class="discreto">({{ o.respondida_em|date:"d/m/Y" }})</span>{% else %}<em>aguardando resposta</em>{% endif %}{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{% endif %}
 {% endblock %}

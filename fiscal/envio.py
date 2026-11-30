@@ -36,7 +36,7 @@ def destinatarios(texto):
     return lista
 
 
-def enviar(nota, usuario, para=None):
+def enviar(nota, usuario, para=None, extra=''):
     if nota.status not in (Nota.AUTORIZADA, Nota.CANCELADA) or not nota.xml_autorizado:
         raise ValidationError('Só se envia nota autorizada (ou cancelada, com o XML do cancelamento).')
     if not configurado():
@@ -49,6 +49,7 @@ def enviar(nota, usuario, para=None):
              f'{nota.serie}, emitida pela COOPEMA para {nota.participante.nome}.\n'
              f'Chave de acesso: {nota.chave}\n'
              + ('\nATENÇÃO: esta nota foi CANCELADA; o XML do cancelamento também está anexo.\n' if cancelada else '')
+             + (f'\n{extra}\n' if extra else '')
              + '\nConsulta: https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx\n\n'
              'Mensagem enviada pelo sistema da COOPEMA.')
     msg = EmailMessage(assunto, corpo, settings.DEFAULT_FROM_EMAIL, lista,
@@ -67,3 +68,37 @@ def enviar(nota, usuario, para=None):
         raise ValidationError(f'O e-mail não saiu: {registro.erro}')
     registro.save()
     return registro
+
+
+def email_da_escola(nota):
+    """E-mail da escola da nota (cadastro fiscal; senão, o do acesso da escola). '' se a nota não é de escola."""
+    cliente = nota.participante.cliente or (nota.pedido.cliente if nota.pedido_id else None)
+    if cliente is None:
+        primeiro = nota.pedidos.select_related('cliente').first()
+        cliente = primeiro.cliente if primeiro else None
+    if cliente is None:
+        return ''
+    return nota.participante.email or getattr(cliente.user, 'email', '') or ''
+
+
+def avisar_escola(nota_id):
+    """Depois da autorização: manda XML e DANFE à escola, uma vez, se tudo permitir. Falha só fica registrada."""
+    import logging
+    from django.conf import settings as s
+    from .models import PRODUCAO, Configuracao
+    nota = Nota.objects.select_related('participante__cliente__user', 'pedido__cliente', 'criado_por').filter(pk=nota_id).first()
+    if (nota is None or nota.status != Nota.AUTORIZADA or nota.ambiente != PRODUCAO or nota.importada
+            or not Configuracao.atual().avisar_escola_por_email or not configurado() or nota.criado_por is None
+            or nota.envios.filter(erro='').exists()):
+        return None
+    para = email_da_escola(nota)
+    if not para:
+        return None
+    base = getattr(s, 'COOPEMA_URL', '').rstrip('/')
+    try:
+        return enviar(nota, nota.criado_por, para,
+                      extra=f'O extrato e os documentos das entregas ficam em {base}/entregas/escola/documentos/'
+                      if base else '')
+    except ValidationError as erro:
+        logging.getLogger(__name__).warning('Aviso da NF-e %s à escola não saiu: %s', nota.numero, erro.messages)
+        return None

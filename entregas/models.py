@@ -163,6 +163,12 @@ class Ocorrencia(models.Model):
     ciencia_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
                                     related_name='+')
     resposta = models.CharField('observação da escola', max_length=300, blank=True)
+    # A escola deu ciência, mas não concorda: a equipe responde (fica no extrato da escola).
+    contestada = models.BooleanField('a escola não concorda', default=False)
+    resposta_equipe = models.CharField('resposta da COOPEMA', max_length=500, blank=True)
+    respondida_em = models.DateTimeField(null=True, blank=True)
+    respondida_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                       related_name='+')
     history = HistoricalRecords()
 
     class Meta:

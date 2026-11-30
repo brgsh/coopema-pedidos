@@ -72,6 +72,9 @@ class Configuracao(models.Model):
         'contingência SVC-AN desde', null=True, blank=True,
         help_text='Preenchido enquanto a SEFAZ-RS está fora e as notas saem pela SVC-AN (tpEmis 6).')
     contingencia_justificativa = models.CharField('motivo da contingência', max_length=256, blank=True)
+    avisar_escola_por_email = models.BooleanField(
+        'enviar XML e DANFE à escola quando a nota for autorizada', default=True,
+        help_text='Só em produção, para escolas com e-mail no cadastro, e se o e-mail do servidor estiver configurado.')
     history = HistoricalRecords()
 
     class Meta:

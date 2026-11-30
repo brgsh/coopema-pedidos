@@ -80,13 +80,73 @@ def _participante(dono, rotulo):
     return participante
 
 
+def tem_nota(pedido):
+    """O pedido está numa NF-e ativa (só dele ou juntado com outros)."""
+    return (pedido.notas_emitidas.filter(status__in=ATIVAS).exists()
+            or pedido.notas_agrupadas.filter(status__in=ATIVAS).exists())
+
+
+def pedidos_sem_nota(cliente=None):
+    from pedidos.models import Pedido
+    qs = (Pedido.objects.filter(status=Pedido.ATIVO).exclude(notas_emitidas__status__in=ATIVAS)
+          .exclude(notas_agrupadas__status__in=ATIVAS))
+    return qs.filter(cliente=cliente) if cliente is not None else qs
+
+
+def notas_do_pedido(pedido, status=None):
+    """NF-e em que o pedido está, sozinho ou juntado."""
+    from django.db.models import Q
+    qs = Nota.objects.filter(Q(pedido=pedido) | Q(pedidos=pedido)).distinct()
+    return qs.filter(status__in=status) if status else qs
+
+
+@transaction.atomic
+def nota_dos_pedidos(pedidos, regra, usuario):
+    """
+    UMA nota de venda para várias entregas da mesma escola: itens somados por produto e preço; nas informações, os
+    pedidos com a data de entrega e a AF de cada um. Pedido já em nota ativa não entra.
+    """
+    from pedidos.models import Pedido
+    if regra.tipo != SAIDA:
+        raise ValidationError('Escolha uma regra de saída (venda).')
+    pedidos = sorted(pedidos, key=lambda p: (p.data_entrega, p.pk))
+    if not pedidos:
+        raise ValidationError('Escolha ao menos um pedido.')
+    clientes = {p.cliente_id for p in pedidos}
+    if len(clientes) != 1:
+        raise ValidationError('Só dá para juntar pedidos da mesma escola.')
+    for p in pedidos:
+        if p.status != Pedido.ATIVO:
+            raise ValidationError(f'O pedido {p.pk} está cancelado.')
+        if tem_nota(p):
+            raise ValidationError(f'O pedido {p.pk} (entrega {p.data_entrega:%d/%m/%Y}) já tem nota.')
+    somas = {}
+    for p in pedidos:
+        for item in p.itens.select_related('produto'):
+            chave = (item.produto_id, item.preco)
+            somas.setdefault(chave, [item.produto, 0])[1] += item.quantidade
+    if not somas:
+        raise ValidationError('Os pedidos não têm itens.')
+    partes = [f'{p.pk} (entrega {p.data_entrega:%d/%m/%Y}' + (f', AF {p.af_numero}' if p.af_numero else '') + ')'
+              for p in pedidos]
+    texto = ('Pedido ' if len(pedidos) == 1 else 'Pedidos ') + '; '.join(partes) + '.'
+    nota = nova(regra=regra, participante=_participante(pedidos[0].cliente, 'comprador'), usuario=usuario,
+                pedido=pedidos[0] if len(pedidos) == 1 else None, entrega_em=pedidos[-1].data_entrega,
+                informacoes=texto[:5000])
+    for (_, preco), (produto, quantidade) in sorted(somas.items(), key=lambda kv: kv[1][0].nome):
+        if quantidade:
+            ItemNota.objects.create(nota=nota, produto=produto, quantidade=quantidade, valor_unitario=preco)
+    nota.pedidos.set(pedidos)
+    return nota
+
+
 @transaction.atomic
 def nota_do_pedido(pedido, regra, usuario):
     if regra.tipo != SAIDA:
         raise ValidationError('Escolha uma regra de saída (venda).')
     if pedido.status == 'cancelado':
         raise ValidationError('O pedido está cancelado.')
-    if pedido.notas_emitidas.filter(status__in=ATIVAS).exists():
+    if tem_nota(pedido):
         raise ValidationError('Este pedido já tem nota emitida ou em preparação.')
     itens = list(pedido.itens.select_related('produto'))
     if not itens:

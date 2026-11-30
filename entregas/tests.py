@@ -267,3 +267,16 @@ class ExtratoEscolaTests(Base):
         self.assertEqual(self.client.get(f'/entregas/escola/nota/{nota.pk}/xml/').content, b'<nfeProc/>')
         self.client.force_login(self.escolas[0].user)
         self.assertEqual(self.client.get(f'/entregas/escola/nota/{nota.pk}/xml/').status_code, 404, 'nota de outra escola')
+
+    def test_nota_agrupada_aparece_para_a_escola(self):
+        from fiscal.models import PRODUCAO, SAIDA, Nota, Participante, RegraFiscal
+        escola = self.escolas[2]
+        part = Participante.objects.create(nome=escola.nome, documento='92941681000100', logradouro='R', bairro='C',
+                                           codigo_municipio='4309209', municipio='Gravataí', cep='94000000')
+        nota = Nota.objects.create(tipo=SAIDA, regra=RegraFiscal.objects.get(tipo=SAIDA), participante=part,
+                                   ambiente=PRODUCAO, serie=1, numero=555, status=Nota.AUTORIZADA,
+                                   valor_total=D('45'), xml_autorizado='<nfeProc/>')
+        nota.pedidos.set([self.pedidos[escola.pk]])
+        self.client.force_login(escola.user)
+        self.assertContains(self.client.get('/entregas/escola/documentos/?de=2026-10-01&ate=2026-10-31'), 'NF-e 555')
+        self.assertEqual(self.client.get(f'/entregas/escola/nota/{nota.pk}/xml/').status_code, 200)

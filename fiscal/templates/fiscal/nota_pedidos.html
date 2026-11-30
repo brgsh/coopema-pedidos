@@ -1,0 +1,23 @@
+{% extends 'pedidos/base.html' %}
+{% load pedidos_extras %}
+{% block title %}Nota de várias entregas{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><a class="voltar" href="/notas/nova/?tipo=1">← Nova nota</a><h1>Uma nota para várias entregas da escola</h1>
+  <p>Escolha a escola e marque as entregas ainda sem nota. A nota soma os itens por produto e preço e traz, nas informações, cada pedido com a data de entrega e a AF. Confira com a contadora se o contrato/AF da escola aceita nota agrupada.</p></div></div>
+{% if pendente %}<div class="aviso aviso-atencao">Já existe uma nota pendente: <a href="{% url 'fiscal_nota' pendente.pk %}"><strong>{{ pendente }}</strong></a>. Termine ou exclua antes.</div>{% endif %}
+<form method="get" class="filtros"><select name="cliente" required aria-label="Escola" onchange="this.form.submit()"><option value="">Escolha a escola</option>{% for c in clientes %}<option value="{{ c.pk }}" {% if c == cliente %}selected{% endif %}>{{ c }}</option>{% endfor %}</select><noscript><button class="btn btn-secondary">Ver</button></noscript></form>
+{% if sem_fiscal %}<p class="discreto">Escola que não aparece na lista ainda não tem cadastro fiscal (Notas fiscais → Destinatários).</p>{% endif %}
+{% if cliente %}
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="cliente" value="{{ cliente.pk }}">
+  <div class="card-tabela tabela" style="margin-bottom:1rem;"><table><thead><tr><th></th><th>Entrega</th><th>Pedido</th><th>AF</th><th class="num">Valor</th></tr></thead><tbody>
+  {% for p in pedidos %}<tr><td><input type="checkbox" name="pedido" value="{{ p.pk }}" checked aria-label="Incluir"></td><td>{{ p.data_entrega|date:"d/m/Y" }}</td><td>nº {{ p.pk }}</td><td>{{ p.af_numero|default:"—" }}</td><td class="num">{{ p.total|reais }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="vazio">Nenhuma entrega desta escola sem nota.</td></tr>{% endfor %}</tbody></table></div>
+  {% if pedidos %}<h3>Prévia (todas as entregas acima)</h3>
+  <div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Quantidade</th><th class="num">Preço</th><th class="num">Total</th></tr></thead><tbody>
+  {% for l in previa %}<tr><td>{{ l.produto }}</td><td class="num">{{ l.quantidade|floatformat:"-2" }}</td><td class="num">{{ l.preco|reais }}</td><td class="num">{{ l.total|reais }}</td></tr>{% endfor %}
+  <tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>{{ total|reais }}</strong></td></tr></tbody></table></div>
+  <div class="campo"><label for="p-r">Operação</label><select id="p-r" name="regra" required>{% for r in regras %}<option value="{{ r.pk }}" {% if r == sugerida %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}</select></div>
+  <button class="btn btn-primary" {% if pendente %}disabled{% endif %}>Criar a nota com as entregas marcadas</button>
+  <p class="discreto">Se as entregas já foram confirmadas pelo entregador, leve as quantidades entregues ao pedido antes (Entregas do Estado → entrega).</p>{% endif %}
+</form>{% endif %}
+{% endblock %}

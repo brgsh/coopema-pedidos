@@ -213,7 +213,8 @@ def aplicar_quantidades(entrega, usuario):
         raise ValidationError('A entrega ainda não foi confirmada.')
     if entrega.aplicada_em:
         raise ValidationError('As quantidades já foram levadas ao pedido.')
-    if entrega.pedido.notas_emitidas.exclude(status__in=('cancelada', 'denegada', 'inutilizada')).exists():
+    from fiscal.servicos import tem_nota
+    if tem_nota(entrega.pedido):
         raise ValidationError('O pedido já tem nota fiscal: ajuste pela nota (devolução/carta), não pelo pedido.')
     entregues = {int(i['produto_id']): Decimal(i['entregue']) for i in entrega.itens}
     for item in ItemPedido.objects.filter(pedido=entrega.pedido):

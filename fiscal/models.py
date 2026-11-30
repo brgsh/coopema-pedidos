@@ -276,6 +276,9 @@ class Nota(models.Model):
                                                     choices=[(1, 'Normal (SEFAZ-RS)'), (6, 'Contingência SVC-AN')])
     pedido = models.ForeignKey('pedidos.Pedido', on_delete=models.PROTECT, null=True, blank=True, related_name='notas_emitidas',
                                verbose_name='pedido do comprador')
+    pedidos = models.ManyToManyField('pedidos.Pedido', blank=True, related_name='notas_agrupadas',
+                                     verbose_name='pedidos juntados nesta nota',
+                                     help_text='Várias entregas da mesma escola numa nota só.')
     empenho = models.ForeignKey('fornecimentos.Empenho', on_delete=models.PROTECT, null=True, blank=True,
                                 related_name='notas_fiscais')
     empenho_numero = models.CharField('nº do empenho', max_length=50, blank=True,

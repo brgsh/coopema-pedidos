@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): uma nota fiscal para várias entregas da mesma escola
+- Notas fiscais → Nova nota (saída) → "Várias entregas de uma escola" (/nota-dos-pedidos/; também pelo "Faturar"
+  em Gestão → A receber): escolhe a escola, marca as entregas ainda sem nota e cria o rascunho com os itens somados
+  por produto e preço; nas informações, cada pedido com a data de entrega e a AF. Pedido já em nota (sozinho ou
+  juntado) não entra de novo; não mistura escolas.
+- Contas a receber, extrato da escola (baixar DANFE/XML), trava de "levar quantidades ao pedido" e a lista de
+  pedidos da nova nota passam a reconhecer a nota agrupada.
+
 ### Novo (não publicado): área da escola e recibos assinados escaneados
 - Escola (colégio estadual) → "Extrato e documentos": por período, cada pedido com o que foi entregue (confirmado
   pelo entregador), AF, notas fiscais (baixar DANFE e XML), guia de entrega e recibo assinado, e as ocorrências

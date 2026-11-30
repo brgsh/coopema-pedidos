@@ -347,7 +347,9 @@ def escola_nota(request, nota_id, formato):
     from fiscal import leitura, sefaz
     from fiscal.models import Nota
     c = _cliente(request)
-    n = get_object_or_404(Nota, pk=nota_id, pedido__cliente=c, status__in=(Nota.AUTORIZADA, Nota.CANCELADA))
+    from django.db.models import Q
+    n = get_object_or_404(Nota.objects.filter(Q(pedido__cliente=c) | Q(pedidos__cliente=c)).distinct(), pk=nota_id,
+                          status__in=(Nota.AUTORIZADA, Nota.CANCELADA))
     if formato == 'xml':
         conteudo, tipo, nome = n.xml_autorizado, 'application/xml; charset=utf-8', leitura.nome_do_arquivo(n, 'xml')
     elif formato == 'danfe':

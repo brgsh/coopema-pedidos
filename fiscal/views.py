@@ -97,7 +97,7 @@ def nota_nova(request):
     contexto = {'form': form, 'tipo': tipo, 'pendente': pendente}
     if tipo == SAIDA:
         contexto['pedidos'] = (Pedido.objects.exclude(status='cancelado').filter(cliente__fiscal__isnull=False)
-                               .exclude(notas_emitidas__status__in=servicos.ATIVAS).select_related('cliente')
+                               .exclude(notas_emitidas__status__in=servicos.ATIVAS).exclude(notas_agrupadas__status__in=servicos.ATIVAS).select_related('cliente')
                                .order_by('-data_entrega')[:50])
     elif tipo == ENTRADA:
         contexto['cooperados'] = Cooperado.objects.filter(fiscal__isnull=False).order_by('nome')

@@ -25,7 +25,7 @@ def construir(request,match,c):
     if name=='fiscal_nota_nova':
         filtros=[campo('tipo','Tipo da nova nota',str(c.get('tipo') if c.get('tipo') is not None else ''),tipo='select',opcoes=[{'id':1,'rotulo':'Saída'},{'id':0,'rotulo':'Entrada'}])]
         if can and c.get('tipo') is not None:add('Criar rascunho',[oculto('tipo',c['tipo']),*esquema(c['form'])])
-        if c.get('tipo')==1:links.append({'titulo':'Nota da SMED a partir dos recibos da semana','url':'/nota-da-smed/'})
+        if c.get('tipo')==1:links += [{'titulo':'Nota da SMED a partir dos recibos da semana','url':'/nota-da-smed/'},{'titulo':'Uma nota para várias entregas de uma escola','url':'/nota-dos-pedidos/'}]
         if can and c.get('tipo')==1:
             add('Gerar do pedido',[escolha('pedido','Pedido de origem',c.get('pedidos',[])),escolha('regra','Regra de saída',c['regras'])],u=P+'notas/gerar/pedido/')
         if c.get('cooperados') is not None:links += [{'titulo':'Entregas de '+str(x),'url':'/app/fiscal/notas/entrada/'+str(x.pk)+'/'} for x in c['cooperados']]

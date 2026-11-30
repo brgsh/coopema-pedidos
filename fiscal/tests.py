@@ -255,6 +255,30 @@ class GeracaoETelasTests(Base):
         self.assertEqual(nfe.validar(raiz), [])
         self.assertEqual(len(raiz.findall(f'.//{{{nfe.NS}}}NFref')), 2)
 
+    def test_uma_nota_para_varias_entregas_da_escola(self):
+        from pedidos.models import Cliente, ItemPedido, Pedido
+        from . import servicos
+        cliente = self.pedido.cliente
+        p2 = Pedido.objects.create(cliente=cliente, data_entrega=self.pedido.data_entrega + timedelta(days=7), af_numero='AF-78')
+        ItemPedido.objects.create(pedido=p2, produto=self.alface, quantidade=D('5'), preco=D('4'))
+        outra = Cliente.objects.create(user=User.objects.create_user('outra', password='x'), nome='Outra escola')
+        p3 = Pedido.objects.create(cliente=outra, data_entrega=self.pedido.data_entrega)
+        with self.assertRaisesMessage(ValidationError, 'mesma escola'):
+            servicos.nota_dos_pedidos([self.pedido, p3], self.venda, self.admin)
+        self.assertEqual(set(servicos.pedidos_sem_nota(cliente)), {self.pedido, p2})
+        n = servicos.nota_dos_pedidos([p2, self.pedido], self.venda, self.admin)
+        self.assertEqual([(i.produto, i.quantidade) for i in n.itens.all()], [(self.alface, D('25'))])
+        self.assertIn('AF AF-77', n.informacoes)
+        self.assertIn('AF AF-78', n.informacoes)
+        self.assertEqual((n.pedido, n.entrega_em, set(n.pedidos.all())), (None, p2.data_entrega, {self.pedido, p2}))
+        self.assertEqual(list(servicos.pedidos_sem_nota(cliente)), [])
+        with self.assertRaisesMessage(ValidationError, 'já tem nota'):
+            servicos.nota_do_pedido(p2, self.venda, self.admin)
+        self.assertEqual(self.preparar(n).status, Nota.PRONTA)
+        self.assertEqual(nfe.validar(etree.fromstring(n.xml.encode())), [])
+        r = self.client.get('/nota-dos-pedidos/?cliente=%d' % cliente.pk)
+        self.assertContains(r, 'Nenhuma entrega desta escola sem nota')
+
     def test_contranota_recusa_nota_sem_entrega_ligada(self):
         from fornecimentos.models import NotaFiscal
         from . import servicos

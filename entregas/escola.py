@@ -16,7 +16,8 @@ NOTAS_VISIVEIS = (Nota.AUTORIZADA, Nota.CANCELADA)
 
 def extrato(cliente, inicio, fim):
     pedidos = (Pedido.objects.filter(cliente=cliente, status=Pedido.ATIVO, data_entrega__range=(inicio, fim))
-               .prefetch_related('itens__produto', 'notas_emitidas', 'recibos_assinados', 'ocorrencias__produto')
+               .prefetch_related('itens__produto', 'notas_emitidas', 'notas_agrupadas', 'recibos_assinados',
+                                 'ocorrencias__produto')
                .order_by('data_entrega'))
     linhas, total_pedido, total_entregue = [], ZERO, ZERO
     for p in pedidos:
@@ -36,7 +37,8 @@ def extrato(cliente, inicio, fim):
         linhas.append({
             'pedido': p, 'itens': itens, 'valor': valor, 'valor_entregue': valor_entregue,
             'entrega': registro if registro and registro.status != registro.PENDENTE else None,
-            'notas': [n for n in p.notas_emitidas.all() if n.status in NOTAS_VISIVEIS],
+            'notas': sorted({n for n in list(p.notas_emitidas.all()) + list(p.notas_agrupadas.all())
+                             if n.status in NOTAS_VISIVEIS}, key=lambda n: n.pk),
             'recibos': [r for r in p.recibos_assinados.all() if r.status == PaginaRecibo.ANEXADA],
             'ocorrencias': list(p.ocorrencias.all())})
     contrato = Contrato.do_cliente(cliente, fim) or Contrato.do_cliente(cliente, inicio)

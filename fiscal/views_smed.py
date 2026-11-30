@@ -55,3 +55,41 @@ def nota_da_smed(request):
         'fim': fim, 'recibos': recibos, 'previa': previa, 'sem_preco': sem_preco,
         'total': sum((l['total'] for l in previa), 0), 'regras': regras,
         'sugerida': regras.exclude(modelo_observacoes='').first(), 'pendente': servicos.pendente()})
+
+
+@requer('fiscal.emitir')
+def nota_dos_pedidos(request):
+    """Várias entregas da mesma escola numa nota só (fora de /notas/, que a interface nova serve)."""
+    from decimal import Decimal
+    from pedidos.models import Cliente
+    fonte = request.POST if request.method == 'POST' else request.GET
+    clientes = Cliente.objects.filter(fiscal__isnull=False).order_by('nome')
+    cliente = clientes.filter(pk=fonte.get('cliente') or 0).first()
+    pedidos = (list(servicos.pedidos_sem_nota(cliente).select_related('cliente').prefetch_related('itens__produto')
+                    .order_by('data_entrega')) if cliente else [])
+    regras = RegraFiscal.objects.filter(ativa=True, tipo=SAIDA, finalidade=1)
+    if request.method == 'POST' and cliente:
+        escolhidos = [p for p in pedidos if str(p.pk) in request.POST.getlist('pedido')]
+        try:
+            regra = regras.filter(pk=request.POST.get('regra') or 0).first()
+            if regra is None:
+                raise ValidationError('Escolha a operação.')
+            nota = servicos.nota_dos_pedidos(escolhidos, regra, request.user)
+        except ValidationError as erro:
+            for m in erro.messages:
+                messages.error(request, m)
+        else:
+            messages.success(request, f'Nota criada com {len(escolhidos)} entrega(s) de {cliente}: confira e prepare.')
+            return redirect(reverse('fiscal_nota', args=[nota.pk]))
+    somas = {}
+    for p in pedidos:
+        for i in p.itens.all():
+            somas.setdefault((i.produto, i.preco), Decimal('0'))
+            somas[(i.produto, i.preco)] += i.quantidade
+    previa = [{'produto': pr, 'preco': preco, 'quantidade': q, 'total': (q * preco).quantize(Decimal('0.01'))}
+              for (pr, preco), q in sorted(somas.items(), key=lambda kv: kv[0][0].nome)]
+    sem_fiscal = Cliente.objects.filter(fiscal__isnull=True).exists()
+    return render(request, 'fiscal/nota_pedidos.html', {
+        'clientes': clientes, 'cliente': cliente, 'pedidos': pedidos, 'previa': previa,
+        'total': sum((l['total'] for l in previa), Decimal('0')), 'regras': regras, 'sem_fiscal': sem_fiscal,
+        'sugerida': regras.exclude(modelo_observacoes='').first(), 'pendente': servicos.pendente()})

@@ -16,7 +16,7 @@
 {% if tipo == 1 %}
 <div class="card" style="margin-bottom:1rem;"><h2 class="secao" style="margin-top:0;font-size:1rem;">A partir de um empenho</h2>
   <p class="discreto">Prefeitura de Gravataí (SMED), GHC, CONAB: soma as entregas do período e preenche empenho, entrega, programa, recibos e produtores.</p>
-  <a class="btn btn-secondary btn-sm" href="{% url 'fiscal_nota_empenho' %}">Nota do empenho</a></div>
+  <a class="btn btn-secondary btn-sm" href="{% url 'fiscal_nota_empenho' %}">Nota do empenho</a> <a class="btn btn-secondary btn-sm" href="{% url 'fiscal_nota_pedidos' %}">Várias entregas de uma escola</a> <a class="btn btn-secondary btn-sm" href="{% url 'fiscal_nota_smed' %}">Nota da SMED (recibos)</a></div>
 {% endif %}
 {% if tipo == 1 and pedidos %}
 <form method="post" action="{% url 'fiscal_gerar' 'pedido' %}" class="card" style="margin-bottom:1rem;">

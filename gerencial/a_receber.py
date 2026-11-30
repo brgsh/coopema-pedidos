@@ -48,7 +48,7 @@ def _estado_sem_nota(hoje, desde):
     from fiscal.servicos import ATIVAS
     from pedidos.models import ItemPedido, Pedido
     pedidos = (Pedido.objects.filter(status=Pedido.ATIVO, data_entrega__lt=hoje, data_entrega__gte=desde)
-               .exclude(notas_emitidas__status__in=ATIVAS)
+               .exclude(notas_emitidas__status__in=ATIVAS).exclude(notas_agrupadas__status__in=ATIVAS)
                .select_related('cliente')
                .prefetch_related(Prefetch('itens', queryset=ItemPedido.objects.select_related('produto'))))
     linhas = []
@@ -60,7 +60,7 @@ def _estado_sem_nota(hoje, desde):
         linhas.append({'origem': 'Estado', 'comprador': p.cliente.nome, 'referencia': f'Pedido #{p.pk:04d}',
                        'detalhe': f'AF {p.af_numero}' if p.af_numero else '', 'data': p.data_entrega,
                        'dias': (hoje - p.data_entrega).days, 'valor': valor, 'avisos': avisos,
-                       'url': reverse('fiscal_nota_nova') + '?tipo=1'})
+                       'url': reverse('fiscal_nota_pedidos') + f'?cliente={p.cliente_id}'})
     return linhas
 
 

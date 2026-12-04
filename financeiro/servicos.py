@@ -36,7 +36,8 @@ DESCRITIVOS = ('descricao', 'contraparte', 'documento', 'anexo', 'observacoes')
 LIVRES_NA_ORIGEM = ('descricao', 'observacoes', 'anexo')
 ORIGENS = {'nfe': 'uma NF-e', 'banco': 'o extrato do banco', 'extrato': 'o extrato de um cooperado',
            'capital': 'o capital social', 'frete': 'o frete das entregas (viagem do entregador)',
-           'frete_smed': 'o frete da SMED (apuração da transportadora)'}
+           'frete_smed': 'o frete da SMED (apuração da transportadora)',
+           'ghc_retencao': 'a retenção na fonte informada pelo portal do GHC'}
 
 
 def _gravar(movimento, motivo, usuario=None, campos=None):

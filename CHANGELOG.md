@@ -5,6 +5,19 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): integração com o portal do fornecedor do GHC
+- Novo módulo GHC (/ghc/, menu Pedidos e entregas): lê o portal do fornecedor do GHC duas vezes por dia (timer
+  `coopema-ghc`) e no botão "Atualizar agora". Só leitura; CNPJ e senha só no servidor (GHC_CNPJ/GHC_SENHA).
+- AFMs lidas com os itens; a equipe confere os produtos (origem "GHC" na tabela de nomes de produto) e a semana e
+  transforma em empenho do comprador do hospital, com cronograma — entra na demanda, no rateio e na nota do
+  empenho. Pode ignorar (com motivo) e reabrir. AFM nova que ainda precisa ser aberta no portal aparece no painel.
+- Notas a pagar e pagas do portal ligadas às NF-e pelo número; vencimento do GHC nas contas a receber; baixa
+  automática na data da ordem bancária e retenção na fonte como saída patrimonial (categoria nova 3.2.07
+  "Tributos retidos na fonte pelo comprador (a compensar)"). Valor divergente só avisa.
+- Comprovantes anuais de retenção, tarefas do Workflow, histórico das leituras e pendências na Visão geral.
+- Permissões novas `ghc.ver` (gestão, Conselho Fiscal, contador, administrativo, tesoureiro) e `ghc.gerir` (gestão,
+  administrativo, tesoureiro).
+
 ### Novo (não publicado): frete da SMED por kg entregue (transportadora terceirizada)
 - Recibos → "Frete e romaneio" (/frete-smed/): por data, o romaneio de cada rota (escolas na ordem do roteiro, nº do
   recibo, kg por escola e total por produto para carregar) e o pacote para a transportadora (ZIP com, por rota, os

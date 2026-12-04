@@ -1,0 +1,66 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}GHC{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>GHC — portal do fornecedor</h1>
+<p>O sistema lê o portal do GHC duas vezes por dia: as AFMs (autorizações de fornecimento), as notas a pagar e pagas, as retenções e as tarefas do Workflow. Nada é enviado ao GHC.</p></div>
+{% if gerir and configurado %}<form method="post">{% csrf_token %}<button class="btn btn-primary" name="acao" value="atualizar"{% if andamento %} disabled{% endif %}>{% if andamento %}Lendo o portal…{% else %}Atualizar agora{% endif %}</button></form>{% endif %}</div>
+{% include 'ghc/_abas.html' %}
+
+{% if not configurado %}<div class="alerta alerta-erro card" style="margin-bottom:1rem;"><strong>Acesso ao portal não configurado.</strong> Falta a senha do portal no servidor (GHC_SENHA em /etc/coopema-pedidos/env). Até lá nada é lido.</div>{% endif %}
+
+<div class="card" style="margin-bottom:1rem;">
+  <h3>Situação</h3>
+  <ul>
+    {% if pend.ultima %}<li>Última leitura: {{ pend.ultima.inicio|date:"d/m/Y H:i" }} — {{ pend.ultima.get_situacao_display }}{% if pend.ultima.erro %}: <strong>{{ pend.ultima.erro }}</strong>{% endif %}{% if pend.ultima.resumo %} ({{ pend.ultima.resumo.afms_novas|default:0 }} AFM nova(s), {{ pend.ultima.resumo.notas_lidas|default:0 }} nota(s) lida(s), {{ pend.ultima.resumo.baixadas|default:0 }} baixa(s)){% endif %}</li>
+    {% else %}<li>O portal ainda não foi lido.</li>{% endif %}
+    {% if pend.sem_leitura and configurado %}<li><strong>Há mais de um dia sem leitura completa do portal.</strong></li>{% endif %}
+    {% for e in pend.ultima.resumo.erros %}<li class="discreto">{{ e }}</li>{% endfor %}
+    {% if pend.abrir_no_portal %}<li><strong>{{ pend.abrir_no_portal|length }} AFM(s) nova(s) no portal</strong> precisam ser abertas uma vez lá (o portal pede um formulário). Depois o sistema lê sozinho:
+      <ul>{% for a in pend.abrir_no_portal %}<li>{{ a.numero }} — {{ a.unidade }}{% if a.grupo %} · {{ a.grupo }}{% endif %}</li>{% endfor %}</ul></li>{% endif %}
+    {% if pend.tarefas %}<li><strong>Tarefas no Workflow do GHC:</strong><ul>{% for t in pend.tarefas %}<li>{{ t.solicitacao }} — {{ t.tarefa }} (vence {{ t.vencimento }})</li>{% endfor %}</ul></li>{% endif %}
+    {% if not config.conta or not config.responsavel %}<li>Baixa automática desligada: escolha a conta e salve a <a href="{% url 'ghc_configuracao' %}">configuração</a>.</li>{% endif %}
+  </ul>
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
+  <h3>AFMs</h3>
+  <p><a href="?ver=conferir"{% if filtro == 'conferir' %} style="font-weight:bold"{% endif %}>A conferir</a> · <a href="?ver=todas"{% if filtro != 'conferir' %} style="font-weight:bold"{% endif %}>Todas</a></p>
+  <div class="tabela"><table><thead><tr><th>AFM</th><th>Data</th><th>Hospital</th><th>Grupo</th><th class="num">Itens</th><th class="num">Total</th><th>Situação</th></tr></thead><tbody>
+  {% for a in afms %}<tr><td><a href="{% url 'ghc_afm' a.pk %}">{{ a.numero }}</a></td><td>{{ a.data|date:"d/m/Y" }}</td><td>{{ a.nome_unidade }}</td><td>{{ a.grupo }}</td><td class="num">{{ a.itens.count }}</td><td class="num">{% if a.total is not None %}R$ {{ a.total }}{% endif %}</td>
+  <td>{{ a.get_situacao_display }}{% if a.empenho %} · <a href="{% url 'empenho_detalhe' a.empenho_id %}">empenho</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7" class="vazio">Nenhuma AFM {% if filtro == 'conferir' %}a conferir{% endif %}.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
+  <h3>Notas a pagar pelo GHC</h3>
+  <div class="tabela"><table><thead><tr><th>NF</th><th>Hospital</th><th>Processo</th><th>Vencimento</th><th class="num">Valor</th><th>NF-e no sistema</th><th>Aviso</th></tr></thead><tbody>
+  {% for n in a_pagar %}<tr><td>{{ n.nota_fiscal }}</td><td>{{ n.nome_unidade }}</td><td>{{ n.processo }}</td><td{% if n.vencimento and n.vencimento < hoje %} style="color:#b00;font-weight:bold"{% endif %}>{{ n.vencimento|date:"d/m/Y" }}{% if n.vencimento and n.vencimento < hoje %} (vencida){% endif %}</td><td class="num">R$ {{ n.valor_emitido|default:"—" }}</td>
+  <td>{% if n.nota %}<a href="{% url 'fiscal_nota' n.nota_id %}">NF-e {{ n.nota.numero }}</a>{% else %}—{% endif %}</td><td class="discreto">{{ n.aviso }}</td></tr>
+  {% empty %}<tr><td colspan="7" class="vazio">Nenhuma nota a pagar no portal.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
+  <h3>Notas pagas pelo GHC</h3>
+  {% if gerir %}<form method="post" style="margin-bottom:.5rem;">{% csrf_token %}<button class="btn btn-secondary btn-sm" name="acao" value="conciliar">Ligar às NF-e e dar baixa</button></form>{% endif %}
+  <div class="tabela"><table><thead><tr><th>NF</th><th>Hospital</th><th>Pago em</th><th>OB</th><th class="num">Emitido</th><th class="num">Retido</th><th class="num">Pago</th><th>Retenções</th><th>NF-e / baixa</th></tr></thead><tbody>
+  {% for n in pagas %}<tr><td>{{ n.nota_fiscal }}</td><td>{{ n.nome_unidade }}</td><td>{{ n.data_ob|default:n.pagamento|date:"d/m/Y" }}</td><td>{{ n.ob }}</td><td class="num">{{ n.valor_emitido|default:"—" }}</td><td class="num">{{ n.valor_retido|default:"—" }}</td><td class="num">{{ n.valor_pago|default:"—" }}</td>
+  <td class="discreto">{% for k, v in n.retencoes.items %}{% if v and v != '0' %}{{ k }} {{ v }} {% endif %}{% endfor %}</td>
+  <td>{% if n.nota %}<a href="{% url 'fiscal_nota' n.nota_id %}">NF-e {{ n.nota.numero }}</a>{% endif %}
+    {% if n.baixada_em %} · baixa em {{ n.baixada_em|date:"d/m/Y" }}{% if n.nota.movimento %} (<a href="{% url 'lancamento_editar' n.nota.movimento.pk %}">lançamento</a>){% endif %}
+    {% else %}{% if n.aviso %}<br><span class="discreto">{{ n.aviso }}</span>{% endif %}
+      {% if gerir and n.nota %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="nota" value="{{ n.pk }}"><button class="btn btn-secondary btn-sm" name="acao" value="baixar">Dar baixa</button></form>{% endif %}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="9" class="vazio">Nenhuma nota paga lida.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="discreto">Na baixa, a NF-e é recebida pelo valor cheio e a retenção (IR, CSLL, COFINS, PIS) entra como saída patrimonial "Tributos retidos na fonte", no mesmo dia: o caixa fecha com o depósito e o resultado não muda.</p>
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
+  <h3>Comprovantes anuais de retenção</h3>
+  <ul>{% for c in comprovantes %}<li><a href="{% url 'ghc_comprovante' c.pk %}">{{ c.ano }} — {{ c.nome_unidade }}</a></li>{% empty %}<li class="discreto">Nenhum lido ainda.</li>{% endfor %}</ul>
+</div>
+
+<div class="card"><h3>Leituras recentes</h3>
+<ul>{% for s in sincronizacoes %}<li>{{ s.inicio|date:"d/m/Y H:i" }} — {{ s.get_situacao_display }}{% if s.pedida_por %} (pedida por {{ s.pedida_por }}){% else %} (rotina){% endif %}{% if s.erro %}: {{ s.erro }}{% endif %}</li>{% empty %}<li class="discreto">Nenhuma.</li>{% endfor %}</ul></div>
+{% endblock %}

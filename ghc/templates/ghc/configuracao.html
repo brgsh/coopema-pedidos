@@ -1,0 +1,15 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}GHC: configuração{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>GHC — configuração</h1>
+<p>Cada hospital do GHC é um comprador no sistema (Cadastros → Compradores e empenhos, programa GHC, com o CNPJ do hospital). As NF-e desses compradores são as comparadas com o portal.</p></div></div>
+{% include 'ghc/_abas.html' %}
+<div class="card" style="margin-bottom:1rem;"><h3>Acesso ao portal</h3>
+<p>CNPJ: {{ cnpj }} · senha: {% if configurado %}guardada no servidor{% else %}<strong>não configurada</strong>{% endif %}.</p>
+<p class="discreto">A senha fica só no servidor (GHC_SENHA em /etc/coopema-pedidos/env), nunca no sistema nem no código. Para trocar, mude lá e reinicie o serviço.</p></div>
+<form method="post" class="card">{% csrf_token %}
+{{ form.as_p }}
+{% if config.responsavel %}<p class="discreto">Baixas automáticas em nome de {{ config.responsavel }} (quem salvou por último).</p>{% endif %}
+{% if gerir %}<button class="btn btn-primary">Salvar</button>{% endif %}
+</form>
+{% endblock %}

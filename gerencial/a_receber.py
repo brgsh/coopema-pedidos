@@ -119,6 +119,9 @@ def _notas_em_aberto(hoje):
     from fiscal.models import PRODUCAO, SAIDA, Nota
     notas = (Nota.objects.filter(tipo=SAIDA, status=Nota.AUTORIZADA, ambiente=PRODUCAO, regra__finalidade=1)
              .select_related('participante', 'movimento', 'pedido', 'regra'))
+    from ghc.models import NotaPortal
+    vencimentos_ghc = dict(NotaPortal.objects.filter(situacao=NotaPortal.A_PAGAR, nota__isnull=False,
+                                                     vencimento__isnull=False).values_list('nota_id', 'vencimento'))
     linhas = []
     for n in notas:
         m = n.movimento
@@ -127,8 +130,12 @@ def _notas_em_aberto(hoje):
         if m is None and n.importada:
             continue  # do sistema anterior: o financeiro de antes é que dizia se foi pago
         vencimento = (m.vencimento or m.data) if m else (nfe.vencimento_da_fatura(n) or nfe.dia_da_emissao(n))
-        dias = (hoje - vencimento).days
         avisos = [] if m else ['NF-e sem lançamento no financeiro (regra fiscal sem categoria?)']
+        no_portal = vencimentos_ghc.get(n.pk)
+        if no_portal and no_portal != vencimento:
+            avisos.append(f'GHC informa vencimento em {no_portal:%d/%m/%Y} (portal do fornecedor)')
+            vencimento = no_portal
+        dias = (hoje - vencimento).days
         linhas.append({'comprador': n.participante.nome, 'nota': n, 'numero': n.numero, 'emissao': nfe.dia_da_emissao(n),
                        'vencimento': vencimento, 'dias': dias, 'faixa': _faixa(dias), 'valor': _q(n.valor_total),
                        'avisos': avisos, 'url': reverse('fiscal_nota', args=[n.pk]),

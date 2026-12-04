@@ -1,0 +1,11 @@
+[Unit]
+Description=COOPEMA — portal do GHC duas vezes por dia (7h40 e 13h40, horário de Brasília)
+
+[Timer]
+OnCalendar=*-*-* 10:40:00 UTC
+OnCalendar=*-*-* 16:40:00 UTC
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

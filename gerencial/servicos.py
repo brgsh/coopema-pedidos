@@ -368,6 +368,35 @@ def _livros_e_taxas(hoje):
     return itens
 
 
+def _ghc(hoje):
+    from ghc import servicos as ghc
+    p = ghc.pendencias(hoje)
+    url = reverse('ghc_painel')
+    itens = []
+    if p['afms']:
+        itens.append(_item(f'{_plural(p["afms"], "AFM do GHC", "AFMs do GHC")} para conferir e virar empenho', p['afms'],
+                           url, URGENTE))
+    if p['abrir_no_portal']:
+        n = len(p['abrir_no_portal'])
+        itens.append(_item(f'{_plural(n, "AFM nova", "AFMs novas")} no portal do GHC para abrir lá uma vez', n, url,
+                           URGENTE))
+    if p['tarefas']:
+        itens.append(_item(f'{_plural(len(p["tarefas"]), "tarefa", "tarefas")} no Workflow do GHC', len(p['tarefas']),
+                           url))
+    if p['vencidas']:
+        itens.append(_item(f'{_plural(p["vencidas"], "nota vencida", "notas vencidas")} a receber do GHC',
+                           p['vencidas'], url, URGENTE))
+    if p['com_aviso']:
+        itens.append(_item(f'{_plural(p["com_aviso"], "nota do portal", "notas do portal")} do GHC sem ligação com a '
+                           'NF-e ou sem baixa', p['com_aviso'], url))
+    ultima = p['ultima']
+    if ultima is not None and ultima.erro:
+        itens.append(_item(f'a última leitura do portal do GHC falhou: {ultima.erro[:120]}', 1, url, URGENTE))
+    elif p['sem_leitura'] and ultima is not None:
+        itens.append(_item('o portal do GHC não é lido há mais de um dia', 1, url))
+    return itens
+
+
 def pendencias(user):
     """Grupos [{area, itens}] só com o que há para fazer e que o usuário pode ver. Mais urgente primeiro."""
     hoje = timezone.localdate()
@@ -406,6 +435,8 @@ def pendencias(user):
         grupo('Contas a receber', _a_receber(hoje))
     if pode(user, 'entregas.ver'):
         grupo('Entregas do Estado', _entregas())
+    if pode(user, 'ghc.ver'):
+        grupo('GHC', _ghc(hoje))
     if pode(user, 'trator.gerir'):
         grupo('Trator', _trator(hoje, user))
     if pode(user, 'atendimento.ver'):

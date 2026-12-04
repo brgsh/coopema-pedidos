@@ -102,6 +102,7 @@ PLANO = [
      ['Compra de equipamentos e obras']),
     ('3.2.05', D, 'Patrimônio — saídas', 'Obras e benfeitorias', 'obras', ADM, True, '', []),
     ('3.2.06', D, 'Patrimônio — saídas', 'Devolução de cauções e valores de terceiros', 'devolucao_terceiros', ADM, True, '', []),
+    ('3.2.07', D, 'Patrimônio — saídas', 'Tributos retidos na fonte pelo comprador (a compensar)', 'tributos_retidos', ADM, True, '', []),
     ('3.3.01', D, 'FATES (uso do fundo)', 'FATES — assistência técnica aos associados', 'fates', ADM, True, '',
      ['Assistência técnica e capacitação (FATES)']),
     ('3.3.02', D, 'FATES (uso do fundo)', 'FATES — educação e capacitação cooperativista', 'fates_educacao', ADM, True, '', []),

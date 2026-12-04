@@ -86,6 +86,27 @@ Programas: **PNAE Estadual** (colégios estaduais, pedido semanal pelo sistema),
 7. **Notas fiscais**: conferir as notas que os cooperados enviaram.
 8. **Extrato** (botão na ficha do cooperado): lançar repasses, adiantamentos, descontos e ajustes.
 
+### GHC — portal do fornecedor (menu Pedidos e entregas → GHC, /ghc/)
+O sistema lê o portal do fornecedor do GHC (web-app.ghc.com.br/fornecedor) às 7h40 e 13h40 e no botão
+**Atualizar agora**. Só lê; nada é enviado ao GHC.
+- **Acesso:** CNPJ e senha do portal ficam só no servidor (`GHC_CNPJ` e `GHC_SENHA` em `/etc/coopema-pedidos/env`).
+- **Configuração** (/ghc/configuracao/): cada hospital (HNSC, Cristo Redentor, Fêmina, Bonsucesso) é ligado a um
+  comprador do programa GHC (com o CNPJ do hospital); a conta onde o GHC deposita; baixa automática. Quem salva
+  assina as baixas automáticas.
+- **AFMs:** AFM nova no portal precisa ser aberta lá uma vez por uma pessoa (o portal pede um formulário e marca
+  como visualizada); o painel avisa quais. Depois o sistema lê sozinho. Na tela da AFM a equipe confere o produto de
+  cada item (regra única de nomes; a escolha vale para as próximas) e a semana de entrega (segunda-feira; sugerida
+  pela data + prazo) e clica **Criar o empenho**: vira empenho do comprador com o cronograma, entra na demanda e no
+  rateio do programa GHC e depois na nota do empenho. Preço da AFM diferente da tabela de venda aparece como aviso.
+- **Notas:** as notas "a pagar" (com vencimento) e "pagas" (data, ordem bancária, retenções) são ligadas às NF-e pelo
+  número. O vencimento do GHC entra nas contas a receber. Paga no portal: baixa na NF-e na data da OB, pela
+  conta configurada, e a retenção (IR, CSLL, COFINS, PIS) vira saída patrimonial "Tributos retidos na fonte pelo
+  comprador (a compensar)" no mesmo dia — o caixa fecha com o depósito e o resultado não muda. Valor diferente
+  entre portal e NF-e: só avisa.
+- **Comprovantes anuais de retenção** por hospital e ano, para a contadora; **tarefas do Workflow** do GHC.
+- Visão geral: AFMs para conferir ou abrir no portal, tarefas, notas vencidas, notas sem ligação ou sem baixa e
+  falha na leitura do portal.
+
 ### Solicitações e avisos (menu Atendimento)
 - **Solicitações à direção:** o cooperado abre pelo portal (menu Solicitações) e recebe um protocolo (0001/2026).
   A equipe também registra pedidos feitos por telefone. Situações: aberta, em análise, aguardando informações,

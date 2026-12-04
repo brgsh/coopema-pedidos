@@ -131,8 +131,9 @@ class NomeProdutoComprador(models.Model):
     "Nomes de produto nas planilhas", por rede.)
     """
 
-    ESTADO, OUTRO = 'estado', 'outro'
-    ORIGENS = [(ESTADO, 'Estado: contratos e AFs dos colégios'), (OUTRO, 'Outros compradores')]
+    ESTADO, GHC, OUTRO = 'estado', 'ghc', 'outro'
+    ORIGENS = [(ESTADO, 'Estado: contratos e AFs dos colégios'), (GHC, 'GHC: AFMs dos hospitais'),
+               (OUTRO, 'Outros compradores')]
 
     origem = models.CharField(max_length=20, choices=ORIGENS)
     nome = models.CharField('como vem escrito', max_length=120)

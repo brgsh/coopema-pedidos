@@ -1,0 +1,43 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}AFM {{ afm.numero }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>AFM {{ afm.numero }}</h1>
+<p>{{ afm.nome_unidade }} · {{ afm.data|date:"d/m/Y" }}{% if afm.grupo %} · {{ afm.grupo }}{% endif %} · {{ afm.get_situacao_display }}</p></div></div>
+{% include 'ghc/_abas.html' %}
+<div class="card" style="margin-bottom:1rem;"><h3>Dados da AFM</h3>
+<ul>
+  {% if afm.empenho_numero %}<li>Empenho: {{ afm.empenho_numero }}</li>{% endif %}
+  {% if afm.contrato %}<li>Contrato: {{ afm.contrato }}{% if afm.vigencia %} (vigência {{ afm.vigencia }}){% endif %}</li>{% endif %}
+  {% if afm.processo %}<li>Processo: {{ afm.processo }}</li>{% endif %}
+  {% if afm.local_entrega %}<li>Local de entrega: {{ afm.local_entrega }}</li>{% endif %}
+  {% if afm.recebimento %}<li>Recebimento: {{ afm.recebimento }}</li>{% endif %}
+  {% if afm.prazo_entrega %}<li>Prazo de entrega: {{ afm.prazo_entrega }}</li>{% endif %}
+  {% if afm.condicoes_pagamento %}<li>Pagamento: {{ afm.condicoes_pagamento }}</li>{% endif %}
+  {% if afm.total is not None %}<li>Total: R$ {{ afm.total }}</li>{% endif %}
+  <li>Comprador no sistema: {% if comprador %}{{ comprador }}{% else %}<strong>nenhum</strong> — ligue o hospital a um comprador na <a href="{% url 'ghc_configuracao' %}">configuração</a>{% endif %}</li>
+  {% if afm.situacao == 'importada' %}<li>Virou o empenho <a href="{% url 'empenho_detalhe' afm.empenho_id %}">{{ afm.empenho.numero }}</a> em {{ afm.resolvida_em|date:"d/m/Y H:i" }} por {{ afm.resolvida_por }}. <a href="{{ distribuir }}">Distribuir entre os cooperados</a>.</li>{% endif %}
+  {% if afm.situacao == 'ignorada' %}<li>Ignorada por {{ afm.resolvida_por }} em {{ afm.resolvida_em|date:"d/m/Y" }}: {{ afm.motivo }}</li>{% endif %}
+</ul></div>
+
+<form method="post">{% csrf_token %}
+<div class="card" style="margin-bottom:1rem;"><h3>Itens</h3>
+<div class="tabela"><table><thead><tr><th>Item</th><th>Especificação (GHC)</th><th>Unid.</th><th class="num">Quantidade</th><th class="num">Preço</th><th>Produto no sistema</th></tr></thead><tbody>
+{% for l in linhas %}<tr><td>{{ l.item.item }}</td><td>{{ l.item.especificacao }}{% if l.item.marca %}<br><span class="discreto">marca: {{ l.item.marca }}</span>{% endif %}{% if l.item.obs %}<br><span class="discreto">{{ l.item.obs }}</span>{% endif %}</td><td>{{ l.item.unidade }}</td><td class="num">{{ l.item.quantidade|floatformat:"-3" }}</td><td class="num">{% if l.item.valor_unitario is not None %}R$ {{ l.item.valor_unitario|floatformat:2 }}{% endif %}</td>
+<td>{% if afm.situacao == 'nova' and gerir %}<select name="produto_{{ l.item.pk }}" aria-label="Produto do item {{ l.item.item }}"><option value="">{% if l.produto %}{{ l.produto }} (identificado){% else %}— escolha —{% endif %}</option>{% for s in l.sugestoes %}<option value="{{ s.pk }}">{{ s }} (parecido)</option>{% endfor %}<option disabled>──────</option>{% for p in produtos %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select>{% else %}{{ l.produto|default:"—" }}{% endif %}
+{% if l.aviso %}<br><span class="discreto">{{ l.aviso }}</span>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
+<p class="discreto">Produto escolhido aqui vale para as próximas AFMs com o mesmo nome. Quantidades do mesmo produto se somam.</p>
+</div>
+{% if afm.situacao == 'nova' and gerir %}
+<div class="card" style="margin-bottom:1rem;"><h3>Transformar em empenho</h3>
+<p>O empenho entra na demanda do programa GHC e no rateio entre os cooperados, como os lançados à mão.</p>
+<label>Semana de entrega (segunda-feira) <input type="date" name="semana" value="{{ semana|date:'Y-m-d' }}" required></label>
+<button class="btn btn-primary" name="acao" value="importar">Criar o empenho</button></div>
+{% endif %}
+</form>
+{% if gerir %}
+{% if afm.situacao == 'nova' %}<form method="post" class="card filtros" style="margin-bottom:1rem;">{% csrf_token %}<input name="motivo" placeholder="Motivo (ex.: lançada à mão, cancelada pelo GHC)" maxlength="250" required style="min-width:20rem"><button class="btn btn-secondary" name="acao" value="ignorar">Ignorar esta AFM</button></form>{% endif %}
+{% if afm.situacao == 'ignorada' %}<form method="post">{% csrf_token %}<button class="btn btn-secondary" name="acao" value="reabrir">Voltar para conferência</button></form>{% endif %}
+{% endif %}
+<details class="card"><summary>Documento como veio do portal</summary><pre style="white-space:pre-wrap;font-size:.8rem;">{{ afm.texto }}</pre></details>
+{% endblock %}

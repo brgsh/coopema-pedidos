@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     'recibos',
     'editor_visual',
     'assistente',
+    'ghc',
 ]
 
 MIDDLEWARE = [
@@ -181,6 +182,11 @@ LOGGING = {
 EMAIL_CONTATO_PEDIDOS = 'coopemars@gmail.com'
 # Endereço público (vai dentro do QR das guias de entrega).
 COOPEMA_URL = os.environ.get('COOPEMA_URL', 'https://pedidos.bastosborges.adv.br')
+
+# Portal do fornecedor do GHC (só leitura). Sem GHC_SENHA a sincronização para e avisa na tela.
+GHC_CNPJ = os.environ.get('GHC_CNPJ', '18.028.147/0001-55')
+GHC_SENHA = os.environ.get('GHC_SENHA', '')
+GHC_PAUSA = float(os.environ.get('GHC_PAUSA', '1'))
 
 # E-mail de saída (XML/DANFE ao destinatário). Sem EMAIL_HOST no env, o envio fica desligado e o botão explica.
 EMAIL_HOST = os.environ.get('EMAIL_HOST', '')

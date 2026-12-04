@@ -125,6 +125,10 @@ PERMISSOES = {
     'entregas.gerir': GESTAO | {ADMINISTRATIVO},
     'entregas.pagar': GESTAO | {TESOUREIRO},
     'entregas.rota': {ENTREGADOR},
+    # GHC: portal do fornecedor (AFMs, notas a pagar/pagas, retenções). Ver: quem acompanha vendas e dinheiro;
+    # gerir (ler o portal, transformar AFM em empenho, dar baixa, configurar): gestão, administrativo e tesoureiro.
+    'ghc.ver': GESTAO | CONSULTA | CONTABIL | {ADMINISTRATIVO, TESOUREIRO},
+    'ghc.gerir': GESTAO | {ADMINISTRATIVO, TESOUREIRO},
 }
 
 

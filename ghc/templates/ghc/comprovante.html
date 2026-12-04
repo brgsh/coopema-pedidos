@@ -1,0 +1,14 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Retenções {{ c.ano }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Comprovante de retenção {{ c.ano }}</h1>
+<p>{{ c.nome_unidade }}{% if c.dados.fonte_pagadora %} · {{ c.dados.fonte_pagadora }}{% endif %} · lido em {{ c.lido_em|date:"d/m/Y H:i" }}. Lei 9.430/96, art. 64 (IR, CSLL, COFINS e PIS retidos).</p></div>
+<button class="btn btn-secondary" onclick="window.print()">Imprimir</button></div>
+{% include 'ghc/_abas.html' %}
+{% for cod in c.dados.codigos %}
+<div class="card" style="margin-bottom:1rem;"><h3>{{ cod.codigo }}</h3>
+<div class="tabela"><table><thead><tr><th>Mês</th><th class="num">Valor pago</th><th class="num">Retido</th></tr></thead><tbody>
+{% for m in cod.meses %}<tr><td>{{ m.mes }}</td><td class="num">{{ m.pago }}</td><td class="num">{{ m.retido }}</td></tr>{% endfor %}
+<tr><th>Total</th><th class="num">{{ cod.pago }}</th><th class="num">{{ cod.retido }}</th></tr></tbody></table></div></div>
+{% empty %}<p class="discreto">Sem valores no comprovante.</p>{% endfor %}
+{% endblock %}

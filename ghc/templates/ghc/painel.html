@@ -25,9 +25,10 @@
 <div class="card" style="margin-bottom:1rem;">
   <h3>AFMs</h3>
   <p><a href="?ver=conferir"{% if filtro == 'conferir' %} style="font-weight:bold"{% endif %}>A conferir</a> · <a href="?ver=todas"{% if filtro != 'conferir' %} style="font-weight:bold"{% endif %}>Todas</a></p>
-  <div class="tabela"><table><thead><tr><th>AFM</th><th>Data</th><th>Hospital</th><th>Grupo</th><th class="num">Itens</th><th class="num">Total</th><th>Situação</th></tr></thead><tbody>
-  {% for a in afms %}<tr><td><a href="{% url 'ghc_afm' a.pk %}">{{ a.numero }}</a></td><td>{{ a.data|date:"d/m/Y" }}</td><td>{{ a.nome_unidade }}</td><td>{{ a.grupo }}</td><td class="num">{{ a.itens.count }}</td><td class="num">{% if a.total is not None %}R$ {{ a.total }}{% endif %}</td>
-  <td>{{ a.get_situacao_display }}{% if a.empenho %} · <a href="{% url 'empenho_detalhe' a.empenho_id %}">empenho</a>{% endif %}</td></tr>
+  <div class="tabela"><table><thead><tr><th>AFM</th><th>Data</th><th>Hospital</th><th>Produtos</th><th>Grupo</th><th class="num">Total</th><th>Situação</th></tr></thead><tbody>
+  {% for a in afms %}<tr><td><a href="{% url 'ghc_afm' a.pk %}">{{ a.numero }}</a></td><td>{{ a.data|date:"d/m/Y"|default:"—" }}</td><td>{{ a.nome_unidade }}</td>
+  <td>{{ a.resumo_produtos }}</td><td>{{ a.grupo }}</td><td class="num">{% if a.total is not None %}R$ {{ a.total }}{% endif %}</td>
+  <td><span class="etiqueta {% if a.situacao == 'nova' %}atencao{% elif a.situacao == 'importada' %}ok{% else %}info{% endif %}">{{ a.get_situacao_display }}</span>{% if a.empenho %}<span class="sub"><a href="{% url 'empenho_detalhe' a.empenho_id %}">ver empenho</a></span>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7" class="vazio">Nenhuma AFM {% if filtro == 'conferir' %}a conferir{% endif %}.</td></tr>{% endfor %}
   </tbody></table></div>
 </div>

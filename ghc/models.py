@@ -129,6 +129,14 @@ class AFM(models.Model):
         from .portal import UNIDADES
         return UNIDADES.get(self.unidade) or self.emitente or 'unidade não identificada'
 
+    def resumo_produtos(self, quantos=3):
+        """'Alface Crespa 20 kg · Banana Caturra 10 kg · +2' — para a linha da lista."""
+        itens = list(self.itens.all())
+        partes = [f'{i.nome_curto()} {i.quantidade_texto()}' for i in itens[:quantos]]
+        if len(itens) > quantos:
+            partes.append(f'+{len(itens) - quantos}')
+        return ' · '.join(partes)
+
 
 class ItemAFM(models.Model):
     afm = models.ForeignKey(AFM, on_delete=models.CASCADE, related_name='itens')
@@ -148,6 +156,18 @@ class ItemAFM(models.Model):
 
     def __str__(self):
         return f'{self.item}. {self.especificacao[:60]}'
+
+    def nome_curto(self):
+        """As primeiras palavras da especificação, sem detalhes técnicos: 'ALFACE CRESPA, TIPO...' → 'Alface Crespa'."""
+        import re
+        base = re.split(r'[,;(\-–]| TIPO | EM | COM | DE PRIMEIRA', self.especificacao.upper(), maxsplit=1)[0]
+        palavras = base.split()[:3]
+        return ' '.join(p.capitalize() if len(p) > 2 else p.lower() for p in palavras) or self.especificacao[:25]
+
+    def quantidade_texto(self):
+        q = self.quantidade.normalize()
+        q = f'{q:f}'.replace('.', ',') if q != q.to_integral() else f'{int(q):,}'.replace(',', '.')
+        return f'{q} {self.unidade.lower()}'.strip()
 
 
 class NotaPortal(models.Model):

@@ -1,0 +1,84 @@
+/*
+ * Modelo único de tabela da COOPEMA (telas Django e interface Next).
+ * Linhas espaçadas, situação em etiqueta colorida, números à direita com milhar, busca, ordenação pelo título,
+ * linha inteira clicável, coluna vazia escondida, coluna repetida vira "resumo" acima, e cartões no celular.
+ * Tudo dentro de `.tc` (posto pelo tabelas.js nas telas Django e pelo componente Tabela no Next).
+ */
+.modelo-coopema .tc{border:1px solid var(--rule);border-radius:14px;background:var(--paper);overflow:hidden;max-width:100%;margin:0 0 4px}
+.modelo-coopema .tc .tc-barra{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--rule);background:var(--paper)}
+.modelo-coopema .tc .tc-busca{flex:1 1 220px;max-width:360px;min-height:40px;padding:8px 12px 8px 36px;border:1px solid var(--field-border);border-radius:10px;font:inherit;font-size:15px;color:var(--ink);
+  background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2344604D' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E") no-repeat 12px center}
+.modelo-coopema .tc .tc-contagem{color:var(--dim);font-size:13.5px;margin-left:auto}
+.modelo-coopema .tc .tc-filtros{display:flex;flex-wrap:wrap;gap:6px}
+.modelo-coopema .tc .tc-filtro{border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:32px}
+.modelo-coopema .tc .tc-filtro[aria-pressed=true]{background:var(--forest);border-color:var(--forest);color:var(--on-primary)}
+.modelo-coopema .tc .tc-resumo{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 18px;background:var(--base);border-bottom:1px solid var(--rule);font-size:13.5px;color:var(--dim)}
+.modelo-coopema .tc .tc-resumo b{color:var(--ink);font-weight:600}
+.modelo-coopema .tc .tc-rolagem{overflow-x:auto;overscroll-behavior-x:contain}
+
+/* tabela */
+.modelo-coopema.estilo-b .tc table,.modelo-coopema .tc table{display:table;width:100%;min-width:0;border-collapse:separate;border-spacing:0;margin:0;font-size:15px;line-height:1.45;border:0;background:transparent}
+.modelo-coopema.estilo-b .tc thead,.modelo-coopema .tc thead{display:table-header-group;position:static;clip-path:none;width:auto;height:auto;overflow:visible}
+.modelo-coopema.estilo-b .tc tbody,.modelo-coopema .tc tbody{display:table-row-group;padding:0}
+.modelo-coopema.estilo-b .tc tr,.modelo-coopema .tc tr{display:table-row;padding:0;border:0;background:transparent}
+.modelo-coopema.estilo-b .tc :is(th,td),.modelo-coopema .tc :is(th,td){display:table-cell;width:auto;min-width:0;max-width:none;padding:16px 18px;border:0;border-bottom:1px solid var(--rule);
+  background:var(--paper);color:var(--ink);vertical-align:top;text-align:left;font-size:15px;font-weight:400}
+.modelo-coopema.estilo-b .tc thead th,.modelo-coopema .tc thead th{position:sticky;top:0;z-index:1;padding:12px 18px;background:var(--base);color:var(--dim);font-size:12.5px;font-weight:600;
+  letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;vertical-align:bottom}
+.modelo-coopema .tc tbody tr:last-child>:is(td,th){border-bottom:0}
+.modelo-coopema .tc tbody tr:hover>:is(td,th){background:var(--mint)}
+.modelo-coopema .tc tbody th{font-weight:600}
+.modelo-coopema .tc [data-label]::before{display:none}
+.modelo-coopema .tc :is(.num,.cell-money,.tc-num){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.modelo-coopema .tc thead :is(.num,.tc-num){text-align:right}
+.modelo-coopema .tc .tc-oculta{display:none}
+.modelo-coopema .tc td.vazio,.modelo-coopema .tc .empty-small{padding:28px 18px;text-align:center;color:var(--dim)}
+.modelo-coopema .tc .sub{display:block;margin-top:3px;font-size:13.5px;color:var(--dim);line-height:1.4}
+.modelo-coopema .tc a{color:var(--forest);text-decoration:none;font-weight:600}
+.modelo-coopema .tc a:hover{text-decoration:underline}
+.modelo-coopema .tc tr.tc-clicavel{cursor:pointer}
+.modelo-coopema .tc :is(.btn,button,.button){white-space:nowrap}
+
+/* ordenação */
+.modelo-coopema .tc .tc-ordenar{all:unset;cursor:pointer;display:inline-flex;gap:6px;align-items:center;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit}
+.modelo-coopema .tc .tc-ordenar::after{content:"↕";opacity:.35;font-size:12px}
+.modelo-coopema .tc th[aria-sort=ascending] .tc-ordenar::after{content:"↑";opacity:1}
+.modelo-coopema .tc th[aria-sort=descending] .tc-ordenar::after{content:"↓";opacity:1}
+.modelo-coopema .tc .tc-ordenar:focus-visible{outline:2px solid var(--primary);outline-offset:3px;border-radius:4px}
+
+/* etiquetas de situação */
+.modelo-coopema .etiqueta{display:inline-block;padding:3px 11px;border-radius:999px;font-size:13px;font-weight:600;line-height:1.5;white-space:nowrap;background:var(--base);color:var(--dim);border:1px solid var(--rule)}
+.modelo-coopema .etiqueta.ok{background:var(--ok-bg);color:var(--ok-ink);border-color:transparent}
+.modelo-coopema .etiqueta.atencao{background:var(--amber-bg);color:var(--amber-ink);border-color:var(--amber-bd)}
+.modelo-coopema .etiqueta.perigo{background:var(--danger-bg);color:var(--danger);border-color:var(--danger-bd)}
+.modelo-coopema .etiqueta.info{background:var(--neutral);color:var(--neutral-ink);border-color:transparent}
+
+/* paginação (Next) */
+.modelo-coopema .tc .tc-paginas{display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--rule);color:var(--dim);font-size:13.5px}
+
+/* celular: cada linha vira um cartão (só tabelas de consulta; grades de digitação continuam tabela) */
+@media (max-width:720px){
+  .modelo-coopema .tc{border:0;background:transparent;overflow:visible}
+  .modelo-coopema .tc .tc-barra{border:1px solid var(--rule);border-radius:14px;margin-bottom:10px;padding:12px}
+  .modelo-coopema .tc .tc-busca{max-width:none}
+  .modelo-coopema .tc .tc-resumo{border:0;border-radius:12px;margin-bottom:10px}
+  .modelo-coopema .tc:not(.tc-grade) .tc-rolagem{overflow:visible}
+  .modelo-coopema.estilo-b .tc:not(.tc-grade) table,.modelo-coopema .tc:not(.tc-grade) table{display:block}
+  .modelo-coopema.estilo-b .tc:not(.tc-grade) thead,.modelo-coopema .tc:not(.tc-grade) thead{display:none}
+  .modelo-coopema.estilo-b .tc:not(.tc-grade) tbody,.modelo-coopema .tc:not(.tc-grade) tbody{display:grid;gap:10px}
+  .modelo-coopema.estilo-b .tc:not(.tc-grade) tr,.modelo-coopema .tc:not(.tc-grade) tr{display:block;border:1px solid var(--rule);border-radius:14px;background:var(--paper);padding:6px 0}
+  .modelo-coopema.estilo-b .tc:not(.tc-grade) :is(th,td),.modelo-coopema .tc:not(.tc-grade) :is(th,td){display:flex;gap:12px;justify-content:space-between;align-items:baseline;
+    padding:8px 16px;border:0;background:transparent;text-align:right}
+  .modelo-coopema .tc:not(.tc-grade) :is(th,td)[data-label]::before{display:block;content:attr(data-label);flex:0 0 auto;max-width:45%;text-align:left;color:var(--dim);font-size:13px;font-weight:600}
+  .modelo-coopema .tc:not(.tc-grade) tr>:is(th,td):first-child{display:block;text-align:left;font-size:16px;font-weight:600;padding-top:12px}
+  .modelo-coopema .tc:not(.tc-grade) tr>:is(th,td):first-child::before{display:none}
+  .modelo-coopema .tc:not(.tc-grade) :is(td,th).tc-oculta{display:none}
+  .modelo-coopema .tc:not(.tc-grade) td:empty{display:none}
+  .modelo-coopema .tc:not(.tc-grade) tbody tr:hover>:is(td,th){background:transparent}
+  .modelo-coopema .tc:not(.tc-grade) td.vazio{display:block;text-align:center}
+}
+@media print{
+  .modelo-coopema .tc .tc-barra{display:none}
+  .modelo-coopema .tc thead th{position:static}
+}
+.modelo-coopema .tc tr[hidden]{display:none!important}

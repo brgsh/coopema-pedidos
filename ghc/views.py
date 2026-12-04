@@ -53,7 +53,7 @@ def painel(request):
     hoje = timezone.localdate()
     pend = servicos.pendencias(hoje)
     filtro = request.GET.get('ver', 'conferir')
-    afms = AFM.objects.all()
+    afms = AFM.objects.prefetch_related('itens')
     if filtro == 'conferir':
         afms = afms.filter(situacao=AFM.NOVA)
     contexto = {

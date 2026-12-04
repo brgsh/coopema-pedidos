@@ -452,6 +452,13 @@ para orgânicos, a Portaria MAPA 52/2021. Nada é apagado (guarda de 18 meses / 
 Perfil **Responsável técnico** (Cadastros → Equipe): só vê o caderno de campo, onde é administrador. O registro
 profissional (CREA/CFTA) e quem ele atende ficam em Caderno de campo → Responsáveis técnicos.
 
+## Tabelas (modelo único)
+Todas as listas usam o mesmo modelo (`pedidos/static/pedidos/tabelas.css`, nas telas Django e na interface Next).
+Nas telas Django o `tabelas.js` melhora qualquer `<table>` sozinho: etiqueta na coluna Situação/Status, R$ com
+milhar, busca (8+ linhas), filtro por situação, ordenação pelo título, linha clicável, coluna vazia escondida,
+coluna repetida vira resumo e cartões no celular. Para deixar uma tabela de fora: `<table data-tc="nao">`.
+Grades com campos de digitação só recebem o visual. No Next, use o componente `Tabela` de `recibos-comum.tsx`.
+
 ## App no celular
 O sistema pode ser instalado como app (sem loja), para todos os perfis:
 - **Android (Chrome):** aparece a faixa "Instale o app da COOPEMA" → **Instalar** (ou menu ⋮ → Instalar app).

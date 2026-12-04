@@ -9,6 +9,7 @@ import FilaExtrato from './fila-extrato';
 import GestaoImportacoesExtrato from './gestao-importacoes-extrato';
 import {api, ErroAPI, dinheiro} from '../lib/contracts';
 import {campos} from './pedidos-formulario';
+import {Etiqueta} from './recibos-comum';
 import type {CampoPedido} from './pedidos-formulario';
 import {lista, registro, texto} from './recibos-comum';
 import type {Registro} from './recibos-comum';
@@ -84,14 +85,15 @@ function Tabela({nome, colunas, linhas, vazio, detalhe}: {
   const idTabela = useId();
   if (!linhas.length) return <Vazio>{vazio}</Vazio>;
   const headers = detalhe ? [...colunas, 'Detalhes'] : colunas;
-  return <div className="fin-tabela" role="region" aria-label={nome} tabIndex={0}>
+  return <div className="tc"><div className="fin-tabela tc-rolagem" role="region" aria-label={nome} tabIndex={0}>
     <table role="table">
       <caption className="sr-only">{nome}</caption>
       <thead><tr role="row">{headers.map(c => <th scope="col" role="columnheader" key={c}>{c}</th>)}</tr></thead>
       <tbody>{linhas.map(({id, celulas}) => <Fragment key={id}>
         <tr role="row">{celulas.map((v, i) => i === 0
-          ? <th scope="row" role="rowheader" key={i}>{v}</th>
-          : <td role="cell" key={i} data-label={colunas[i]}>{v}</td>)}
+          ? <th scope="row" role="rowheader" key={i} data-label={colunas[i]}>{v}</th>
+          : <td role="cell" key={i} data-label={colunas[i]} className={typeof v === 'string' && /^-?\s*R\$/.test(v) ? 'tc-num' : undefined}>
+            {colunas[i] === 'Situação' && typeof v === 'string' ? <Etiqueta>{v}</Etiqueta> : v}</td>)}
           {detalhe && <td role="cell" className="fin-detalhe-botao"><button type="button"
             aria-expanded={aberto === id} aria-controls={aberto === id ? idTabela : undefined}
             onClick={() => setAberto(aberto === id ? undefined : id)}>
@@ -103,7 +105,7 @@ function Tabela({nome, colunas, linhas, vazio, detalhe}: {
         </tr>}
       </Fragment>)}</tbody>
     </table>
-  </div>;
+  </div></div>;
 }
 
 const opcoesMes = (todos?: string) => [

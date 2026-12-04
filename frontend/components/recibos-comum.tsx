@@ -28,17 +28,60 @@ export function Valor({value, campo='', nivel=0}:{value:unknown;campo?:string;ni
   return <dl className="data-grid">{Object.entries(registro(value)).map(([k,v])=><div key={k}><dt>{titulo(k)}</dt><dd><Valor value={v} campo={k} nivel={nivel+1}/></dd></div>)}</dl>;
 }
 
+const TECNICAS=/^(id|pk|csrf|url_.*|.*_url|.*_hash|sha256|hash|.*_id|historico|historico_resumido|linhas_snapshot|configuracao|renderizador|prova)$/;
+const COL_SITUACAO=/^(status|situacao|estado|situacao_financeira|cobranca)$/;
+const semAcento=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const ETIQUETAS:[string,RegExp][]=[
+  ['perigo',/vencid|cancelad|recusad|rejeitad|\berro\b|divergen|atrasad|bloquead|reprovad|denegad|inativ|falhou|excedid/],
+  ['ok',/\bpag[ao]s?\b|recebid|autorizad|conferid|conclu|confirmad|\bativ[ao]s?\b|entregue|em dia|aprovad|liberad|baixad|emitid|anexad|vigente|\bsim\b|pronto/],
+  ['atencao',/a conferir|pendent|aguard|andamento|agendad|a pagar|a receber|rascunho|em aberto|\baberto|prepara|programad|solicitad|a vencer|parcial|ajuste|atribuid|\bnov[ao]s?\b|futuro|assinad/],
+  ['info',/encerrad|ignorad|arquivad|substituid|\bnao\b/]];
+export function tipoEtiqueta(t:string){const s=semAcento(t);for(const [tipo,re] of ETIQUETAS)if(re.test(s))return tipo;return '';}
+export function Etiqueta({children}:{children:string}){return <span className={'etiqueta '+tipoEtiqueta(children)}>{children}</span>;}
+const vazio=(v:unknown)=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length);
+function chave(k:string,v:unknown):[number,number|string]{
+  if(typeof v==='number')return [0,v];
+  if(typeof v==='boolean')return [0,v?1:0];
+  const s=texto(v);
+  if(/^\d{4}-\d{2}-\d{2}/.test(String(v??'')))return [0,Date.parse(String(v))||0];
+  return [1,semAcento(s)];
+}
+
 export function Tabela({rows, nome, colunas, acoes}:{rows:Registro[];nome:string;colunas?:string[];acoes?:(r:Registro)=>React.ReactNode}){
-  const [pagina,setPagina]=useState(1);
-  const hint=useId();
-  const classe=(k:string,v:unknown)=>[k==='id'?'cell-id':'',/^\d{4}-\d{2}-\d{2}(T|$)/.test(String(v??''))?'cell-date':'',k.endsWith('centavos')&&typeof v==='number'?'cell-money':'',v&&typeof v==='object'?'cell-data':'',typeof v==='string'&&v.length>60?'cell-long':''].filter(Boolean).join(' ');
-  const keys=colunas || [...new Set(rows.flatMap(r=>Object.keys(r)))];
-  const paginas=Math.max(1,Math.ceil(rows.length/20));
-  useEffect(()=>setPagina(1),[rows]);
-  return <section className="task-section"><h2>{nome}</h2>{!rows.length?<p className="empty-small">Sem registros neste contexto.</p>:<>
-    <p id={hint} className="table-help">Todos os dados estão disponíveis. Role a tabela na horizontal para consultar mais colunas.</p><div className={"table-scroll task-table"+(acoes?" has-actions":"")} tabIndex={0} role="region" aria-label={nome} aria-describedby={hint}><table role="table"><caption className="sr-only">{nome}</caption><thead><tr role="row">{keys.map(k=><th key={k} scope="col">{titulo(k)}</th>)}{acoes&&<th scope="col">Ações</th>}</tr></thead><tbody>{rows.slice((pagina-1)*20,pagina*20).map((r,i)=><tr role="row" key={String(r.id??i)}>{keys.map((k,n)=>n===0?<th key={k} className={classe(k,r[k])} scope="row" role="rowheader" data-label={titulo(k)}><Valor value={r[k]} campo={k}/></th>:<td key={k} className={classe(k,r[k])} role="cell" data-label={titulo(k)}><Valor value={r[k]} campo={k}/></td>)}{acoes&&<td role="cell" data-label="Ações"><div className="actions">{acoes(r)}</div></td>}</tr>)}</tbody></table></div>
-    <nav className="pagination" aria-label={'Páginas: '+nome}><span>{rows.length} registro(s) · página {pagina} de {paginas}</span><button disabled={pagina===1} onClick={()=>setPagina(v=>v-1)}>Anterior</button><button disabled={pagina===paginas} onClick={()=>setPagina(v=>v+1)}>Próxima</button></nav>
-  </>}</section>;
+  const [pagina,setPagina]=useState(1),[busca,setBusca]=useState(''),[ordem,setOrdem]=useState<[string,number]|null>(null),[filtro,setFiltro]=useState('');
+  const id=useId();
+  const todas=colunas || [...new Set(rows.flatMap(r=>Object.keys(r)))].filter(k=>!TECNICAS.test(k));
+  const keys=todas.filter(k=>rows.some(r=>!vazio(r[k])));
+  const situacao=keys.find(k=>COL_SITUACAO.test(k));
+  const contagem:Record<string,number>={};
+  if(situacao)rows.forEach(r=>{const t=texto(r[situacao]);contagem[t]=(contagem[t]||0)+1;});
+  const nomesSit=Object.keys(contagem);
+  const comFiltro=!!situacao&&nomesSit.length>=2&&nomesSit.length<=8&&rows.length>=6;
+  const q=semAcento(busca.trim());
+  let vis=rows.filter(r=>(!q||semAcento(keys.map(k=>texto(r[k])).join(' ')).includes(q))&&(!filtro||texto(r[situacao!])===filtro));
+  if(ordem){const [k,dir]=ordem;vis=[...vis].sort((a,b)=>{const x=chave(k,a[k]),y=chave(k,b[k]);if(x[0]!==y[0])return x[0]-y[0];return (x[1]<y[1]?-1:x[1]>y[1]?1:0)*dir;});}
+  const POR=25,paginas=Math.max(1,Math.ceil(vis.length/POR));
+  useEffect(()=>setPagina(1),[rows,busca,filtro,ordem]);
+  const numerica=(k:string)=>k.endsWith('centavos')||rows.every(r=>vazio(r[k])||typeof r[k]==='number');
+  const celula=(k:string,r:Registro)=>k===situacao&&!vazio(r[k])?<Etiqueta>{texto(r[k])}</Etiqueta>:vazio(r[k])?<span className="muted">—</span>:<Valor value={r[k]} campo={k}/>;
+  const classe=(k:string)=>numerica(k)?'tc-num':'';
+  return <section className="task-section"><h2>{nome}</h2>{!rows.length?<p className="empty-small">Nenhum registro.</p>:<div className="tc">
+    {(rows.length>=8||comFiltro)&&<div className="tc-barra">
+      {rows.length>=8&&<input type="search" className="tc-busca" placeholder="Buscar nesta lista" aria-label={'Buscar em '+nome} value={busca} onChange={e=>setBusca(e.target.value)}/>}
+      {comFiltro&&<div className="tc-filtros" role="group" aria-label="Filtrar por situação">
+        <button type="button" className="tc-filtro" aria-pressed={!filtro} onClick={()=>setFiltro('')}>Todas ({rows.length})</button>
+        {nomesSit.map(n=><button type="button" key={n} className="tc-filtro" aria-pressed={filtro===n} onClick={()=>setFiltro(n)}>{n} ({contagem[n]})</button>)}</div>}
+      <span className="tc-contagem" aria-live="polite">{vis.length===rows.length?`${rows.length} ${rows.length===1?'registro':'registros'}`:`mostrando ${vis.length} de ${rows.length}`}</span></div>}
+    <div className="tc-rolagem" role="region" aria-label={nome} tabIndex={0}><table><caption className="sr-only">{nome}</caption>
+      <thead><tr>{keys.map(k=><th key={k} scope="col" className={classe(k)} aria-sort={ordem?.[0]===k?(ordem[1]===1?'ascending':'descending'):undefined}>
+        <button type="button" className="tc-ordenar" onClick={()=>setOrdem(ordem?.[0]===k&&ordem[1]===1?[k,-1]:[k,1])}>{titulo(k)}</button></th>)}{acoes&&<th scope="col"><span className="sr-only">Ações</span></th>}</tr></thead>
+      <tbody>{!vis.length&&<tr><td className="vazio" colSpan={keys.length+(acoes?1:0)}>Nada encontrado.</td></tr>}
+        {vis.slice((pagina-1)*POR,pagina*POR).map((r,i)=><tr key={String(r.id??i)}>{keys.map((k,n)=>n===0
+          ?<th key={k} scope="row" className={classe(k)} data-label={titulo(k)}>{celula(k,r)}</th>
+          :<td key={k} className={classe(k)} data-label={titulo(k)}>{celula(k,r)}</td>)}
+          {acoes&&<td data-label="Ações"><div className="actions">{acoes(r)}</div></td>}</tr>)}</tbody></table></div>
+    {paginas>1&&<nav className="tc-paginas" aria-label={'Páginas: '+nome} id={id}><span>página {pagina} de {paginas}</span><button type="button" disabled={pagina===1} onClick={()=>setPagina(v=>v-1)}>Anterior</button><button type="button" disabled={pagina===paginas} onClick={()=>setPagina(v=>v+1)}>Próxima</button></nav>}
+  </div>}</section>;
 }
 
 export function AcoesFiltro({limpar,botao='Consultar contexto'}:{limpar?:string;botao?:string}){return <div className="filter-toolbar"><button>{botao}</button>{limpar&&<a href={limpar}>Limpar filtros</a>}</div>;}

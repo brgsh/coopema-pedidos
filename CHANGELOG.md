@@ -5,6 +5,18 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): modelo único de tabela em todo o sistema
+- Um só estilo de tabela (pedidos/static/pedidos/tabelas.css) para as telas Django e a interface Next: linhas mais
+  espaçadas, cabeçalho fixo ao rolar, situação em etiqueta colorida (verde concluído, amarelo pendente, vermelho
+  vencido/cancelado), valores em R$ com milhar e números alinhados à direita.
+- Telas Django (tabelas.js, sem mudar os templates): busca a partir de 8 linhas, filtro por situação, ordenar
+  clicando no título, linha inteira abre o primeiro link, coluna sem nenhum valor some e coluna com o mesmo valor em
+  todas as linhas vira resumo acima da tabela. Grades de digitação só ganham o visual.
+- Interface Next: componente Tabela refeito (busca, filtro por situação, ordenação, colunas técnicas e vazias
+  escondidas, 25 por página, sem rolagem lateral obrigatória); tabelas do financeiro com o mesmo visual.
+- Celular (perfis de consulta): cada linha vira um cartão com rótulo e valor.
+- GHC: a linha da AFM traz o resumo dos produtos (ex.: "Alface Crespa 20 kg · Banana Caturra 10 kg · +2").
+
 ### Correção (não publicada): primeira leitura real do portal do GHC
 - A leitura parava nas notas: a data "ler notas desde" vinha como texto na configuração recém-criada.
 - Data da AFM no formato do GHC (ano com dois dígitos, outros rótulos); as AFMs já lidas recuperam a data.

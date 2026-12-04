@@ -129,6 +129,9 @@ PERMISSOES = {
     # gerir (ler o portal, transformar AFM em empenho, dar baixa, configurar): gestão, administrativo e tesoureiro.
     'ghc.ver': GESTAO | CONSULTA | CONTABIL | {ADMINISTRATIVO, TESOUREIRO},
     'ghc.gerir': GESTAO | {ADMINISTRATIVO, TESOUREIRO},
+    # Protocolos das NF-e da SMED na prefeitura (preparar, anexar recibos e certidões, importar processos).
+    'protocolos.ver': GESTAO | CONSULTA | CONTABIL | {ADMINISTRATIVO, TESOUREIRO},
+    'protocolos.gerir': GESTAO | {ADMINISTRATIVO, TESOUREIRO},
 }
 
 

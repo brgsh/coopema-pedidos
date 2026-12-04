@@ -1,0 +1,46 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Protocolo NF-e {{ nota.numero }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Protocolo da NF-e {{ nota.numero }}</h1>
+<p>{{ nota.participante.nome }} · emitida em {{ emissao|date:"d/m/Y" }} · R$ {{ nota.valor_total }}{% if p.processo %} · processo {{ p.processo }}{% endif %}</p></div>
+<a class="btn btn-primary" href="{% url 'protocolos_pacote' nota.pk %}">Baixar o pacote (ZIP)</a></div>
+{% include 'protocolos/_abas.html' %}
+
+<div class="card" style="margin-bottom:1rem;"><h3>1. Texto do protocolo</h3>
+<p class="discreto">Cole no campo de descrição do formulário "Notas Fiscais", assunto GUIAS E NOTAS, subassunto NOTAS FISCAIS - SMED - EDUCAÇÃO.</p>
+<form method="post">{% csrf_token %}
+<textarea name="texto" id="texto-protocolo" rows="8" style="width:100%;font-family:inherit;font-size:15px"{% if not gerir %} readonly{% endif %}>{{ p.texto }}</textarea>
+<p style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" class="btn btn-secondary" id="copiar">Copiar texto</button>
+{% if gerir %}<button class="btn btn-secondary" name="acao" value="texto">Salvar alterações</button><button class="btn btn-secondary" name="acao" value="refazer_texto">Refazer pelo modelo</button>{% endif %}
+<span id="copiado" class="discreto" role="status"></span></p></form></div>
+
+<div class="card" style="margin-bottom:1rem;"><h3>2. Documentos</h3>
+<ul>
+  <li><span class="etiqueta ok">pronto</span> NF-e (DANFE) — <a href="{% url 'fiscal_danfe' nota.pk %}">baixar</a></li>
+  {% for a in anexos %}<li><span class="etiqueta ok">anexado</span> {{ a.get_tipo_display }}: <a href="{% url 'protocolos_anexo' a.pk %}">{{ a.nome_original }}</a>{% if gerir %} <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="anexo" value="{{ a.pk }}"><button class="btn btn-secondary btn-sm" name="acao" value="remover">Remover</button></form>{% endif %}</li>
+  {% empty %}<li><span class="etiqueta atencao">falta</span> Recibos assinados escaneados{% if nota.recibos %} (recibos desta nota: {{ nota.recibos }}){% endif %}</li>{% endfor %}
+  {% for s in certidoes %}<li>{% if s.certidao and not s.vence_logo %}<span class="etiqueta ok">válida</span>{% elif s.certidao %}<span class="etiqueta atencao">vence {{ s.certidao.validade|date:"d/m" }}</span>{% else %}<span class="etiqueta perigo">sem certidão válida</span>{% endif %} {{ s.nome }}{% if s.certidao %} — <a href="{% url 'protocolos_certidao_arquivo' s.certidao.pk %}">até {{ s.certidao.validade|date:"d/m/Y" }}</a>{% endif %}</li>{% endfor %}
+  {% for c in outras %}<li><span class="etiqueta ok">válida</span> {{ c }}</li>{% endfor %}
+</ul>
+{% if gerir %}<form method="post" enctype="multipart/form-data" class="filtros">{% csrf_token %}
+<select name="tipo" aria-label="Tipo do documento"><option value="recibo">Recibo assinado (escaneado)</option><option value="outro">Outro documento</option></select>
+<input type="file" name="arquivos" multiple accept=".pdf,.jpg,.jpeg,.png" required><button class="btn btn-secondary" name="acao" value="anexar">Anexar</button></form>
+<p class="discreto">Certidões são cadastradas uma vez em <a href="{% url 'protocolos_certidoes' %}">Certidões</a> e entram em todos os protocolos enquanto valerem.</p>{% endif %}
+</div>
+
+<div class="card" style="margin-bottom:1rem;"><h3>3. Protocolar no portal</h3>
+<ol><li>Baixe o <a href="{% url 'protocolos_pacote' nota.pk %}">pacote (ZIP)</a> e descompacte.</li>
+<li><a href="{{ portal }}" target="_blank" rel="noopener">Abra o formulário de Notas Fiscais no portal ↗</a>, escolha GUIAS E NOTAS → NOTAS FISCAIS - SMED - EDUCAÇÃO, cole o texto e anexe a nota, os recibos e as certidões.</li>
+<li>Confirme no portal e anote o número do processo.</li></ol>
+{% if gerir %}<form method="post" class="filtros">{% csrf_token %}<label>Nº do processo <input name="processo" value="{{ p.processo }}" placeholder="179965/2026" required></label><label>Protocolado em <input type="date" name="data" value="{{ p.protocolado_em|date:'Y-m-d'|default:'' }}"></label><button class="btn btn-primary" name="acao" value="processo">Registrar processo</button></form>{% endif %}
+{% for proc in processos %}<p>Processo <a href="{% url 'protocolos_processo' proc.pk %}">{{ proc.numero }}</a>: {{ proc.situacao }} · {{ proc.ultimo_tramite|truncatechars:120 }}</p>{% endfor %}
+</div>
+<script>
+document.getElementById('copiar').addEventListener('click', function () {
+  var t = document.getElementById('texto-protocolo'), aviso = document.getElementById('copiado');
+  function ok() { aviso.textContent = 'Texto copiado.'; }
+  if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, function () { t.select(); document.execCommand('copy'); ok(); });
+  else { t.select(); document.execCommand('copy'); ok(); }
+});
+</script>
+{% endblock %}

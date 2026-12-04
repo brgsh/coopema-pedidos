@@ -35,7 +35,7 @@ def menu(user,request=None):
  if p=='entregador':pedidos=[item('Minhas rotas','/entregas/','entregas'),item('Meu extrato','/entregas/meu-extrato/','financeiro')]
  if co is not None and not pode(user,'fornecimentos.ver'):pedidos.append(item('Fornecimentos','/app/fornecimentos/portal/','entregas'))
  grupo('Pedidos e entregas',pedidos)
- fiscal=permitidos([('NF-e','/app/fiscal/notas/','fiscal.ver','documentos'),('Financeiro','/app/financeiro/','financeiro.ver','financeiro')])
+ fiscal=permitidos([('NF-e','/app/fiscal/notas/','fiscal.ver','documentos'),('Protocolos na prefeitura','/protocolos/','protocolos.ver','documentos'),('Financeiro','/app/financeiro/','financeiro.ver','financeiro')])
  if co is not None and not pode(user,'financeiro.ver'):fiscal.append(item('Meu extrato','/app/fornecimentos/meu-extrato/','financeiro'))
  grupo('Fiscal e financeiro',fiscal)
  cooperativa=permitidos([('Cooperados','/app/cooperados/cooperados/','cooperados.ver','cooperados'),('Capital','/app/cooperados/capital/','cooperados.ver','financeiro'),('Assembleias','/app/assembleias/assembleias/','assembleias.ver','assembleias'),('Atendimento e avisos','/app/atendimento/atendimento/','atendimento.ver','atendimento')])

@@ -107,6 +107,14 @@ O sistema lê o portal do fornecedor do GHC (web-app.ghc.com.br/fornecedor) às 
 - Visão geral: AFMs para conferir ou abrir no portal, tarefas, notas vencidas, notas sem ligação ou sem baixa e
   falha na leitura do portal.
 
+### Protocolos na prefeitura (menu Fiscal e financeiro → Protocolos na prefeitura, /protocolos/)
+Cada NF-e da SMED vira um processo no portal da Prefeitura de Gravataí (uma nota por processo, com os recibos
+assinados escaneados e as certidões). O sistema prepara: texto do formulário (copiar), anexos, DANFE e certidões
+válidas num ZIP, link do formulário; a pessoa protocola no portal e registra o nº do processo. Certidões:
+cadastro com validade em /protocolos/certidoes/. Situação dos processos: rode `scripts/exportar_processos_prefeitura.py`
+no computador logado no portal (pede o cookie, vai devagar, para se houver captcha) e importe o JSON na tela.
+"Encerrado" no portal não quer dizer pago: o que vale são os trâmites.
+
 ### Solicitações e avisos (menu Atendimento)
 - **Solicitações à direção:** o cooperado abre pelo portal (menu Solicitações) e recebe um protocolo (0001/2026).
   A equipe também registra pedidos feitos por telefone. Situações: aberta, em análise, aguardando informações,

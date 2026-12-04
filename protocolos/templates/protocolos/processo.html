@@ -1,0 +1,20 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Processo {{ proc.numero }}{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Processo {{ proc.numero }}</h1>
+<p>{{ proc.assunto }} · {{ proc.subassunto }} · aberto em {{ proc.abertura|date:"d/m/Y H:i" }}</p></div></div>
+{% include 'protocolos/_abas.html' %}
+<div class="card" style="margin-bottom:1rem;"><h3>Situação</h3><ul>
+<li>No portal: {% if proc.pendente_requerente %}<span class="etiqueta perigo">pendente da COOPEMA</span> {% endif %}<span class="etiqueta {% if proc.situacao|lower == 'encerrado' %}info{% endif %}">{{ proc.situacao|default:"—" }}</span>{% if proc.encerramento %} em {{ proc.encerramento|date:"d/m/Y" }}{% endif %} <span class="discreto">("Encerrado" não quer dizer pago.)</span></li>
+<li>NF-e: {% if proc.nota %}<a href="{% url 'protocolos_preparar' proc.nota_id %}">NF-e {{ proc.nota.numero }}</a> (R$ {{ proc.nota.valor_total }}; ligada {% if proc.ligacao == 'numero' %}pelo número no texto{% elif proc.ligacao == 'protocolo' %}pelo protocolo registrado{% else %}à mão{% endif %}){% else %}não ligada{% endif %}{% if proc.aviso %} — <strong>{{ proc.aviso }}</strong>{% endif %}</li>
+{% if proc.nf_numero %}<li>No texto do processo: NF {{ proc.nf_numero }}{% if proc.nf_valor is not None %}, R$ {{ proc.nf_valor }}{% endif %}{% if proc.empenho %}, empenho {{ proc.empenho }}{% endif %}{% if proc.contrato %}, contrato {{ proc.contrato }}{% endif %}{% if proc.periodo %}, período {{ proc.periodo }}{% endif %}</li>{% endif %}
+</ul>
+{% if gerir and not proc.nota %}<form method="post" class="filtros">{% csrf_token %}<label>Ligar à NF-e nº <input name="numero" inputmode="numeric" required></label><button class="btn btn-secondary">Ligar</button></form>{% endif %}
+</div>
+<div class="card" style="margin-bottom:1rem;"><h3>Último trâmite</h3><p style="white-space:pre-wrap">{{ proc.ultimo_tramite|default:"—" }}</p></div>
+<div class="card"><h3>Trâmites</h3>
+<div class="tabela"><table><thead><tr><th>Seq.</th><th>Data</th><th>Tipo</th><th>Descrição</th></tr></thead><tbody>
+{% for t in tramites %}<tr><td>{{ t.sequencia }}</td><td>{{ t.data_hora|date:"d/m/Y H:i" }}</td><td>{{ t.tipo }}</td><td style="white-space:pre-wrap">{{ t.descricao }}</td></tr>
+{% empty %}<tr><td colspan="4" class="vazio">Os trâmites vêm com o arquivo do exportar_processos_prefeitura.py.</td></tr>{% endfor %}</tbody></table></div>
+<p><a href="{{ portal_consulta }}" target="_blank" rel="noopener">Ver no portal ↗</a></p></div>
+{% endblock %}

@@ -23,6 +23,7 @@ def navegacao_modelo(context):
    if perm in perms:add(group,title,route,icon,key==area or route==name)
   if 'entregas.ver' in perms:add('Pedidos e entregas','Entregas do Estado','entregas_acompanhar','entregas',area=='entregas')
   if 'recibos.ver' in perms:add('Pedidos e entregas','Frete da SMED','frete_romaneio','entregas',route_name_is_frete(name))
+  if 'protocolos.ver' in perms:add('Fiscal e financeiro','Protocolos na prefeitura','protocolos_painel','documentos',str(name or '').startswith('protocolos_'))
   if 'ghc.ver' in perms:add('Pedidos e entregas','GHC','ghc_painel','documentos',str(name or '').startswith('ghc_'))
  elif profile=='cooperado':
   for title,route,icon in [('Pedidos','meus_fornecimentos','pedidos'),('Notas fiscais','minhas_notas','documentos'),('Extrato','meu_extrato','financeiro'),('Solicitações'+badge('novas_respostas'),'minhas_solicitacoes','atendimento'),('Caderno de campo','meu_caderno','caderno'),('Trator'+badge('trator_novidades'),'meus_servicos','trator'),('Avisos'+badge('avisos_a_confirmar'),'meus_avisos','documentos'),('Meu cadastro','meu_cadastro','cooperados')]:add('Minha rotina',title,route,icon,route==name)

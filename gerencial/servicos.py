@@ -397,6 +397,32 @@ def _ghc(hoje):
     return itens
 
 
+def _protocolos(hoje):
+    from protocolos import servicos as protocolos
+    p = protocolos.pendencias(hoje)
+    url = reverse('protocolos_painel')
+    itens = []
+    if p['pendentes_coopema']:
+        itens.append(_item(f'{_plural(p["pendentes_coopema"], "processo", "processos")} na prefeitura esperando a COOPEMA',
+                           p['pendentes_coopema'], url, URGENTE))
+    if p['protocolar']:
+        itens.append(_item(f'{_plural(p["protocolar"], "NF-e da SMED", "NF-e da SMED")} sem protocolo na prefeitura há '
+                           f'{protocolos.DIAS_PARA_PROTOCOLAR}+ dias', p['protocolar'], url, URGENTE))
+    if p['parados']:
+        itens.append(_item(f'{_plural(p["parados"], "processo parado", "processos parados")} há '
+                           f'{protocolos.DIAS_PARADO}+ dias na prefeitura', p['parados'], url))
+    for s in p['certidoes']:
+        texto = (f'certidão vence em {s["certidao"].validade:%d/%m}: {s["nome"]}' if s['certidao']
+                 else f'sem certidão válida: {s["nome"]}')
+        itens.append(_item(texto, 1, reverse('protocolos_certidoes'), ATENCAO if s['certidao'] else URGENTE))
+    if p['sem_nota']:
+        itens.append(_item(f'{_plural(p["sem_nota"], "processo", "processos")} da prefeitura sem NF-e ligada',
+                           p['sem_nota'], url + '?ver=sem_nota', INFO))
+    if p['importacao_velha']:
+        itens.append(_item('a lista de processos da prefeitura está desatualizada (importe de novo)', 1, url, INFO))
+    return itens
+
+
 def pendencias(user):
     """Grupos [{area, itens}] só com o que há para fazer e que o usuário pode ver. Mais urgente primeiro."""
     hoje = timezone.localdate()
@@ -437,6 +463,8 @@ def pendencias(user):
         grupo('Entregas do Estado', _entregas())
     if pode(user, 'ghc.ver'):
         grupo('GHC', _ghc(hoje))
+    if pode(user, 'protocolos.ver'):
+        grupo('Protocolos na prefeitura', _protocolos(hoje))
     if pode(user, 'trator.gerir'):
         grupo('Trator', _trator(hoje, user))
     if pode(user, 'atendimento.ver'):

@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     'editor_visual',
     'assistente',
     'ghc',
+    'protocolos',
 ]
 
 MIDDLEWARE = [

@@ -5,6 +5,20 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): protocolos das NF-e da SMED na prefeitura
+- Novo módulo "Protocolos na prefeitura" (/protocolos/, menu Fiscal e financeiro). Uma NF-e por processo.
+- Para protocolar: NF-e da SMED autorizadas sem processo. Preparar: texto do formulário do portal já preenchido
+  (empresa, NF, valor, período, contrato do empenho da SMED, empenho, modalidade e data da NF), botão copiar,
+  recibos assinados escaneados anexados, DANFE e certidões válidas num pacote ZIP, link para o formulário do portal
+  e registro do nº do processo. O sistema não protocola sozinho: quem confirma é uma pessoa logada no portal.
+- Certidões da COOPEMA (federal, FGTS, trabalhista, estadual, municipal, outras) com validade; aviso 15 dias antes.
+- Processos e trâmites importados do portal por arquivo (scripts/exportar_processos_prefeitura.py roda no computador
+  de quem está logado, devagar, e para sozinho se o portal pedir captcha; também aceita o CSV antigo). Ligação à
+  NF-e pelo protocolo registrado ou pelo número/valor no texto do processo; "Encerrado" não é tratado como pago.
+- Visão geral: processo pendente da COOPEMA, NF-e da SMED sem protocolo há 3+ dias, processo parado há 20+ dias,
+  certidão vencida/vencendo, processo sem NF-e, lista desatualizada. Contas a receber: situação na prefeitura.
+- Permissões `protocolos.ver` e `protocolos.gerir`.
+
 ### Novo (não publicado): modelo único de tabela em todo o sistema
 - Um só estilo de tabela (pedidos/static/pedidos/tabelas.css) para as telas Django e a interface Next: linhas mais
   espaçadas, cabeçalho fixo ao rolar, situação em etiqueta colorida (verde concluído, amarelo pendente, vermelho

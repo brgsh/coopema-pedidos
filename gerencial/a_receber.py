@@ -120,6 +120,12 @@ def _notas_em_aberto(hoje):
     notas = (Nota.objects.filter(tipo=SAIDA, status=Nota.AUTORIZADA, ambiente=PRODUCAO, regra__finalidade=1)
              .select_related('participante', 'movimento', 'pedido', 'regra'))
     from ghc.models import NotaPortal
+    from protocolos.models import Processo
+    from protocolos.servicos import compradores_smed as _smed
+    compradores_smed = set(_smed())
+    processos_pref = {}
+    for proc in Processo.objects.filter(nota__isnull=False).order_by('abertura'):
+        processos_pref[proc.nota_id] = proc  # o mais recente fica
     vencimentos_ghc = dict(NotaPortal.objects.filter(situacao=NotaPortal.A_PAGAR, nota__isnull=False,
                                                      vencimento__isnull=False).values_list('nota_id', 'vencimento'))
     linhas = []
@@ -131,6 +137,14 @@ def _notas_em_aberto(hoje):
             continue  # do sistema anterior: o financeiro de antes é que dizia se foi pago
         vencimento = (m.vencimento or m.data) if m else (nfe.vencimento_da_fatura(n) or nfe.dia_da_emissao(n))
         avisos = [] if m else ['NF-e sem lançamento no financeiro (regra fiscal sem categoria?)']
+        proc = processos_pref.get(n.pk)
+        if proc:
+            quando = proc.ultima_movimentacao
+            avisos.append(f'prefeitura: processo {proc.numero} — {proc.situacao or "sem situação"}'
+                          + (f', último trâmite em {timezone.localtime(quando):%d/%m/%Y}' if quando else '')
+                          + (' — PENDENTE DA COOPEMA' if proc.pendente_requerente else ''))
+        elif n.participante.comprador_id in compradores_smed:
+            avisos.append('SMED: ainda sem protocolo na prefeitura')
         no_portal = vencimentos_ghc.get(n.pk)
         if no_portal and no_portal != vencimento:
             avisos.append(f'GHC informa vencimento em {no_portal:%d/%m/%Y} (portal do fornecedor)')

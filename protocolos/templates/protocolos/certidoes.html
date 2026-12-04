@@ -1,0 +1,21 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Certidões da COOPEMA{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Certidões da COOPEMA</h1>
+<p>As certidões válidas entram em todos os protocolos de NF-e na prefeitura. O sistema avisa 15 dias antes de vencer.</p></div></div>
+{% include 'protocolos/_abas.html' %}
+<div class="card" style="margin-bottom:1rem;"><h3>Situação</h3>
+<div class="tabela"><table><thead><tr><th>Certidão</th><th>Válida até</th><th>Situação</th></tr></thead><tbody>
+{% for s in situacao %}<tr><td>{% if s.certidao %}<a href="{% url 'protocolos_certidao_arquivo' s.certidao.pk %}">{{ s.nome }}</a>{% else %}{{ s.nome }}{% endif %}</td><td>{{ s.certidao.validade|date:"d/m/Y"|default:"—" }}</td>
+<td>{% if not s.certidao %}<span class="etiqueta perigo">sem certidão válida</span>{% elif s.vence_logo %}<span class="etiqueta atencao">vence logo</span>{% else %}<span class="etiqueta ok">válida</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if gerir %}<form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:1rem;">{% csrf_token %}<h3>Cadastrar certidão</h3>
+<p class="filtros"><select name="tipo" required aria-label="Tipo">{% for v, n in tipos %}<option value="{{ v }}">{{ n }}</option>{% endfor %}</select>
+<input name="descricao" placeholder="Qual (para Outra)" maxlength="150">
+<label>Emitida em <input type="date" name="emissao" required></label><label>Válida até <input type="date" name="validade" required></label>
+<input type="file" name="arquivo" accept=".pdf,.jpg,.jpeg,.png" required><button class="btn btn-primary">Cadastrar</button></p></form>{% endif %}
+<div class="card"><h3>Histórico</h3>
+<div class="tabela"><table><thead><tr><th>Certidão</th><th>Emitida em</th><th>Válida até</th><th>Enviada por</th></tr></thead><tbody>
+{% for c in todas %}<tr><td><a href="{% url 'protocolos_certidao_arquivo' c.pk %}">{% if c.descricao %}{{ c.descricao }}{% else %}{{ c.get_tipo_display }}{% endif %}</a></td><td>{{ c.emissao|date:"d/m/Y" }}</td><td>{{ c.validade|date:"d/m/Y" }}</td><td>{{ c.enviada_por }}</td></tr>
+{% empty %}<tr><td colspan="4" class="vazio">Nenhuma certidão cadastrada.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

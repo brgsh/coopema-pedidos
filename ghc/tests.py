@@ -82,6 +82,12 @@ class LeituraTests(TestCase):
         pend = P.ler_afms_pendentes(PENDENTES)
         self.assertEqual([(a['numero'], a['nova']) for a in pend], [('61000/2026', True), ('60799/2026', False)])
 
+    def test_datas_da_afm(self):
+        self.assertEqual(P.data_da_afm('Numero: 56059/26 | DATA: 03/12/26 |'), date(2026, 12, 3))
+        self.assertEqual(P.data_da_afm('DATA DE EMISSAO: 3.12.2026'), date(2026, 12, 3))
+        self.assertEqual(P.data_da_afm('sem rótulo | 01/12/2026 | x'), date(2026, 12, 1))
+        self.assertIsNone(P.data_da_afm('Numero: 56059/26'), 'número da AFM não é data')
+
     def test_sem_senha_nao_tenta(self):
         with self.assertRaises(P.ErroPortal):
             P.Portal('18.028.147/0001-55', '')
@@ -110,6 +116,7 @@ class PortalFalso:
         return P.ler_afm(AFM_DOC)
 
     def nfs(self, emp, tipo, inicio, fim):
+        assert isinstance(inicio, date) and isinstance(fim, date) and inicio <= fim, (inicio, fim)
         return list(self.pagas) if emp == 1 and tipo == P.PAGAS else []
 
     def tarefas(self):
@@ -168,6 +175,10 @@ class SincronizacaoTests(Base):
         self.assertEqual(len(s.tarefas), 1)
         self.assertTrue(Comprovante.objects.filter(unidade=1, ano=2026).exists())
         self.assertEqual(self.sincronizar().resumo['afms_novas'], 0, 'não lê de novo a mesma AFM')
+        AFM.objects.update(data=None)
+        self.sincronizar()
+        self.assertEqual(AFM.objects.get().data, date(2026, 11, 20), 'recupera a data das AFMs já lidas')
+        self.assertFalse(servicos.pendencias()['nunca_leu'])
 
     def test_paga_da_baixa_e_lanca_retencao_patrimonial(self):
         nota = self.nota()

@@ -110,6 +110,10 @@ def sincronizar(usuario=None, *, completo=True, sinc=None):
         with P.Portal(getattr(settings, 'GHC_CNPJ', ''), getattr(settings, 'GHC_SENHA', ''),
                       pausa=getattr(settings, 'GHC_PAUSA', 1.0)) as portal:
             sinc.afms_no_portal = portal.afms_pendentes()
+            for antiga in AFM.objects.filter(data__isnull=True):  # lidas antes de a data ser entendida
+                antiga.data = P.data_da_afm(antiga.texto)
+                if antiga.data:
+                    antiga.save(update_fields=['data'])
             conhecidas = set(AFM.objects.values_list('id_portal', flat=True))
             for a in portal.arquivo_afms():
                 if a['id'] in conhecidas:
@@ -396,7 +400,8 @@ def pendencias(hoje=None):
     ok = Sincronizacao.objects.filter(situacao=Sincronizacao.OK).first()
     return {
         'ultima': ultima,
-        'sem_leitura': ok is None or ok.inicio < timezone.now() - timedelta(days=1),
+        'nunca_leu': ok is None,
+        'sem_leitura': ok is not None and ok.inicio < timezone.now() - timedelta(days=1),
         'afms': AFM.objects.filter(situacao=AFM.NOVA).count(),
         'abrir_no_portal': ultima.novas_no_portal() if ultima else [],
         'tarefas': ultima.tarefas if ultima else [],

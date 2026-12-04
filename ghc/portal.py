@@ -64,10 +64,27 @@ def dinheiro(texto):
 
 
 def dia(texto):
+    """'03/12/2026', '03/12/26', '3.12.2026' → date; o que não for data → None."""
+    m = re.search(r'(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)', texto or '')
+    if not m:
+        return None
+    d, mes, ano = (int(x) for x in m.groups())
+    if ano < 100:
+        ano += 2000
     try:
-        return datetime.strptime((texto or '').strip()[:10], '%d/%m/%Y').date()
+        return datetime(ano, mes, d).date()
     except ValueError:
         return None
+
+
+def data_da_afm(texto):
+    """Data da AFM no texto do documento: 'DATA:' (com ou sem complemento) ou, na falta, 'EMITIDA EM'."""
+    for padrao in (r'DATA[^:|\n\d]{0,20}:\s*([\d/.-]{6,10})', r'EMITIDA EM\s*:?\s*([\d/.-]{6,10})',
+                   r'(?<![\d/])(\d{2}/\d{2}/\d{2,4})(?![\d/])'):
+        m = re.search(padrao, texto or '', re.I)
+        if m and dia(m.group(1)):
+            return dia(m.group(1))
+    return None
 
 
 class _Tabelas(HTMLParser):
@@ -227,7 +244,7 @@ def ler_afm(h):
 
     afm = {
         'emitente': linhas[0][0] if linhas and linhas[0] else '',
-        'numero': rx(r'Numero:\s*([\d/]+)'), 'data': dia(rx(r'DATA:\s*([\d/]+)')),
+        'numero': rx(r'Numero:\s*([\d/]+)'), 'data': data_da_afm(texto),
         'processo': rx(r'Processo\s+([\d/]+)'), 'cnpj_emitente': rx(r'CNPJ - ([\d./-]+) \| AUTORIZA'),
         'grupo': rx(r'Grupo:\s*([^|\n]+)'), 'contrato': rx(r'Contrato:\s*([\d/]+)'),
         'vigencia': rx(r'Vig\S*ncia:\s*([\d/]+ a [\d/]+)'), 'empenho': rx(r'Empenho:\s*(\S+)'),

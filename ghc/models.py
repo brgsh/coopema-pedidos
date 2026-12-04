@@ -8,6 +8,8 @@ GHC (Grupo Hospitalar Conceição): o que vem do portal do fornecedor.
 - Comprovante anual de retenção (IR/CSLL/COFINS/PIS) por unidade e ano, para a contadora.
 - Sincronização: cada leitura do portal, com o resultado, as AFMs ainda não abertas e as tarefas do Workflow.
 """
+import datetime
+
 from django.conf import settings
 from django.db import models
 from simple_history.models import HistoricalRecords
@@ -32,7 +34,7 @@ class Configuracao(models.Model):
     responsavel = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
                                     related_name='+', verbose_name='responsável pela baixa automática',
                                     help_text='Quem salvou a configuração: assina as baixas feitas pela rotina.')
-    desde = models.DateField('ler notas desde', default='2026-01-01',
+    desde = models.DateField('ler notas desde', default=datetime.date(2026, 1, 1),
                              help_text='Data inicial das notas lidas do portal.')
     history = HistoricalRecords()
 
@@ -44,7 +46,9 @@ class Configuracao(models.Model):
 
     @classmethod
     def atual(cls):
-        return cls.objects.first() or cls.objects.create()
+        if not cls.objects.exists():
+            cls.objects.create()
+        return cls.objects.first()  # lido do banco: datas já como date
 
     def comprador_da_unidade(self, emp):
         campo = self.CAMPOS_UNIDADE.get(emp)

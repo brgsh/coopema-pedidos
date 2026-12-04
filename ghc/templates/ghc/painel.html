@@ -13,7 +13,7 @@
   <ul>
     {% if pend.ultima %}<li>Última leitura: {{ pend.ultima.inicio|date:"d/m/Y H:i" }} — {{ pend.ultima.get_situacao_display }}{% if pend.ultima.erro %}: <strong>{{ pend.ultima.erro }}</strong>{% endif %}{% if pend.ultima.resumo %} ({{ pend.ultima.resumo.afms_novas|default:0 }} AFM nova(s), {{ pend.ultima.resumo.notas_lidas|default:0 }} nota(s) lida(s), {{ pend.ultima.resumo.baixadas|default:0 }} baixa(s)){% endif %}</li>
     {% else %}<li>O portal ainda não foi lido.</li>{% endif %}
-    {% if pend.sem_leitura and configurado %}<li><strong>Há mais de um dia sem leitura completa do portal.</strong></li>{% endif %}
+    {% if pend.nunca_leu and configurado %}<li><strong>Ainda não houve uma leitura completa do portal.</strong></li>{% elif pend.sem_leitura and configurado %}<li><strong>Há mais de um dia sem leitura completa do portal.</strong></li>{% endif %}
     {% for e in pend.ultima.resumo.erros %}<li class="discreto">{{ e }}</li>{% endfor %}
     {% if pend.abrir_no_portal %}<li><strong>{{ pend.abrir_no_portal|length }} AFM(s) nova(s) no portal</strong> precisam ser abertas uma vez lá (o portal pede um formulário). Depois o sistema lê sozinho:
       <ul>{% for a in pend.abrir_no_portal %}<li>{{ a.numero }} — {{ a.unidade }}{% if a.grupo %} · {{ a.grupo }}{% endif %}</li>{% endfor %}</ul></li>{% endif %}

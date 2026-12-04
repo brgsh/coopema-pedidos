@@ -5,6 +5,11 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Correção (não publicada): primeira leitura real do portal do GHC
+- A leitura parava nas notas: a data "ler notas desde" vinha como texto na configuração recém-criada.
+- Data da AFM no formato do GHC (ano com dois dígitos, outros rótulos); as AFMs já lidas recuperam a data.
+- "Ainda não houve leitura completa" no lugar de "mais de um dia sem leitura" quando nunca houve uma.
+
 ### Novo (não publicado): integração com o portal do fornecedor do GHC
 - Novo módulo GHC (/ghc/, menu Pedidos e entregas): lê o portal do fornecedor do GHC duas vezes por dia (timer
   `coopema-ghc`) e no botão "Atualizar agora". Só leitura; CNPJ e senha só no servidor (GHC_CNPJ/GHC_SENHA).

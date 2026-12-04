@@ -1,0 +1,10 @@
+[Unit]
+Description=COOPEMA — processos no portal da prefeitura, uma vez por dia (5h20, horário de Brasília)
+
+[Timer]
+OnCalendar=*-*-* 08:20:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

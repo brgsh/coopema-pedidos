@@ -230,3 +230,103 @@ class TelasTests(Base):
         servicos.importar(CSV.encode('utf-8'), 'p.csv', self.admin)
         [linha] = [l for l in a_receber.situacao()['em_aberto'] if l['numero'] == 32565370]
         self.assertTrue(any(a.startswith('prefeitura: processo 179965/2026 — Tramitando') for a in linha['avisos']))
+
+
+# ─── Login e leitura automática do portal ────────────────────────────────────
+
+from . import portal as P  # noqa: E402
+
+
+class Resp:
+    def __init__(self, texto, status=200):
+        self.content, self.status_code, self.text = texto.encode(), status, texto
+
+    def json(self):
+        return json.loads(self.text)
+
+
+class SessaoFalsa:
+    """Responde como o portal: página de login, tela com a chave, captcha (ou não), validaLogin e usuário."""
+    captcha = 'null'
+    login = 'true;$("#janela_1062_102_1").closeJanela();GLWViewLoginEstrutura.loginCompleto("1",true,false,null)'
+    chamadas = []
+
+    def __init__(self):
+        self.headers = {}
+        SessaoFalsa.chamadas = []
+
+    def close(self):
+        pass
+
+    def get(self, url, **kw):
+        SessaoFalsa.chamadas.append(('GET', url, kw.get('params', {}).get('processo')))
+        if 'getDadosSessaoUsuarioJson' in str(kw.get('params')):
+            return Resp('{"usucodigo": "1", "usunome": "COOPEMA"}')
+        return Resp("<script>window['__sLocalIpAddress'] = \"179.232.80.138\";</script>")
+
+    def post(self, url, params=None, data=None, **kw):
+        proc = params['processo']
+        SessaoFalsa.chamadas.append(('POST', url, proc, data))
+        if proc == 'montaTela':
+            return Resp('<script> var LOGIN_CRYPTO_KEY = "855a7f75751db1cb02151599a0670015"; </script>')
+        if proc == 'getExigeCaptchaFormularioAjax':
+            return Resp(SessaoFalsa.captcha)
+        if proc == 'validaLogin':
+            return Resp(SessaoFalsa.login)
+        if params.get('rot') == '61072':
+            return Resp(json.dumps({'total': 1, 'dados': [{'valor': {
+                'ano_numero_ordena': '179965/2026', 'procodigo': '991', 'situacao_formatado': 'Tramitando',
+                'data_abertura': '15/10/2026 14:44:34', 'subassunto': 'NOTAS FISCAIS - SMED - EDUCAÇÃO',
+                'observacao_ultimo_tramite': 'Nº da Nota fiscal: 32565370\nValor da Nota fiscal: R$ 750,00'}}]}))
+        if params.get('rot') == '16379':
+            return Resp(json.dumps({'dados': [{'valor': {'sequencia': 1, 'tipo': 'Abertura',
+                                                          'data_hora': '15/10/2026 14:44:34'}}]}))
+        raise AssertionError(proc)
+
+
+class PortalPrefeituraTests(Base):
+    def test_cifra_no_formato_do_portal(self):
+        k = '855a7f75751db1cb02151599a0670015'
+        pacote = P.cifrar(k, 'segredo-123')
+        self.assertEqual(set(json.loads(__import__('base64').b64decode(pacote))), {'p1', 'p2', 'p3'})
+        self.assertEqual(P.decifrar(k, pacote), 'segredo-123')
+        self.assertEqual(P.formatar_documento('18028147000155'), '18.028.147/0001-55')
+
+    def test_login_campos(self):
+        with mock.patch.object(P.requests, 'Session', SessaoFalsa):
+            p = P.Prefeitura('18028147000155', 'segredo-123', pausa=0)
+            p.entrar()
+        login = [c for c in SessaoFalsa.chamadas if c[0] == 'POST' and c[2] == 'validaLogin'][0][3]
+        dados, chave = json.loads(login['dados']), json.loads(login['chave'])
+        self.assertEqual(dados['cpfcnpj'], '18.028.147/0001-55')
+        self.assertEqual(dados['senha'], __import__('hashlib').md5(b'segredo-123').hexdigest())
+        self.assertEqual(P.decifrar('855a7f75751db1cb02151599a0670015', chave['senhaCrypto']), 'segredo-123')
+        self.assertEqual(login['ip'], '179.232.80.138')
+        self.assertEqual(p.usuario['usunome'], 'COOPEMA')
+
+    def test_captcha_para(self):
+        with mock.patch.object(P.requests, 'Session', SessaoFalsa), mock.patch.object(SessaoFalsa, 'captcha', '{"captcha":1}'):
+            with self.assertRaises(P.PrecisaDePessoa):
+                P.Prefeitura('x', 'y', pausa=0).entrar()
+        self.assertFalse([c for c in SessaoFalsa.chamadas if len(c) > 2 and c[2] == 'validaLogin'], 'nem tenta o login')
+
+    def test_login_recusado(self):
+        with mock.patch.object(P.requests, 'Session', SessaoFalsa), \
+                mock.patch.object(SessaoFalsa, 'login', 'false;Message.alerta("Senha inválida")'):
+            with self.assertRaises(P.ErroPortal):
+                P.Prefeitura('x', 'y', pausa=0).entrar()
+
+    @override_settings(PREFEITURA_LOGIN='18028147000155', PREFEITURA_SENHA='segredo', PREFEITURA_PAUSA=0)
+    def test_sincronizar_grava_processos_e_tramites(self):
+        n = self.nota()
+        with mock.patch.object(P.requests, 'Session', SessaoFalsa):
+            imp = servicos.sincronizar(anos=[2026])
+        self.assertEqual(imp.situacao, 'ok', imp.erro)
+        proc = Processo.objects.get(numero='179965/2026')
+        self.assertEqual((proc.nota, proc.tramites.count()), (n, 1))
+
+    @override_settings(PREFEITURA_LOGIN='', PREFEITURA_SENHA='')
+    def test_sem_login_grava_erro_e_avisa(self):
+        imp = servicos.sincronizar()
+        self.assertEqual(imp.situacao, 'erro')
+        self.assertIn('PREFEITURA_LOGIN', servicos.pendencias()['erro_leitura'])

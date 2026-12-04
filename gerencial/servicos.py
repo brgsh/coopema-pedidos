@@ -418,8 +418,10 @@ def _protocolos(hoje):
     if p['sem_nota']:
         itens.append(_item(f'{_plural(p["sem_nota"], "processo", "processos")} da prefeitura sem NF-e ligada',
                            p['sem_nota'], url + '?ver=sem_nota', INFO))
-    if p['importacao_velha']:
-        itens.append(_item('a lista de processos da prefeitura está desatualizada (importe de novo)', 1, url, INFO))
+    if p['erro_leitura']:
+        itens.append(_item(f'a leitura do portal da prefeitura falhou: {p["erro_leitura"][:120]}', 1, url, URGENTE))
+    elif p['importacao_velha']:
+        itens.append(_item('a lista de processos da prefeitura está desatualizada', 1, url, INFO))
     return itens
 
 

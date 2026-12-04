@@ -5,6 +5,14 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): leitura automática dos processos no portal da prefeitura
+- O servidor entra no portal da Prefeitura de Gravataí com o login da COOPEMA (PREFEITURA_LOGIN/PREFEITURA_SENHA
+  no servidor), do mesmo jeito que o navegador (senha em MD5 e cifrada com a chave da tela de login), lê os processos
+  do ano atual e do anterior e os trâmites (dos encerrados só uma vez) e sai. Todo dia às 5h20 (timer
+  `coopema-prefeitura`) e no botão "Atualizar agora". Só leitura.
+- Se o portal pedir captcha ou código de verificação, a leitura para e avisa (tela e Visão geral); não contorna.
+- A importação de arquivo continua como reserva.
+
 ### Novo (não publicado): protocolos das NF-e da SMED na prefeitura
 - Novo módulo "Protocolos na prefeitura" (/protocolos/, menu Fiscal e financeiro). Uma NF-e por processo.
 - Para protocolar: NF-e da SMED autorizadas sem processo. Preparar: texto do formulário do portal já preenchido

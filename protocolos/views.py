@@ -2,6 +2,7 @@
 import mimetypes
 from datetime import date
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404, HttpResponse
@@ -31,6 +32,13 @@ def _gerir(request):
 def painel(request):
     if request.method == 'POST':
         _gerir(request)
+        if request.POST.get('acao') == 'atualizar':
+            try:
+                servicos.sincronizar_em_segundo_plano(request.user)
+                messages.success(request, 'Lendo o portal da prefeitura. Leva alguns minutos; recarregue a página depois.')
+            except ValidationError as erro:
+                _erros(request, erro)
+            return redirect('protocolos_painel')
         arquivo = request.FILES.get('arquivo')
         if not arquivo:
             messages.error(request, 'Escolha o arquivo dos processos (JSON ou CSV).')
@@ -61,6 +69,8 @@ def painel(request):
         'certidoes': servicos.situacao_certidoes(hoje), 'importacoes': Importacao.objects.all()[:5],
         'gerir': pode(request.user, 'protocolos.gerir'), 'portal_consulta': servicos.PORTAL_CONSULTA,
         'sem_smed': not servicos.compradores_smed(),
+        'configurado': bool(getattr(settings, 'PREFEITURA_LOGIN', '') and getattr(settings, 'PREFEITURA_SENHA', '')),
+        'andamento': servicos.leitura_em_andamento(),
     }
     return render(request, 'protocolos/painel.html', contexto)
 

@@ -135,10 +135,17 @@ class Tramite(models.Model):
 
 
 class Importacao(models.Model):
+    """Cada atualização dos processos: leitura automática do portal (arquivo='portal') ou arquivo enviado."""
+    ANDAMENTO, OK, ERRO = 'andamento', 'ok', 'erro'
+    SITUACOES = [(ANDAMENTO, 'Em andamento'), (OK, 'Concluída'), (ERRO, 'Com erro')]
+
     quando = models.DateTimeField(auto_now_add=True)
-    por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+                            help_text='Em branco: leitura automática.')
     arquivo = models.CharField(max_length=200)
     gerado_em = models.DateTimeField('arquivo gerado em', null=True, blank=True)
+    situacao = models.CharField(max_length=10, choices=SITUACOES, default=OK)
+    erro = models.TextField(blank=True)
     resumo = models.JSONField(default=dict)
 
     class Meta:

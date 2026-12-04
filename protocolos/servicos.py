@@ -320,10 +320,15 @@ def _tramites(processo, historico):
     return novos, ultimo
 
 
-@transaction.atomic
 def importar(conteudo, nome, usuario):
     """Grava/atualiza os processos do arquivo e liga às NF-e. Devolve a Importacao."""
     linhas, gerado_em = _ler_arquivo(conteudo, nome)
+    resumo = gravar_processos(linhas, usuario)
+    return Importacao.objects.create(por=usuario, arquivo=nome[:200], gerado_em=gerado_em, resumo=resumo)
+
+
+@transaction.atomic
+def gravar_processos(linhas, usuario=None):
     resumo = {'lidos': 0, 'novos': 0, 'atualizados': 0, 'tramites_novos': 0, 'ignorados': 0, 'ligados': 0}
     for p in linhas:
         numero = str(p.get('ano_numero_ordena') or '').strip()
@@ -361,7 +366,73 @@ def importar(conteudo, nome, usuario):
                 proc.save(update_fields=['ultimo_tramite_em'])
         resumo['novos' if novo else 'atualizados'] += 1
     resumo['ligados'] = ligar_todos()
-    return Importacao.objects.create(por=usuario, arquivo=nome[:200], gerado_em=gerado_em, resumo=resumo)
+    return resumo
+
+
+# ─── Leitura automática do portal ────────────────────────────────────────────
+
+def leitura_em_andamento():
+    limite = timezone.now() - timedelta(minutes=40)
+    return Importacao.objects.filter(situacao=Importacao.ANDAMENTO, quando__gte=limite).first()
+
+
+def sincronizar(usuario=None, *, imp=None, anos=None):
+    """
+    Entra no portal com o login do servidor, lê os processos (ano atual e anterior) e os trâmites dos que não estão
+    encerrados (e dos encerrados que ainda não têm trâmite gravado), e grava. Nunca levanta erro do portal: fica
+    gravado na Importacao. Se o portal pedir captcha ou código de verificação, para.
+    """
+    import logging
+    from django.conf import settings
+    from . import portal as P
+    imp = imp or Importacao.objects.create(por=usuario, arquivo='portal', situacao=Importacao.ANDAMENTO)
+    hoje = timezone.localdate()
+    anos = anos or [hoje.year - 1, hoje.year]
+    try:
+        with P.Prefeitura(getattr(settings, 'PREFEITURA_LOGIN', ''), getattr(settings, 'PREFEITURA_SENHA', ''),
+                          pausa=getattr(settings, 'PREFEITURA_PAUSA', 3.0)) as pref:
+            linhas = []
+            for ano in anos:
+                linhas += pref.todos(ano)
+            com_tramite = set(Processo.objects.filter(tramites__isnull=False).values_list('numero', flat=True))
+            lidos = 0
+            for p in linhas:
+                numero = str(p.get('ano_numero_ordena') or '').strip()
+                encerrado = str(p.get('situacao_formatado') or '').lower() == 'encerrado'
+                if encerrado and numero in com_tramite:
+                    continue
+                if not str(p.get('procodigo') or '').isdigit():
+                    continue
+                p['historico'] = pref.historico(p['procodigo'])
+                lidos += 1
+        resumo = gravar_processos(linhas, usuario)
+        resumo['tramites_lidos_de'] = lidos
+        imp.situacao, imp.resumo = Importacao.OK, resumo
+    except P.ErroPortal as e:
+        imp.situacao, imp.erro = Importacao.ERRO, str(e)
+    except Exception as e:
+        logging.getLogger(__name__).exception('Leitura do portal da prefeitura falhou')
+        imp.situacao, imp.erro = Importacao.ERRO, f'Erro inesperado: {e}'
+    imp.gerado_em = timezone.now()
+    imp.save()
+    return imp
+
+
+def sincronizar_em_segundo_plano(usuario):
+    import threading
+    from django.db import close_old_connections
+    if leitura_em_andamento():
+        raise ValidationError('Já há uma leitura do portal da prefeitura em andamento. Aguarde alguns minutos.')
+    imp = Importacao.objects.create(por=usuario, arquivo='portal', situacao=Importacao.ANDAMENTO)
+
+    def rodar():
+        try:
+            sincronizar(usuario, imp=imp)
+        finally:
+            close_old_connections()
+
+    threading.Thread(target=rodar, daemon=True, name='prefeitura-sincronizar').start()
+    return imp
 
 
 def ligar(proc):
@@ -419,8 +490,9 @@ def parados(hoje=None):
 def pendencias(hoje=None):
     hoje = hoje or timezone.localdate()
     protocolar = [n for n in para_protocolar() if (emissao(n) or hoje) <= hoje - timedelta(days=DIAS_PARA_PROTOCOLAR)]
-    ultima = Importacao.objects.first()
+    ultima = Importacao.objects.exclude(situacao=Importacao.ANDAMENTO).first()
     return {
+        'erro_leitura': ultima.erro if ultima and ultima.situacao == Importacao.ERRO else '',
         'protocolar': len(protocolar),
         'pendentes_coopema': Processo.objects.filter(pendente_requerente=True).exclude(situacao__iexact='Encerrado').count(),
         'parados': len(parados(hoje)),

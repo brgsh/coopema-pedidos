@@ -1,0 +1,19 @@
+[Unit]
+Description=COOPEMA — leitura dos processos no portal da prefeitura
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=coopema
+Group=coopema
+WorkingDirectory=/opt/coopema-current
+EnvironmentFile=/etc/coopema-pedidos/env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/coopema-pedidos/.venv/bin/python manage.py prefeitura_sincronizar
+TimeoutStartSec=50min
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/coopema-pedidos

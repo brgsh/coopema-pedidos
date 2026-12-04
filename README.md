@@ -111,8 +111,9 @@ O sistema lê o portal do fornecedor do GHC (web-app.ghc.com.br/fornecedor) às 
 Cada NF-e da SMED vira um processo no portal da Prefeitura de Gravataí (uma nota por processo, com os recibos
 assinados escaneados e as certidões). O sistema prepara: texto do formulário (copiar), anexos, DANFE e certidões
 válidas num ZIP, link do formulário; a pessoa protocola no portal e registra o nº do processo. Certidões:
-cadastro com validade em /protocolos/certidoes/. Situação dos processos: rode `scripts/exportar_processos_prefeitura.py`
-no computador logado no portal (pede o cookie, vai devagar, para se houver captcha) e importe o JSON na tela.
+cadastro com validade em /protocolos/certidoes/. Situação dos processos: o servidor lê o portal todo dia às 5h20
+(timer `coopema-prefeitura`, login em PREFEITURA_LOGIN/PREFEITURA_SENHA no env; para se o portal pedir captcha) e no
+botão "Atualizar agora". Reserva: `scripts/exportar_processos_prefeitura.py` no computador logado + importar o JSON.
 "Encerrado" no portal não quer dizer pago: o que vale são os trâmites.
 
 ### Solicitações e avisos (menu Atendimento)

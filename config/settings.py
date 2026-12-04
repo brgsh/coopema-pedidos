@@ -188,6 +188,10 @@ COOPEMA_URL = os.environ.get('COOPEMA_URL', 'https://pedidos.bastosborges.adv.br
 GHC_CNPJ = os.environ.get('GHC_CNPJ', '18.028.147/0001-55')
 GHC_SENHA = os.environ.get('GHC_SENHA', '')
 GHC_PAUSA = float(os.environ.get('GHC_PAUSA', '1'))
+# Portal da Prefeitura de Gravataí (processos digitais; só leitura). Login e senha só no servidor.
+PREFEITURA_LOGIN = os.environ.get('PREFEITURA_LOGIN', '')
+PREFEITURA_SENHA = os.environ.get('PREFEITURA_SENHA', '')
+PREFEITURA_PAUSA = float(os.environ.get('PREFEITURA_PAUSA', '3'))
 
 # E-mail de saída (XML/DANFE ao destinatário). Sem EMAIL_HOST no env, o envio fica desligado e o botão explica.
 EMAIL_HOST = os.environ.get('EMAIL_HOST', '')

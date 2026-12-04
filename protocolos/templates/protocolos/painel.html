@@ -2,10 +2,13 @@
 {% block title %}Protocolos na prefeitura{% endblock %}
 {% block content %}
 <div class="cabecalho"><div><h1>Protocolos na prefeitura</h1>
-<p>Cada NF-e da SMED vira um processo no portal da Prefeitura de Gravataí, com os recibos assinados e as certidões. O sistema prepara o protocolo; quem confirma no portal é uma pessoa. A situação de cada processo vem dos trâmites importados do portal.</p></div></div>
+<p>Cada NF-e da SMED vira um processo no portal da Prefeitura de Gravataí, com os recibos assinados e as certidões. O sistema prepara o protocolo; quem confirma no portal é uma pessoa. A situação de cada processo vem dos trâmites, lidos do portal todo dia de madrugada.</p></div>
+{% if gerir and configurado %}<form method="post">{% csrf_token %}<button class="btn btn-primary" name="acao" value="atualizar"{% if andamento %} disabled{% endif %}>{% if andamento %}Lendo o portal…{% else %}Atualizar agora{% endif %}</button></form>{% endif %}</div>
 {% include 'protocolos/_abas.html' %}
 
 {% if sem_smed %}<div class="card alerta-erro" style="margin-bottom:1rem;">A rede municipal (SMED) não tem comprador ligado em Recibos → configuração: não dá para saber quais NF-e são da SMED.</div>{% endif %}
+{% if not configurado %}<div class="card" style="margin-bottom:1rem;">A leitura automática está desligada: falta o login da prefeitura no servidor (PREFEITURA_LOGIN e PREFEITURA_SENHA). Enquanto isso, dá para importar o arquivo no fim da página.</div>{% endif %}
+{% if pend.erro_leitura %}<div class="card" style="margin-bottom:1rem;"><span class="etiqueta perigo">leitura falhou</span> {{ pend.erro_leitura }}</div>{% endif %}
 {% if pend.certidoes or pend.importacao_velha %}<div class="card" style="margin-bottom:1rem;"><h3>Atenção</h3><ul>
   {% for s in pend.certidoes %}<li>{% if s.certidao %}<span class="etiqueta atencao">vence {{ s.certidao.validade|date:"d/m" }}</span>{% else %}<span class="etiqueta perigo">sem certidão válida</span>{% endif %} {{ s.nome }} — <a href="{% url 'protocolos_certidoes' %}">atualizar</a></li>{% endfor %}
   {% if pend.importacao_velha %}<li><span class="etiqueta atencao">desatualizado</span> A lista de processos não é importada desde {{ pend.ultima_importacao.quando|date:"d/m/Y" }}.</li>{% endif %}
@@ -31,9 +34,9 @@
 </tbody></table></div>
 <p class="discreto">"Encerrado" no portal não quer dizer que a nota foi paga: confira os trâmites de cada processo.</p></div>
 
-<div class="card"><h3>Atualizar os processos</h3>
-<p>O servidor não entra no portal da prefeitura (o portal bloqueia acesso automatizado). Quem está logado gera o arquivo no próprio computador com o <code>exportar_processos_prefeitura.py</code> (pasta <code>scripts</code> do sistema) e envia aqui. Também serve a planilha <code>processos_AAAA.csv</code> do exportar antigo (sem os trâmites).</p>
+<div class="card"><h3>Leituras e importações</h3>
+<p>O sistema entra no portal com o login da COOPEMA todo dia às 5h20 (e no botão Atualizar agora), lê os processos e os trâmites e sai. Se o portal pedir captcha ou código de verificação, a leitura para e avisa aqui. Reserva: importar o arquivo do <code>exportar_processos_prefeitura.py</code> ou a planilha <code>processos_AAAA.csv</code>.</p>
 {% if gerir %}<form method="post" enctype="multipart/form-data" class="filtros">{% csrf_token %}<input type="file" name="arquivo" accept=".json,.csv" required><button class="btn btn-primary">Importar</button></form>{% endif %}
-<ul>{% for i in importacoes %}<li>{{ i.quando|date:"d/m/Y H:i" }} — {{ i.arquivo }} por {{ i.por }}: {{ i.resumo.lidos }} lido(s), {{ i.resumo.novos }} novo(s), {{ i.resumo.tramites_novos }} trâmite(s) novo(s){% if i.gerado_em %} (arquivo de {{ i.gerado_em|date:"d/m/Y H:i" }}){% endif %}</li>{% empty %}<li class="discreto">Nenhuma importação ainda.</li>{% endfor %}</ul>
+<ul>{% for i in importacoes %}<li>{{ i.quando|date:"d/m/Y H:i" }} — {% if i.arquivo == 'portal' %}leitura do portal{% else %}{{ i.arquivo }}{% endif %} {% if i.por %}por {{ i.por }}{% else %}(rotina){% endif %}: {% if i.situacao == 'erro' %}<span class="etiqueta perigo">erro</span> {{ i.erro }}{% elif i.situacao == 'andamento' %}<span class="etiqueta atencao">em andamento</span>{% else %}{{ i.resumo.lidos }} lido(s), {{ i.resumo.novos }} novo(s), {{ i.resumo.tramites_novos }} trâmite(s) novo(s){% endif %}</li>{% empty %}<li class="discreto">Nenhuma importação ainda.</li>{% endfor %}</ul>
 </div>
 {% endblock %}

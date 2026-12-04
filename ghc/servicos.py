@@ -263,6 +263,10 @@ def conciliar(usuario=None):
             aviso = _ligar(np, config)
             if np.nota_id:
                 ligadas += 1
+        if np.nota_id and np.situacao == NotaPortal.PAGA and np.nota.importada and np.nota.movimento_id is None:
+            np.aviso = ''  # nota do sistema anterior, sem lançamento aqui: não há o que baixar
+            np.save(update_fields=['nota', 'aviso'])
+            continue
         if np.nota_id and np.situacao == NotaPortal.PAGA:
             if automatico:
                 try:

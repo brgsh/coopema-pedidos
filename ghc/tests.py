@@ -211,6 +211,14 @@ class SincronizacaoTests(Base):
         self.sincronizar(P.ler_nfs(NF_PAGAS, date(2026, 1, 1), date(2026, 6, 30))['notas'])
         self.assertIn('falta dar baixa', NotaPortal.objects.get().aviso)
 
+    def test_nota_do_sistema_anterior_sem_lancamento_nao_gera_aviso(self):
+        nota = self.nota()
+        Nota.objects.filter(pk=nota.pk).update(importada=True, movimento=None)
+        self.sincronizar(P.ler_nfs(NF_PAGAS, date(2026, 1, 1), date(2026, 6, 30))['notas'])
+        np = NotaPortal.objects.get()
+        self.assertEqual((np.nota_id, np.aviso, np.baixada_em), (nota.pk, '', None))
+        self.assertEqual(servicos.pendencias()['com_aviso'], 0)
+
     def test_nota_inexistente_fica_com_aviso(self):
         self.sincronizar(P.ler_nfs(NF_PAGAS, date(2026, 1, 1), date(2026, 6, 30))['notas'])
         self.assertIn('não encontrada', NotaPortal.objects.get().aviso)

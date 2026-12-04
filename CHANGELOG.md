@@ -16,6 +16,7 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
   escondidas, 25 por página, sem rolagem lateral obrigatória); tabelas do financeiro com o mesmo visual.
 - Celular (perfis de consulta): cada linha vira um cartão com rótulo e valor.
 - GHC: a linha da AFM traz o resumo dos produtos (ex.: "Alface Crespa 20 kg · Banana Caturra 10 kg · +2").
+- GHC: nota paga do sistema anterior (sem lançamento no financeiro) não gera aviso de "falta dar baixa".
 
 ### Correção (não publicada): primeira leitura real do portal do GHC
 - A leitura parava nas notas: a data "ler notas desde" vinha como texto na configuração recém-criada.

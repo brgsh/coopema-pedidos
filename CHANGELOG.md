@@ -5,6 +5,12 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Correção (não publicado): baixa de nota do GHC sem lançamento no financeiro
+- Nota emitida pelo sistema que ficou sem lançamento ao ser autorizada: a baixa agora cria o lançamento na hora e
+  segue. Se não der (operação sem categoria financeira, exercício já aprovado), a mensagem diz o motivo.
+- Nota do sistema anterior (importada do XML): o botão "Dar baixa" some e a linha explica que não há lançamento
+  aqui (o recebimento entra pelo extrato do banco).
+
 ### Novo (não publicado): leitura automática dos processos no portal da prefeitura
 - O servidor entra no portal da Prefeitura de Gravataí com o login da COOPEMA (PREFEITURA_LOGIN/PREFEITURA_SENHA
   no servidor), do mesmo jeito que o navegador (senha em MD5 e cifrada com a chave da tela de login), lê os processos

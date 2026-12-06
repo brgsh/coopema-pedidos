@@ -219,6 +219,38 @@ class SincronizacaoTests(Base):
         self.assertEqual((np.nota_id, np.aviso, np.baixada_em), (nota.pk, '', None))
         self.assertEqual(servicos.pendencias()['com_aviso'], 0)
 
+    def test_nota_do_sistema_sem_lancamento_ganha_lancamento_na_baixa(self):
+        nota = self.nota()
+        Movimento.objects.filter(pk=nota.movimento_id).delete()
+        Nota.objects.filter(pk=nota.pk).update(movimento=None)
+        RegraFiscal.objects.filter(pk=nota.regra_id).update(
+            categoria_financeira=Categoria.objects.get(chave='vendas_institucional'))
+        self.sincronizar(P.ler_nfs(NF_PAGAS, date(2026, 1, 1), date(2026, 6, 30))['notas'])
+        np = NotaPortal.objects.get()
+        self.assertIsNotNone(np.baixada_em, np.aviso)
+        nota.refresh_from_db()
+        self.assertEqual((nota.movimento.valor, nota.movimento.data_pagamento), (D('1000.00'), date(2026, 3, 12)))
+
+    def test_nota_do_sistema_sem_categoria_explica_o_motivo(self):
+        nota = self.nota()
+        Movimento.objects.filter(pk=nota.movimento_id).delete()
+        Nota.objects.filter(pk=nota.pk).update(movimento=None)
+        RegraFiscal.objects.filter(pk=nota.regra_id).update(categoria_financeira=None)
+        self.sincronizar(P.ler_nfs(NF_PAGAS, date(2026, 1, 1), date(2026, 6, 30))['notas'])
+        self.assertIn('não tem categoria financeira', NotaPortal.objects.get().aviso)
+
+    def test_botao_nao_aparece_para_nota_do_sistema_anterior(self):
+        nota = self.nota()
+        Nota.objects.filter(pk=nota.pk).update(importada=True, movimento=None)
+        self.sincronizar(P.ler_nfs(NF_PAGAS, date(2026, 1, 1), date(2026, 6, 30))['notas'])
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse('ghc_painel'))
+        self.assertContains(r, 'Nota do sistema anterior')
+        self.assertNotContains(r, 'value="baixar"')
+        np = NotaPortal.objects.get()
+        with self.assertRaisesMessage(ValidationError, 'sistema anterior'):
+            servicos.baixar(np, self.admin)
+
     def test_nota_inexistente_fica_com_aviso(self):
         self.sincronizar(P.ler_nfs(NF_PAGAS, date(2026, 1, 1), date(2026, 6, 30))['notas'])
         self.assertIn('não encontrada', NotaPortal.objects.get().aviso)

@@ -51,7 +51,8 @@
   <td>{% if n.nota %}<a href="{% url 'fiscal_nota' n.nota_id %}">NF-e {{ n.nota.numero }}</a>{% endif %}
     {% if n.baixada_em %} · baixa em {{ n.baixada_em|date:"d/m/Y" }}{% if n.nota.movimento %} (<a href="{% url 'lancamento_editar' n.nota.movimento.pk %}">lançamento</a>){% endif %}
     {% else %}{% if n.aviso %}<br><span class="discreto">{{ n.aviso }}</span>{% endif %}
-      {% if gerir and n.nota %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="nota" value="{{ n.pk }}"><button class="btn btn-secondary btn-sm" name="acao" value="baixar">Dar baixa</button></form>{% endif %}{% endif %}</td></tr>
+      {% if n.nota.importada and not n.nota.movimento_id %}<br><span class="discreto">Nota do sistema anterior: sem lançamento aqui, nada a baixar.</span>
+      {% elif gerir and n.nota %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="nota" value="{{ n.pk }}"><button class="btn btn-secondary btn-sm" name="acao" value="baixar">Dar baixa</button></form>{% endif %}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="9" class="vazio">Nenhuma nota paga lida.</td></tr>{% endfor %}
   </tbody></table></div>
   <p class="discreto">Na baixa, a NF-e é recebida pelo valor cheio e a retenção (IR, CSLL, COFINS, PIS) entra como saída patrimonial "Tributos retidos na fonte", no mesmo dia: o caixa fecha com o depósito e o resultado não muda.</p>

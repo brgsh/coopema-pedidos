@@ -205,6 +205,23 @@ def _categoria_retidos():
     return Categoria.objects.filter(chave=CHAVE_RETIDOS, ativa=True).first()
 
 
+def _lancamento_da_nota(nota, usuario):
+    """O lançamento da NF-e no financeiro; cria agora se a nota do sistema ficou sem ele ao ser autorizada."""
+    from fiscal import lancamento
+    if nota.movimento_id:
+        return nota.movimento
+    if nota.importada:
+        raise ValidationError(f'A NF-e {nota.numero} é do sistema anterior: não tem lançamento no financeiro '
+                              'daqui e não há o que baixar. O recebimento entra pelo extrato do banco.')
+    motivo = lancamento.lancar(nota, usuario)
+    nota.refresh_from_db(fields=['movimento'])
+    if nota.movimento_id is None:
+        motivo = motivo or (f'a operação "{nota.regra.nome}" não tem categoria financeira '
+                            '(ajuste a regra fiscal da operação)')
+        raise ValidationError(f'A NF-e {nota.numero} não tem lançamento no financeiro e não deu para criar: {motivo}.')
+    return nota.movimento
+
+
 def baixar(np, usuario, config=None):
     """Dá baixa na NF-e de uma nota paga no portal e lança a retenção. Levanta ValidationError com o motivo."""
     from financeiro import servicos as financeiro
@@ -215,9 +232,7 @@ def baixar(np, usuario, config=None):
         raise ValidationError('O GHC ainda não pagou esta nota.')
     if np.nota is None or np.nota.status != Nota.AUTORIZADA:
         raise ValidationError('A nota do portal não está ligada a uma NF-e autorizada.')
-    m = np.nota.movimento
-    if m is None:
-        raise ValidationError('A NF-e não tem lançamento no financeiro.')
+    m = _lancamento_da_nota(np.nota, usuario)
     if m.cancelado:
         raise ValidationError('O lançamento da NF-e está cancelado.')
     if config.conta is None:

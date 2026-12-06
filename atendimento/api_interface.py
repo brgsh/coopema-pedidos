@@ -4,6 +4,7 @@ from pedidos.api_interface import contrato
 from pedidos.api_projecao import executar
 from pedidos.api_governanca import resposta,paginar,esquema,campo,oculto,escolha,acao
 from pedidos.perfis import pode
+from assistente.tarefas import bloco
 P='/api/v1/atendimento/'
 
 def construir(request,match,c):
@@ -30,7 +31,13 @@ def construir(request,match,c):
         for a in c['avisos']:
             if a.anexo:files.append({'titulo':'Anexo: '+a.titulo,'url':P+f'avisos/{a.pk}/anexo/'})
             if a.pede_ciencia and not a.ciencia:add('Li e estou ciente: '+a.titulo,u=P+f'avisos/{a.pk}/ciente/',e='Registra ciência deste aviso para o titular da sessão; repetir mantém uma confirmação.')
-    return resposta({'solicitacoes':'Fila de atendimento','minhas_solicitacoes':'Minhas solicitações','solicitacao_detalhe':'Atendimento da equipe','minha_solicitacao':'Minha solicitação','avisos':'Avisos da equipe','aviso_novo':'Novo aviso interno','aviso_detalhe':'Destinatários e ciências','meus_avisos':'Meus avisos'}.get(n,'Atendimento'),c,acts,files,links,filters,portal,'Avisos são publicações internas. Ciência, resposta e aprovação documental são registros distintos.')
+    ia=[]
+    if n in {'solicitacao_nova_equipe','minhas_solicitacoes'} and (edit or portal):ia.append(bloco('atendimento.abrir','Conte com suas palavras','Escreva ou dite no celular o que você precisa. O assistente preenche o formulário abaixo para você conferir e enviar.' if portal else 'Escreva ou cole o que o cooperado pediu (telefone, WhatsApp, conversa). O assistente preenche o formulário para conferir.',alvo='Abrir solicitação',exemplo='o trator não veio na terça e preciso gradear a área do aipim antes da chuva'))
+    if n=='solicitacao_detalhe' and edit:ia.append(bloco('atendimento.responder','Rascunho da resposta','Diga em poucas palavras o que responder. O assistente lê a conversa e escreve a resposta no formulário abaixo; nada é enviado sem você.',alvo='Responder solicitação',params={'solicitacao':c['solicitacao'].pk},exemplo='o trator vai na quinta de manhã, pedir para deixar a porteira aberta'))
+    if n=='aviso_novo' and edit:ia.append(bloco('atendimento.aviso','Escrever o aviso','Descreva o aviso em poucas palavras (o quê, quando, onde). O assistente escreve título e texto no formulário abaixo.',alvo='Publicar aviso no portal',exemplo='reunião do setor Morungava sexta 19h no galpão para combinar o plantio de inverno'))
+    r=resposta({'solicitacoes':'Fila de atendimento','minhas_solicitacoes':'Minhas solicitações','solicitacao_detalhe':'Atendimento da equipe','minha_solicitacao':'Minha solicitação','avisos':'Avisos da equipe','aviso_novo':'Novo aviso interno','aviso_detalhe':'Destinatários e ciências','meus_avisos':'Meus avisos'}.get(n,'Atendimento'),c,acts,files,links,filters,portal,'Avisos são publicações internas. Ciência, resposta e aprovação documental são registros distintos.')
+    if ia:r['assistente']=ia
+    return r
 @contrato(metodo=('GET','POST'))
 def interface(request,caminho='atendimento/'):
     return executar(request,'atendimento',caminho,construir)

@@ -11,7 +11,7 @@ from pedidos.api_interface import contrato
 from pedidos.perfis import pode
 from pedidos.links_interface import link
 from pedidos.projecao_interface import campo
-from . import servicos
+from . import resumo, servicos
 from urllib.parse import urlencode
 
 def periodo(request):
@@ -73,7 +73,8 @@ def pendencias(request):
   indicators=[]
   if pode(request.user,'gerencial.financeiro'):indicators,_=numeros(request.user,timezone.localdate().year,timezone.localdate().month)
   atual=timezone.now()
- return JsonResponse({'versao':1,'titulo':'Gestão e pendências','periodo':'situação atual','atualizado_em':atual,'fontes':['gerencial.servicos.pendencias','gerencial.servicos.numeros quando autorizado'],'indicadores':indicators,'pendencias':list(p),'totais':{'alertas_filtrados':len(visible),'ocorrencias_nos_alertas':sum(x['n'] for x in visible),'urgentes_filtrados':sum(x['gravidade']=='urgente' for x in visible)},'areas':[g['area'] for g in groups],'filtros':{'area':request.GET.get('area',''),'gravidade':request.GET.get('gravidade',''),'q':request.GET.get('q','')},'paginacao':{'pagina':p.number,'paginas':p.paginator.num_pages,'total':p.paginator.count,'tamanho':12},'pode_numeros':pode(request.user,'gerencial.financeiro'),'limites':'Um fato pode gerar mais de um alerta. Taxa e devido ao cooperado compõem o vendido. Repasses, documentos fiscais e pagamentos têm fontes e estados próprios; os indicadores não são parcelas de um único total.'},json_dumps_params={'ensure_ascii':False})
+ resumos=[r for r in (resumo.ultimo('diario'),resumo.ultimo('semanal')) if r] if pode(request.user,'gerencial.financeiro') else None
+ return JsonResponse({'versao':1,'resumos':resumos,'pode_gerar_resumo':pode(request.user,'gerencial.financeiro'),'titulo':'Gestão e pendências','periodo':'situação atual','atualizado_em':atual,'fontes':['gerencial.servicos.pendencias','gerencial.servicos.numeros quando autorizado'],'indicadores':indicators,'pendencias':list(p),'totais':{'alertas_filtrados':len(visible),'ocorrencias_nos_alertas':sum(x['n'] for x in visible),'urgentes_filtrados':sum(x['gravidade']=='urgente' for x in visible)},'areas':[g['area'] for g in groups],'filtros':{'area':request.GET.get('area',''),'gravidade':request.GET.get('gravidade',''),'q':request.GET.get('q','')},'paginacao':{'pagina':p.number,'paginas':p.paginator.num_pages,'total':p.paginator.count,'tamanho':12},'pode_numeros':pode(request.user,'gerencial.financeiro'),'limites':'Um fato pode gerar mais de um alerta. Taxa e devido ao cooperado compõem o vendido. Repasses, documentos fiscais e pagamentos têm fontes e estados próprios; os indicadores não são parcelas de um único total.'},json_dumps_params={'ensure_ascii':False})
 
 @contrato(permissao='gerencial.financeiro')
 def painel_numeros(request):
@@ -132,4 +133,12 @@ def origem_fatos(request,tipo):
  try:p=Paginator(objects,50).page(request.GET.get('pagina','1'))
  except InvalidPage:raise ValidationError('Página fora do resultado.')
  return JsonResponse({'versao':1,'titulo':'Origem · '+str(m._meta.verbose_name_plural),'dados':{'registros':[{'id':o.pk,'estado':state(o),'valor':str(value(o)) if value else None,'url_tarefa':url(o)} for o in p]},'acoes':[],'links':[{'titulo':'Voltar ao período','url':'/app/gestao/numeros/?'+urlencode({'ano':ano,'mes':mes or ''})}],'filtros':[],'arquivos':[],'paginacao':{'pagina':p.number,'paginas':p.paginator.num_pages,'total':p.paginator.count,'tamanho':50},'limites':f'Fonte {m._meta.label_lower}; campo {data}; período {mes or "ano todo"}/{ano}; estado {estado or "todos"}. Documentos permanecem nos emissores autenticados.'},json_dumps_params={'ensure_ascii':False})
-urlpatterns=[path('',pendencias),path('numeros/',painel_numeros),path('fontes/<str:tipo>/',origem_fatos)]
+@contrato(metodo='POST',permissao='gerencial.financeiro')
+def gerar_resumo(request):
+ from pedidos.api_interface import corpo
+ tipo=corpo(request).get('tipo')
+ if tipo not in resumo.TIPOS:raise ValidationError('Tipo de resumo inválido.')
+ if resumo.gerando(tipo):return JsonResponse({'ok':True,'mensagem':'O resumo já está sendo escrito. Leva cerca de um minuto.'})
+ resumo.gerar(tipo,request.user)
+ return JsonResponse({'ok':True,'mensagem':'O assistente está escrevendo o resumo. Leva cerca de um minuto; a página atualiza sozinha.'})
+urlpatterns=[path('resumo/gerar/',gerar_resumo),path('',pendencias),path('numeros/',painel_numeros),path('fontes/<str:tipo>/',origem_fatos)]

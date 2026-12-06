@@ -4,6 +4,7 @@ from pedidos.api_interface import contrato
 from pedidos.api_projecao import executar
 from pedidos.api_governanca import resposta,paginar,esquema,campo,oculto,escolha,acao
 from pedidos.perfis import pode
+from assistente.tarefas import bloco
 P='/api/v1/assembleias/'
 
 def construir(request,match,c):
@@ -46,7 +47,11 @@ def construir(request,match,c):
                 task('Salvar texto da ata',[campo('texto','Texto da ata',en.texto,tipo='textarea')],'salvar_ata','Guarda a versão do texto; ainda não é decisão oficial comprovada.')
                 if en.status in ('rascunho','convocada'):task('Encerrar encontro',a='encerrar',e='Registra reunião realizada após validações nativas. Assinatura e decisões vinculadas têm ações próprias.')
                 if en.status=='realizada':task('Arquivar ata assinada',esquema(c['assinar']),'assinar','Arquiva documento com hash e trava a ata. Confira o arquivo oficial antes de confirmar.')
-    return resposta({'encontros':'Assembleias e reuniões','encontro_novo':'Novo encontro','encontro':'Encontro, pauta e documentos','assembleias_livros':'Livros obrigatórios','assembleias_modelos':'Modelos de documentos','assembleias_cooperativa':'Dados da cooperativa'}.get(n,'Governança e documentos'),c,acts,files,links,filters,limites='Rascunho, reunião realizada e decisão oficial comprovada são estados distintos. Publicação somente no portal da cooperativa.')
+    ia=[]
+    if n=='encontro' and edit and not c['encontro'].travada():ia.append(bloco('assembleias.anotacoes','Passar as anotações para a pauta','Cole as anotações ou a transcrição da reunião. O assistente distribui o que foi dito pelos itens da pauta (o que foi tratado, deliberação e votos) e a mesa. Você confere a prévia e aplica; depois gere o texto da ata pelo modelo.',params={'encontro':c['encontro'].pk},exemplo='Abertura 19h10 pelo presidente Malcon, secretário Claudio. Item 1 contas de 2025: tesoureiro apresentou, aprovadas por unanimidade...',botao='Ler as anotações'))
+    r=resposta({'encontros':'Assembleias e reuniões','encontro_novo':'Novo encontro','encontro':'Encontro, pauta e documentos','assembleias_livros':'Livros obrigatórios','assembleias_modelos':'Modelos de documentos','assembleias_cooperativa':'Dados da cooperativa'}.get(n,'Governança e documentos'),c,acts,files,links,filters,limites='Rascunho, reunião realizada e decisão oficial comprovada são estados distintos. Publicação somente no portal da cooperativa.')
+    if ia:r['assistente']=ia
+    return r
 @contrato(metodo=('GET','POST'),permissao='assembleias.ver')
 def interface(request,caminho='assembleias/'):
     return executar(request,'assembleias',caminho,construir)

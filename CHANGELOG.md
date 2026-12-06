@@ -5,6 +5,26 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): assistente local no atendimento, nas atas e na Visão geral
+- **Atendimento:** o cooperado (ou a equipe, por ele) conta o pedido com as próprias palavras e o assistente preenche
+  categoria, resumo, descrição e prioridade no formulário "Abrir solicitação". Na solicitação, a equipe diz em poucas
+  palavras o que responder e o assistente escreve a resposta e sugere a situação (lê a conversa; nunca cita as notas
+  internas). Em "Novo aviso", escreve título e texto a partir de uma descrição curta; quando o texto cita um dia da
+  semana, a data é calculada pelo sistema (o modelo erra o calendário) e o aviso diz que foi ajustada.
+- **Atas:** no encontro, a secretaria cola as anotações da reunião e o assistente distribui o que foi dito pelos
+  itens da pauta (o que foi tratado, deliberação, votos), a mesa e a hora de encerramento. Mostra a prévia, com
+  alertas (votos acima dos presentes, item sem anotação, assunto fora da pauta); só grava ao clicar em "Aplicar",
+  item por item pela validação do formulário da pauta e com histórico. O texto da ata continua saindo do modelo.
+- **Resumo do dia e da semana** na Visão geral (para quem vê os números da gestão): os números vêm de consultas
+  exatas (movimento do período, agenda e as pendências) e o assistente só escreve o texto e até 4 pontos de atenção.
+  Os números usados ficam visíveis abaixo do texto. Rotina `coopema-resumo` todo dia às 6h05 (às segundas, também
+  o semanal) e botão "Gerar agora". Se o modelo falhar, mostra o último texto e o motivo.
+- Tudo é rascunho: nada é enviado ou gravado sem a pessoa conferir. Endpoint único `/api/v1/assistente/`; cada
+  usuário só vê os próprios pedidos; a permissão é conferida pelo módulo no pedido e de novo ao aplicar.
+- **Correção no núcleo do assistente (vale também para caderno, SMED e Estado):** a gramática de JSON do llama.cpp
+  às vezes trava no meio de um texto em português e gasta todos os tokens sem escrever; a resposta cortada agora é
+  detectada e o pedido é repetido uma vez sem a gramática, conferindo as chaves obrigatórias.
+
 ### Correção (não publicado): baixa de nota do GHC sem lançamento no financeiro
 - Nota emitida pelo sistema que ficou sem lançamento ao ser autorizada: a baixa agora cria o lançamento na hora e
   segue. Se não der (operação sem categoria financeira, exercício já aprovado), a mensagem diz o motivo.

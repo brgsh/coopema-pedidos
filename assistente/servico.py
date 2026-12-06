@@ -41,21 +41,50 @@ def chamar(sistema, texto, esquema, max_tokens=600, timeout=180, ao_progresso=No
     Uma chamada ao modelo. Devolve o JSON já convertido em dict.
     Com `ao_progresso(texto_parcial, segundos)`, a resposta vem em partes (stream) e a função é chamada a cada
     `intervalo` segundos com o que o modelo já escreveu: dá para mostrar o andamento ao vivo.
+
+    A resposta sai presa ao esquema (gramática do llama.cpp). A gramática às vezes trava no meio de um texto em
+    português (gera tokens vazios até o limite; visto em 12/2026 com acentos como "ação/opção"): nesse caso
+    repete UMA vez sem a gramática, pedindo o JSON pelo texto, e confere as chaves obrigatórias do esquema.
     """
     corpo = {
         'messages': [{'role': 'system', 'content': sistema}, {'role': 'user', 'content': texto}],
         'temperature': 0, 'max_tokens': max_tokens,
         'response_format': {'type': 'json_schema', 'json_schema': {'name': 'resposta', 'schema': esquema}},
     }
+    try:
+        return json.loads(_completar(corpo, timeout, ao_progresso, intervalo))
+    except ValueError:
+        log.warning('Resposta fora do formato com a gramática; repetindo sem ela.')
+    corpo = {**corpo, 'messages': [
+        {'role': 'system', 'content': sistema + '\n\nResponda SOMENTE com um objeto JSON válido, sem texto antes ou '
+                                                'depois, que siga este JSON Schema:\n' + json.dumps(esquema, ensure_ascii=False)},
+        {'role': 'user', 'content': texto}]}
+    corpo.pop('response_format')
+    try:
+        bruto = _completar(corpo, timeout, ao_progresso, intervalo)
+        dados = json.loads(bruto[bruto.index('{'):bruto.rindex('}') + 1])
+    except ValueError as e:
+        raise Indisponivel('O assistente respondeu fora do formato.') from e
+    faltam = [k for k in esquema.get('required', []) if k not in dados] if isinstance(dados, dict) else ['objeto']
+    if faltam:
+        raise Indisponivel('O assistente respondeu fora do formato.')
+    return dados
+
+
+def _completar(corpo, timeout, ao_progresso, intervalo):
+    """Texto da resposta do modelo (inteiro). ValueError se veio cortada ou malformada."""
     if ao_progresso:
-        corpo['stream'] = True
+        corpo = {**corpo, 'stream': True}
     req = urllib.request.Request(url_base() + '/v1/chat/completions', data=json.dumps(corpo).encode(),
                                  headers={'Content-Type': 'application/json'})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             if not ao_progresso:
-                return json.loads(json.load(r)['choices'][0]['message']['content'])
-            partes, inicio, ultimo = [], time.monotonic(), time.monotonic()
+                escolha = json.load(r)['choices'][0]
+                if escolha.get('finish_reason') == 'length':
+                    raise ValueError('resposta cortada no limite de tokens')
+                return escolha['message']['content']
+            partes, inicio, ultimo, fim = [], time.monotonic(), time.monotonic(), None
             for linha in r:
                 linha = linha.decode('utf-8', 'replace').strip()
                 if not linha.startswith('data:'):
@@ -63,19 +92,22 @@ def chamar(sistema, texto, esquema, max_tokens=600, timeout=180, ao_progresso=No
                 dado = linha[5:].strip()
                 if dado == '[DONE]':
                     break
-                delta = (json.loads(dado).get('choices') or [{}])[0].get('delta') or {}
-                partes.append(delta.get('content') or '')
+                escolha = (json.loads(dado).get('choices') or [{}])[0]
+                partes.append((escolha.get('delta') or {}).get('content') or '')
+                fim = escolha.get('finish_reason') or fim
                 if time.monotonic() - ultimo >= intervalo:
                     ultimo = time.monotonic()
                     try:
                         ao_progresso(''.join(partes), round(ultimo - inicio))
                     except Exception:  # andamento é só informativo
                         log.exception('Falha ao registrar o andamento')
-            return json.loads(''.join(partes))
+            if fim == 'length':
+                raise ValueError('resposta cortada no limite de tokens')
+            return ''.join(partes)
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise Indisponivel(f'Assistente fora do ar ({e.__class__.__name__}).') from e
-    except (KeyError, IndexError, ValueError) as e:
-        raise Indisponivel('O assistente respondeu fora do formato.') from e
+    except (KeyError, IndexError) as e:
+        raise ValueError('resposta sem o campo esperado') from e
 
 
 def disponivel():
@@ -86,14 +118,15 @@ def disponivel():
         return False
 
 
-def pedir(tarefa, usuario, entrada, contexto, preparar):
+def pedir(tarefa, usuario, entrada, contexto, preparar, sincrono=False):
     """
     Cria a Sugestao e processa em segundo plano.
     preparar(sugestao) -> (sistema, esquema, converter[, opcoes]); converter(saida_do_modelo) -> dict guardado em
     saida; opcoes vão para chamar() (ex.: {'max_tokens': 3000, 'timeout': 900} para documentos longos).
+    sincrono=True espera a resposta (rotinas de linha de comando, que terminariam antes da thread).
     """
     s = Sugestao.objects.create(tarefa=tarefa, usuario=usuario, entrada=entrada, contexto=contexto)
-    if getattr(settings, 'ASSISTENTE_SINCRONO', False):
+    if sincrono or getattr(settings, 'ASSISTENTE_SINCRONO', False):
         _executar(s.pk, preparar)
         s.refresh_from_db()
     else:

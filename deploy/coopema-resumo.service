@@ -1,0 +1,19 @@
+[Unit]
+Description=COOPEMA — resumo do dia (e da semana, às segundas) pelo assistente local
+After=coopema-llm.service
+Wants=coopema-llm.service
+
+[Service]
+Type=oneshot
+User=coopema
+Group=coopema
+WorkingDirectory=/opt/coopema-current
+EnvironmentFile=/etc/coopema-pedidos/env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/coopema-pedidos/.venv/bin/python manage.py resumo_ia
+TimeoutStartSec=30min
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/coopema-pedidos

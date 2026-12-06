@@ -1,0 +1,9 @@
+[Unit]
+Description=COOPEMA — resumo pelo assistente todo dia às 6h05 (horário de Brasília)
+
+[Timer]
+OnCalendar=*-*-* 09:05:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

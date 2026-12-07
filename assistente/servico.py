@@ -11,6 +11,7 @@ import fcntl
 import json
 import logging
 import os
+import re
 import tempfile
 import threading
 import time
@@ -43,36 +44,65 @@ def chamar(sistema, texto, esquema, max_tokens=600, timeout=180, ao_progresso=No
     Com `ao_progresso(texto_parcial, segundos)`, a resposta vem em partes (stream) e a função é chamada a cada
     `intervalo` segundos com o que o modelo já escreveu: dá para mostrar o andamento ao vivo.
 
-    A resposta sai presa ao esquema (gramática do llama.cpp). A gramática às vezes trava no meio de um texto em
-    português (gera tokens vazios até o limite; visto em 12/2026 com acentos como "ação/opção"): nesse caso
-    repete UMA vez sem a gramática, pedindo o JSON pelo texto, e confere as chaves obrigatórias do esquema.
+    Primeiro pede o JSON pelo texto (esquema nas instruções) e confere o formato aqui (`conferir`). Só se vier
+    fora do formato repete UMA vez com a gramática do llama.cpp, que prende a resposta ao esquema. A ordem era a
+    inversa até 12/2026: a gramática trava no meio de textos em português (ex.: "R$ 4.120,30") e gasta todos os
+    tokens; no teste de 07/12/2026 (resumo semanal, 6 vezes, Gemma 4 E4B), com gramática 6 de 6 travaram (~150 s
+    cada) e sem ela 6 de 6 saíram certas (~60 s). O llama.cpp mais novo (8b8662c) trava igual.
     """
-    corpo = {
+    global REPETICOES
+    livre = {
+        'messages': [{'role': 'system', 'content': sistema + '\n\nResponda SOMENTE com um objeto JSON válido, sem '
+                      'texto antes ou depois, que siga este JSON Schema:\n' + json.dumps(esquema, ensure_ascii=False)},
+                     {'role': 'user', 'content': texto}],
+        'temperature': 0, 'max_tokens': max_tokens,
+    }
+    try:
+        bruto = _completar(livre, timeout, ao_progresso, intervalo)
+        dados = json.loads(bruto[bruto.index('{'):bruto.rindex('}') + 1])
+        conferir(esquema, dados)
+        return dados
+    except ValueError as e:
+        REPETICOES += 1
+        log.warning('Resposta fora do formato (%s); repetindo com a gramática.', e)
+    preso = {
         'messages': [{'role': 'system', 'content': sistema}, {'role': 'user', 'content': texto}],
         'temperature': 0, 'max_tokens': max_tokens,
         'response_format': {'type': 'json_schema', 'json_schema': {'name': 'resposta', 'schema': esquema}},
     }
     try:
-        return json.loads(_completar(corpo, timeout, ao_progresso, intervalo))
-    except ValueError:
-        global REPETICOES
-        REPETICOES += 1
-        log.warning('Resposta fora do formato com a gramática; repetindo sem ela.')
-    corpo = {**corpo, 'messages': [
-        {'role': 'system', 'content': sistema + '\n\nResponda SOMENTE com um objeto JSON válido, sem texto antes ou '
-                                                'depois, que siga este JSON Schema:\n' + json.dumps(esquema, ensure_ascii=False)},
-        {'role': 'user', 'content': texto}]}
-    corpo.pop('response_format')
-    try:
-        bruto = _completar(corpo, timeout, ao_progresso, intervalo)
-        dados = json.loads(bruto[bruto.index('{'):bruto.rindex('}') + 1])
+        return json.loads(_completar(preso, timeout, ao_progresso, intervalo))
     except ValueError as e:
         raise Indisponivel('O assistente respondeu fora do formato.') from e
-    faltam = [k for k in esquema.get('required', []) if k not in dados] if isinstance(dados, dict) else ['objeto']
-    if faltam:
-        raise Indisponivel('O assistente respondeu fora do formato.')
-    return dados
 
+
+def conferir(esquema, valor, onde='resposta'):
+    """Confere o JSON contra o esquema (o que as tarefas usam: tipos, required, enum, pattern, minimum, maxItems, itens). ValueError."""
+    tipos = esquema.get('type')
+    tipos = [tipos] if isinstance(tipos, str) else (tipos or [])
+    python = {'object': dict, 'array': list, 'string': str, 'boolean': bool, 'null': type(None),
+              'integer': int, 'number': (int, float)}
+    if tipos and not any(isinstance(valor, python[t]) and not (t in ('integer', 'number') and isinstance(valor, bool))
+                         for t in tipos):
+        raise ValueError(f'{onde}: tipo errado')
+    if 'enum' in esquema and valor not in esquema['enum']:
+        raise ValueError(f'{onde}: opção fora da lista')
+    if 'minimum' in esquema and isinstance(valor, (int, float)) and valor < esquema['minimum']:
+        raise ValueError(f'{onde}: abaixo do mínimo')
+    if 'maxItems' in esquema and isinstance(valor, list) and len(valor) > esquema['maxItems']:
+        raise ValueError(f'{onde}: itens demais')
+    if 'pattern' in esquema and isinstance(valor, str) and not re.search(esquema['pattern'], valor):
+        raise ValueError(f'{onde}: formato errado')
+    if isinstance(valor, dict):
+        faltam = [k for k in esquema.get('required', []) if k not in valor]
+        if faltam:
+            raise ValueError(f'{onde}: falta {", ".join(faltam)}')
+        for k, sub in (esquema.get('properties') or {}).items():
+            if k in valor:
+                conferir(sub, valor[k], k)
+    if isinstance(valor, list) and isinstance(esquema.get('items'), dict):
+        for n, item in enumerate(valor):
+            conferir(esquema['items'], item, f'{onde}[{n}]')
 
 def _completar(corpo, timeout, ao_progresso, intervalo):
     """Texto da resposta do modelo (inteiro). ValueError se veio cortada ou malformada."""

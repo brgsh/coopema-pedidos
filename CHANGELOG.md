@@ -15,6 +15,11 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 - A caixa do assistente mostra o tempo típico daquela tarefa (pelos últimos pedidos), avisa no título da aba quando
   a sugestão fica pronta e lembra que dá para ditar pelo microfone do teclado. Na prévia ou no formulário
   preenchido, "Não usar esta sugestão" / "Descartar" registram o descarte.
+- **Assistente mais rápido e sem travar:** a resposta agora sai primeiro sem a "gramática" do llama.cpp, com o
+  formato conferido pelo sistema; a gramática fica só para a segunda tentativa. Ela travava no meio de textos com
+  valores (ex.: "R$ 4.120,30") e gastava minutos: o resumo semanal caiu de ~220 s para ~55 s no teste. O llama.cpp
+  mais novo (8b8662c, 07/12/2026) foi testado e trava igual, por isso não foi trocado.
+- Atendimento: "sugestão" para a cooperativa (comprar caixas, por exemplo) não é mais classificada como equipamento.
 - `manage.py avaliar_assistente [--url ...]`: bateria com textos reais (abrir solicitação, avisos) contra o modelo
   de verdade, para comparar versões do llama.cpp, do modelo ou das instruções antes de publicar.
 

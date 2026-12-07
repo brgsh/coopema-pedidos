@@ -66,7 +66,8 @@ Devolva:
 {categorias}
   "trator" é pedido ou problema com o trator/serviço de máquina da cooperativa; "equipamento" é outro equipamento;
   "assistencia" é visita ou orientação técnica na lavoura; "financeiro" é pagamento, repasse, cota, nota;
-  "documentacao" é CAF, DAP, cadastro, declarações.
+  "documentacao" é CAF, DAP, cadastro, declarações; "sugestao" é ideia ou proposta para a cooperativa melhorar (mesmo
+  que fale de equipamento, caixa ou trator: "sugiro", "seria bom", "a cooperativa podia").
 - assunto: UMA frase curta (até 120 caracteres) que resume o pedido, na primeira pessoa. Ex.: "Preciso de visita
   técnica para a estufa de tomate".
 - descricao: o texto dele organizado em português correto, na primeira pessoa, mantendo TODOS os fatos (o quê, onde,

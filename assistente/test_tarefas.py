@@ -241,26 +241,39 @@ class ChamarTests(BaseAtendimento):
         corpo = json.dumps({'choices': [{'message': {'content': conteudo}, 'finish_reason': fim}]}).encode()
         return mock.MagicMock(__enter__=lambda s: io.BytesIO(corpo), __exit__=lambda *a: False)
 
-    def test_travou_com_gramatica_repete_sem(self):
+    def test_sem_gramatica_primeiro(self):
         esquema = {'type': 'object', 'required': ['texto'], 'properties': {'texto': {'type': 'string'}}}
-        respostas = [self.resposta('{\n "texto": "ação e', 'length'),
-                     self.resposta('Claro!\n```json\n{"texto": "ação e opção"}\n```')]
-        with mock.patch('urllib.request.urlopen', side_effect=respostas) as urlopen:
-            self.assertEqual(servico.chamar('sistema', 'texto', esquema), {'texto': 'ação e opção'})
-        segundo = json.loads(urlopen.call_args_list[1][0][0].data)
-        self.assertNotIn('response_format', segundo)
-        self.assertIn('JSON Schema', segundo['messages'][0]['content'])
+        with mock.patch('urllib.request.urlopen', side_effect=[self.resposta('Claro!\n```json\n{"texto": "ação"}\n```')]) as urlopen:
+            self.assertEqual(servico.chamar('sistema', 'texto', esquema), {'texto': 'ação'})
+        self.assertEqual(urlopen.call_count, 1)
+        primeiro = json.loads(urlopen.call_args_list[0][0][0].data)
+        self.assertNotIn('response_format', primeiro)
+        self.assertIn('JSON Schema', primeiro['messages'][0]['content'])
 
-    def test_sem_as_chaves_obrigatorias_e_erro(self):
+    def test_fora_do_formato_repete_com_gramatica(self):
+        esquema = {'type': 'object', 'required': ['cor'], 'properties': {'cor': {'enum': ['azul', 'verde']}}}
+        with mock.patch('urllib.request.urlopen', side_effect=[self.resposta('{"cor": "roxo"}'),
+                                                               self.resposta('{"cor": "azul"}')]) as urlopen:
+            self.assertEqual(servico.chamar('s', 't', esquema), {'cor': 'azul'})
+        self.assertIn('response_format', json.loads(urlopen.call_args_list[1][0][0].data))
+
+    def test_as_duas_fora_do_formato_e_erro(self):
         esquema = {'type': 'object', 'required': ['texto'], 'properties': {'texto': {'type': 'string'}}}
-        with mock.patch('urllib.request.urlopen', side_effect=[self.resposta('x', 'length'), self.resposta('{"outro": 1}')]):
+        with mock.patch('urllib.request.urlopen', side_effect=[self.resposta('{"outro": 1}'),
+                                                               self.resposta('{"texto": "corta', 'length')]):
             with self.assertRaises(servico.Indisponivel):
                 servico.chamar('sistema', 'texto', esquema)
 
-    def test_resposta_certa_nao_repete(self):
-        with mock.patch('urllib.request.urlopen', side_effect=[self.resposta('{"texto": "ok"}')]) as urlopen:
-            self.assertEqual(servico.chamar('s', 't', {'type': 'object'}), {'texto': 'ok'})
-        self.assertEqual(urlopen.call_count, 1)
+    def test_conferir(self):
+        esquema = {'type': 'object', 'required': ['a', 'v'], 'properties': {
+            'a': {'type': 'array', 'maxItems': 2, 'items': {'type': 'string'}},
+            'v': {'type': ['integer', 'null'], 'minimum': 0},
+            'q': {'type': ['string', 'null'], 'pattern': '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'}}}
+        servico.conferir(esquema, {'a': ['x'], 'v': None, 'q': '2026-12-07'})
+        for ruim in ({'a': ['x'], 'v': -1}, {'a': ['x', 'y', 'z'], 'v': 1}, {'a': [1], 'v': 1}, {'a': [], 'v': True},
+                     {'a': [], 'v': 1, 'q': 'sexta'}, {'a': []}):
+            with self.assertRaises(ValueError, msg=ruim):
+                servico.conferir(esquema, ruim)
 
 
 class AvisoDataTests(BaseAtendimento):

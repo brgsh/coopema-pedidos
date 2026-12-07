@@ -1,5 +1,6 @@
 #!/bin/bash
 # Coloca no ar a versão mais recente do GitHub.
+# ANTIGO: era o modelo de /opt/coopema-pedidos (git pull). A produção hoje usa releases: use deploy/publicar.sh.
 # Uso (como root): /opt/coopema-pedidos/deploy/atualizar.sh
 set -euo pipefail
 

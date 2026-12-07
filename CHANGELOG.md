@@ -5,6 +5,12 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Organização: publicação por um script só
+- `deploy/publicar.sh <commit>` substitui os scripts `publicar-<assunto>.sh` que ficavam na pasta pessoal: confere
+  que a versão no ar está no histórico do commit (nada sai do ar sem querer), mostra commits, migrações e rotinas
+  novas, pede confirmação, e instala sozinho serviços/rotinas novos de `deploy/`.
+- `deploy/salvar-senha-ghc.sh` e `deploy/salvar-senha-prefeitura.sh` passam a ficar no repositório.
+
 ### Novo (não publicado): medição do assistente e tela "Uso do assistente"
 - Cada sugestão do assistente agora guarda o que a pessoa fez com ela: **usada como veio**, **corrigida** (e quais
   campos mudou) ou **descartada**. Vale para atendimento, avisos, caderno de campo e contratos/AFs do Estado; as

@@ -26,6 +26,7 @@ from .models import Sugestao
 log = logging.getLogger(__name__)
 TRAVA = os.path.join(tempfile.gettempdir(), 'coopema-assistente.lock')
 LIMITE_PENDENTE = 300  # segundos sem resposta: a sugestão é dada como perdida
+REPETICOES = 0  # quantas vezes a gramática travou e a chamada foi repetida sem ela (avaliação e diagnóstico)
 
 
 class Indisponivel(Exception):
@@ -54,6 +55,8 @@ def chamar(sistema, texto, esquema, max_tokens=600, timeout=180, ao_progresso=No
     try:
         return json.loads(_completar(corpo, timeout, ao_progresso, intervalo))
     except ValueError:
+        global REPETICOES
+        REPETICOES += 1
         log.warning('Resposta fora do formato com a gramática; repetindo sem ela.')
     corpo = {**corpo, 'messages': [
         {'role': 'system', 'content': sistema + '\n\nResponda SOMENTE com um objeto JSON válido, sem texto antes ou '
@@ -169,3 +172,29 @@ def situacao(s, limite=LIMITE_PENDENTE):
         s.status, s.erro = Sugestao.ERRO, 'O assistente demorou demais. Preencha o formulário à mão.'
         s.save(update_fields=['status', 'erro'])
     return s.status
+
+
+def _normal(valor):
+    v = ' '.join(str('' if valor is None else valor).split()).lower()
+    return {'on': 'true', 'false': '', '0': ''}.get(v, v)
+
+
+def comparar(sugeridos, enviados):
+    """Campos sugeridos que a pessoa mudou antes de enviar (comparação sem espaços e maiúsculas)."""
+    return sorted(k for k, v in (sugeridos or {}).items() if k in enviados and _normal(v) != _normal(enviados[k]))
+
+
+def marcar(s, desfecho, alterados=()):
+    """Registra o que a pessoa fez com a sugestão. Vale o primeiro desfecho: o resto é repetição da mesma tela."""
+    if s.desfecho or desfecho not in dict(Sugestao.DESFECHOS):
+        return False
+    if desfecho == Sugestao.ACEITA and alterados:
+        desfecho = Sugestao.CORRIGIDA
+    s.desfecho, s.desfecho_em, s.alterados = desfecho, timezone.now(), list(alterados)
+    s.save(update_fields=['desfecho', 'desfecho_em', 'alterados'])
+    return True
+
+
+def marcar_enviado(s, enviados):
+    """A pessoa enviou o formulário que o assistente preencheu: aceita ou corrigida, conforme os campos."""
+    return marcar(s, Sugestao.ACEITA, comparar((s.saida or {}).get('campos'), enviados))

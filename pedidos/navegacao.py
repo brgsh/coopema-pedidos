@@ -50,7 +50,7 @@ def menu(user,request=None):
  grupo('Campo e máquinas',campo)
  adm=[]
  if cadastros(user,request):adm.append(item('Cadastros gerais','/app/cadastros/','cadastro'))
- adm+=permitidos([('Equipe e acessos','/app/pedidos/cadastros/equipe/','equipe','conta'),('Auditoria','/app/auditoria/','auditoria','auditoria')])
+ adm+=permitidos([('Equipe e acessos','/app/pedidos/cadastros/equipe/','equipe','conta'),('Auditoria','/app/auditoria/','auditoria','auditoria'),('Uso do assistente (IA)','/assistente/uso/','gerencial.financeiro','gestao')])
  grupo('Administração',adm)
  return groups
 

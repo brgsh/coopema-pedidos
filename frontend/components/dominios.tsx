@@ -79,7 +79,9 @@ function ConteudoModulo({modulo, campo, value}: {modulo: string; campo: string; 
  return <Conteudo v={value} campo={campo}/>;
 }
 export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|'financeiro'|'cooperados'|'assembleias'|'atendimento'|'caderno'|'trator'|'auditoria'|'administracao'|'gestao';contexto:Contexto;expirou:()=>void}){
- const prefix='/app/'+modulo+'/',[local,setLocal]=useState<{path:string;query:string}|null>(null),[dados,setDados]=useState<Registro|null>(null),[erro,setErro]=useState(''),[mensagem,setMensagem]=useState(''),[epoch,setEpoch]=useState(0),[preenchido,setPreenchido]=useState<{alvo:string;campos:Record<string,string>;vez:number}|null>(null),alert=useRef<HTMLDivElement>(null);
+ const prefix='/app/'+modulo+'/',[local,setLocal]=useState<{path:string;query:string}|null>(null),[dados,setDados]=useState<Registro|null>(null),[erro,setErro]=useState(''),[mensagem,setMensagem]=useState(''),[epoch,setEpoch]=useState(0),[preenchido,setPreenchido]=useState<{alvo:string;campos:Record<string,string>;id:number;vez:number}|null>(null),alert=useRef<HTMLDivElement>(null),enviadoIA=useRef<Record<string,string>|null>(null);
+ // Conta ao servidor se o formulário preenchido pelo assistente foi enviado como veio ou corrigido (mede se ajuda).
+ const desfechoIA=(id:number,enviado:Record<string,string>)=>{enviadoIA.current=null;fetch('/api/v1/assistente/',{method:'POST',keepalive:true,credentials:'same-origin',headers:{'X-CSRFToken':ctx.csrf,'Content-Type':'application/json'},body:JSON.stringify({id,enviado})}).catch(()=>{});};
  useEffect(()=>{const ler=()=>setLocal({path:location.pathname.startsWith(prefix)?location.pathname.slice(prefix.length):modulo==='financeiro'?location.pathname.replace(/^\/financeiro\//,''):modulo==='auditoria'?location.pathname.replace(/^\/admin-auditoria\//,''):modulo==='administracao'?location.pathname.replace(/^\/admin\//,'').replace(/\/change\/$/,'/').replace(/\/add\/$/,'/novo/').replace(/\/history\/$/,'/historico/').replace(/\/delete\/$/,'/excluir/'):location.pathname.replace(/^\//,''),query:location.search});ler();addEventListener('popstate',ler);return()=>removeEventListener('popstate',ler);},[prefix]);
  const path=local?.path||(modulo==='fiscal'?'notas/':''),query=local?.query||'',url='/api/v1/'+modulo+'/'+path+query;
  const ultimaUrlFinanceira=useRef('');
@@ -109,10 +111,11 @@ export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|
  function operacao(a:Registro,conferencia?:(dados:FormData)=>ReactNode,aberto=false){
   const ia=preenchido&&preenchido.alvo===String(a.titulo)?preenchido:null;
   const lista_campos=ia?campos(a.campos).map(f=>f.nome in ia.campos?{...f,valor:f.tipo==='checkbox'?ia.campos[f.nome]==='true':ia.campos[f.nome]}:f):campos(a.campos);
-  return <details className="task-operation" id={'op-'+String(a.titulo).replace(/\W/g,'-')} key={String(a.titulo)+'-'+epoch+'-'+(ia?ia.vez:0)} open={aberto||!!ia}><summary>{String(a.titulo)}</summary>
+  return <details className="task-operation" id={'op-'+String(a.titulo).replace(/\W/g,'-')} key={String(a.titulo)+'-'+epoch+'-'+(ia?ia.vez:0)} open={aberto||!!ia} onSubmitCapture={ia?e=>{const f=e.target as HTMLFormElement,v:Record<string,string>={};f.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(c=>{if(c.name)v[c.name]=c.checked?'true':'';});new FormData(f).forEach((x,k)=>{if(typeof x==='string'&&!(k in v&&v[k]==='true'))v[k]=x==='on'?'true':x;});enviadoIA.current=v;}:undefined}><summary>{String(a.titulo)}</summary>
    <PedidosFormulario titulo={String(a.titulo)} url={String(a.url)} acao={String(a.acao||'')} campos={lista_campos} ctx={ctx}
     confirmacao={String(a.confirmacao)} conferencia={conferencia} expirou={expirou} botao="Conferir e continuar" concluiu={r=>{
      if(r.dados){setDados(r);setMensagem(String(r.mensagem||'Consulta disponível somente nesta sessão.'));return;}
+     if(ia&&enviadoIA.current)desfechoIA(ia.id,enviadoIA.current);
      const alvo=r.destino?destino(String(r.destino)):'';
      if(financeiro&&alvo.startsWith(prefix)){
       const u=new URL(alvo,location.origin);
@@ -151,7 +154,7 @@ export default function Dominios({modulo,contexto:ctx,expirou}:{modulo:'fiscal'|
  {Object.keys(registro(dados.dados)).some(k=>contextoDaTela.has(k))&&<details className="task-operation"><summary>Contexto da consulta</summary><div className="card"><Conteudo v={Object.fromEntries(Object.entries(registro(dados.dados)).filter(([k])=>contextoDaTela.has(k)))}/></div></details>}
  {lista(dados.arquivos).length>0&&<section className="card"><h2>Documentos selecionados</h2><div className="actions">{lista(dados.arquivos).map((f,i)=><a key={i} href={String(f.url)} target="_blank" rel="noopener">{String(f.titulo)}</a>)}</div></section>}
  {lista(dados.assistente).map(b=><Assistente key={String(b.tarefa)+'-'+path} bloco={b} ctx={ctx} expirou={expirou}
-   preencher={(alvo,c)=>{setPreenchido(p=>({alvo,campos:c,vez:(p?.vez||0)+1}));setTimeout(()=>document.getElementById('op-'+alvo.replace(/\W/g,'-'))?.scrollIntoView({behavior:'smooth',block:'start'}),50);}}
+   preencher={(alvo,c,id)=>{setPreenchido(p=>({alvo,campos:c,id,vez:(p?.vez||0)+1}));setTimeout(()=>document.getElementById('op-'+alvo.replace(/\W/g,'-'))?.scrollIntoView({behavior:'smooth',block:'start'}),50);}}
    aplicado={m=>{setMensagem(m);setPreenchido(null);setEpoch(x=>x+1);window.scrollTo(0,0);}}/>)}
  {lista(dados.acoes).map((a,i)=>operacao(a,undefined,i===0&&/\/(novo|nova|editar)\/$/.test(path)))}
  {!!dados.paginacao&&<nav className="pagination" aria-label="Páginas do servidor"><span>Página {String(registro(dados.paginacao).pagina)} de {String(registro(dados.paginacao).paginas)}</span>{[-1,1].map(d=><button key={d} disabled={d===-1?Number(registro(dados.paginacao).pagina)<=1:Number(registro(dados.paginacao).pagina)>=Number(registro(dados.paginacao).paginas)} onClick={()=>{const q=new URLSearchParams(query);q.set('pagina',String(Number(registro(dados.paginacao).pagina)+d));history.pushState(null,'',location.pathname+'?'+q);setLocal({...local!,query:'?'+q});}}>{d===-1?'Anterior':'Próxima'}</button>)}</nav>}

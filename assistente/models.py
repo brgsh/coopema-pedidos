@@ -23,6 +23,14 @@ class Sugestao(models.Model):
     segundos = models.FloatField(null=True, blank=True)
     concluido_em = models.DateTimeField(null=True, blank=True)
 
+    # O que a pessoa fez com a sugestão: mede se o assistente ajuda (tela Uso do assistente).
+    ACEITA, CORRIGIDA, DESCARTADA = 'aceita', 'corrigida', 'descartada'
+    DESFECHOS = [(ACEITA, 'Usada como veio'), (CORRIGIDA, 'Usada com correções'), (DESCARTADA, 'Descartada')]
+    desfecho = models.CharField(max_length=10, choices=DESFECHOS, blank=True)
+    desfecho_em = models.DateTimeField(null=True, blank=True)
+    alterados = models.JSONField('campos corrigidos', default=list, blank=True,
+                                 help_text='Campos que a pessoa mudou antes de enviar.')
+
     class Meta:
         verbose_name = 'sugestão do assistente'
         verbose_name_plural = 'sugestões do assistente'

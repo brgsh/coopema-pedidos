@@ -7,6 +7,7 @@ Cooperado: só o próprio caderno (request.user.cooperado); registra plantio, in
 ocorrências. Mudar o plano (data, cancelar, encerrar) é com a equipe/responsável técnico.
 """
 
+import json
 from datetime import date, timedelta
 
 from django.contrib import messages
@@ -584,6 +585,14 @@ def caderno_interpretar(request):
                                     usuario=request.user, tarefa=assistente_caderno.TAREFA).first()
         if s is None:
             return JsonResponse({'ok': False, 'erros': ['Pedido não encontrado.']}, status=404)
+        if request.POST.get('enviado'):
+            try:
+                enviado = json.loads(request.POST['enviado'])
+            except ValueError:
+                enviado = None
+            if isinstance(enviado, dict):
+                assistente.marcar_enviado(s, enviado)
+            return JsonResponse({'ok': True})
         status = assistente.situacao(s)
         resposta = {'ok': True, 'status': status}
         if status == Sugestao.PRONTA:

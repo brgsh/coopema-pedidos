@@ -320,11 +320,13 @@ def gravar_cotas(doc, usuario, *, contrato=None, cliente=None, chamada=None, esc
             doc.arquivo.close()
             contrato._change_reason, contrato._history_user = 'contrato lido pelo assistente', usuario
             contrato.save()
-        feitos = 0
+        feitos, corrigidos = 0, []
         for n, i in enumerate(r['itens']):
             produto_id = escolhas[n].pk if escolhas.get(n) else i['produto_id']
             if not produto_id:
                 continue
+            if escolhas.get(n) and escolhas[n].pk != i['produto_id']:
+                corrigidos.append(f'produto {n + 1}')
             if escolhas.get(n) and escolhas[n].pk != i['produto_id'] and i.get('texto'):
                 # a pessoa escolheu: vale para os próximos contratos e AFs
                 np.confirmar(NomeProdutoComprador.ESTADO, i['texto'], escolhas[n], usuario)
@@ -340,6 +342,8 @@ def gravar_cotas(doc, usuario, *, contrato=None, cliente=None, chamada=None, esc
         doc.aplicado_em, doc.aplicado_por = timezone.now(), usuario
         doc.resultado = f'{feitos} cota(s) gravada(s) em {contrato}.'[:300]
         doc.save(update_fields=['aplicado_em', 'aplicado_por', 'resultado'])
+        if doc.sugestao:
+            servico.marcar(doc.sugestao, Sugestao.ACEITA, corrigidos)
     return contrato, feitos
 
 
@@ -359,4 +363,6 @@ def anexar_af(doc, usuario, pedido):
         doc.aplicado_em, doc.aplicado_por = timezone.now(), usuario
         doc.resultado = f'AF {pedido.af_numero} anexada ao pedido de {pedido.data_entrega:%d/%m/%Y} ({pedido.cliente}).'[:300]
         doc.save(update_fields=['aplicado_em', 'aplicado_por', 'resultado'])
+        if doc.sugestao:
+            servico.marcar(doc.sugestao, Sugestao.ACEITA)
     return pedido

@@ -1,0 +1,37 @@
+{% extends 'pedidos/base.html' %}
+{% block title %}Uso do assistente{% endblock %}
+{% block content %}
+<div class="cabecalho"><div><h1>Uso do assistente</h1>
+<p>O assistente local (IA no servidor da COOPEMA) só sugere: quem pediu confere e envia. Esta tela mostra se ele ajuda: quanto é pedido, quanto demora, quanto falha e se a sugestão foi usada como veio, corrigida ou descartada.</p></div>
+<form method="get"><label>Período <select name="dias" onchange="this.form.submit()"><option value="7"{% if dias == 7 %} selected{% endif %}>7 dias</option><option value="30"{% if dias == 30 %} selected{% endif %}>30 dias</option><option value="90"{% if dias == 90 %} selected{% endif %}>90 dias</option><option value="365"{% if dias == 365 %} selected{% endif %}>1 ano</option></select></label></form></div>
+
+<div class="card" style="margin-bottom:1rem;">
+{% if no_ar %}<span class="etiqueta ok">no ar</span>{% else %}<span class="etiqueta perigo">fora do ar</span>{% endif %}
+Modelo: {{ modelo.arquivo|default:"—" }}{% if modelo.versao %} · llama.cpp {{ modelo.versao }}{% endif %}
+</div>
+
+<div class="card" style="margin-bottom:1rem;"><h3>Por tarefa — últimos {{ dias }} dias</h3>
+<p class="discreto">"Como veio" é a parte das sugestões usadas que foi enviada sem mudar nenhum campo. "Sem resposta" são sugestões prontas que a pessoa não enviou nem descartou (ou de antes desta medição).</p>
+<div class="tabela"><table><thead><tr><th>Tarefa</th><th class="num">Pedidos</th><th class="num">Erros</th><th class="num">Tempo (mediana / máx.)</th><th class="num">Usadas como veio</th><th class="num">Corrigidas</th><th class="num">Descartadas</th><th class="num">Sem resposta</th><th>Campos mais corrigidos</th></tr></thead><tbody>
+{% for t in tarefas %}<tr><td>{{ t.nome }}</td><td class="num">{{ t.total }}</td>
+<td class="num">{{ t.erros }}{% if t.pct_erro %} <span class="discreto">({{ t.pct_erro }}%)</span>{% endif %}</td>
+<td class="num">{% if t.mediana %}{{ t.mediana|floatformat:0 }} s / {{ t.maximo|floatformat:0 }} s{% else %}—{% endif %}</td>
+{% if t.automatica %}<td colspan="4" class="discreto">automático, sem conferência</td>{% else %}
+<td class="num">{{ t.aceitas }}{% if t.pct_como_veio is not None %} <span class="discreto">({{ t.pct_como_veio }}%)</span>{% endif %}</td>
+<td class="num">{{ t.corrigidas }}</td><td class="num">{{ t.descartadas }}</td><td class="num">{{ t.sem_desfecho }}</td>{% endif %}
+<td>{% for campo, n in t.mais_corrigidos %}{{ campo }} ({{ n }}){% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="9">Nenhum pedido ao assistente no período.</td></tr>{% endfor %}
+</tbody></table></div></div>
+
+{% if smed.total %}<div class="card" style="margin-bottom:1rem;"><h3>Alterações da SMED lidas pelo assistente</h3>
+<p>{{ smed.total }} propostas: {{ smed.aplicadas }} aplicadas, {{ smed.descartadas }} descartadas, {{ smed.abertas }} ainda abertas.</p></div>{% endif %}
+
+{% if erros %}<div class="card" style="margin-bottom:1rem;"><h3>Últimos erros</h3><ul>
+{% for s in erros %}<li>{{ s.criado_em|date:"d/m H:i" }} — {{ s.tarefa }}: {{ s.erro }}</li>{% endfor %}</ul></div>{% endif %}
+
+<div class="card"><h3>Últimos pedidos</h3>
+<div class="tabela"><table><thead><tr><th>Quando</th><th>Tarefa</th><th>Quem</th><th>Situação</th><th class="num">Tempo</th><th>O que fizeram</th></tr></thead><tbody>
+{% for s in recentes %}<tr><td>{{ s.criado_em|date:"d/m H:i" }}</td><td>{{ s.nome_tarefa }}</td><td>{{ s.usuario.get_full_name|default:s.usuario|default:"rotina" }}</td><td>{{ s.get_status_display }}</td><td class="num">{% if s.segundos %}{{ s.segundos|floatformat:0 }} s{% endif %}</td><td>{{ s.get_desfecho_display|default:"—" }}{% if s.alterados %} <span class="discreto">({{ s.alterados|join:", " }})</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6">Nada ainda.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

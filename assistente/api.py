@@ -3,7 +3,9 @@ Endpoint único do assistente para as telas do Next (JSON, só POST, com CSRF):
 
 - {"tarefa", "texto", "params"} -> cria o pedido e devolve {"id", "status"};
 - {"id"} -> andamento; pronta: a saída (campos a preencher ou prévia); erro: o motivo;
-- {"id", "aplicar": true} -> grava a sugestão conferida (só tarefas com aplicar) e devolve a mensagem.
+- {"id", "aplicar": true} -> grava a sugestão conferida (só tarefas com aplicar) e devolve a mensagem;
+- {"id", "enviado": {campo: valor}} -> a pessoa enviou o formulário preenchido: guarda se mudou algum campo;
+- {"id", "descartar": true} -> a pessoa descartou a sugestão.
 
 Cada usuário só vê e aplica os próprios pedidos. A permissão de cada tarefa é conferida pelo módulo dono dela,
 no pedir e de novo no aplicar.
@@ -46,7 +48,14 @@ def assistente(request):
                 mensagem = tarefa.aplicar(request, s)
                 s.saida = {**s.saida, 'aplicada_em': timezone.now().isoformat()}
                 s.save(update_fields=['saida'])
+                servico.marcar(s, Sugestao.ACEITA)
             return _json({'ok': True, 'mensagem': mensagem})
+        if isinstance(dados.get('enviado'), dict):
+            servico.marcar_enviado(s, dados['enviado'])
+            return _json({'ok': True})
+        if dados.get('descartar'):
+            servico.marcar(s, Sugestao.DESCARTADA)
+            return _json({'ok': True})
         status = servico.situacao(s)
         r = {'ok': True, 'id': s.pk, 'status': status}
         if status == Sugestao.PRONTA:

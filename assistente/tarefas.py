@@ -31,6 +31,9 @@ def registrar(nome, pedir, aplicar=None, minimo=5, maximo=2000):
 def bloco(tarefa, titulo, dica, *, alvo=None, params=None, exemplo='', botao='Pedir ao assistente', texto=''):
     """O que a API da tela devolve em `assistente` para o Next desenhar a caixa do assistente."""
     t = REGISTRO[tarefa]
-    return {'tarefa': tarefa, 'titulo': titulo, 'dica': dica, 'alvo': alvo, 'params': params or {},
+    from .models import Sugestao
+    tempos = sorted(x for x in Sugestao.objects.filter(tarefa=tarefa, status=Sugestao.PRONTA)
+                    .order_by('-criado_em').values_list('segundos', flat=True)[:20] if x)
+    return {'tempo_tipico': round(tempos[len(tempos) // 2]) if len(tempos) >= 3 else None,'tarefa': tarefa, 'titulo': titulo, 'dica': dica, 'alvo': alvo, 'params': params or {},
             'exemplo': exemplo, 'botao': botao, 'modo': 'aplicar' if t.aplicar else 'preencher',
             'minimo': t.minimo, 'maximo': t.maximo, 'texto': texto}

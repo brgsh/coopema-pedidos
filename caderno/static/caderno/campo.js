@@ -170,9 +170,26 @@
       });
   }
 
-  function preencher(r) {
+  function preencher(r, id) {
     abrir(r.acao);
     var form = formDe(r.acao);
+    form.dataset.sugestao = id;
+    if (!form.dataset.desfechoLigado) {
+      // Ao registrar, conta ao servidor se o produtor mudou algum campo (mede se o assistente ajuda).
+      form.dataset.desfechoLigado = '1';
+      form.addEventListener('submit', function () {
+        var sug = form.dataset.sugestao;
+        if (!sug) return;
+        delete form.dataset.sugestao;
+        var enviado = {};
+        form.querySelectorAll('[name]').forEach(function (el) {
+          if (el.type === 'radio') { if (el.checked) enviado[el.name] = el.value; }
+          else if (el.type === 'checkbox') enviado[el.name] = el.checked ? 'true' : '';
+          else if (el.type !== 'file') enviado[el.name] = el.value;
+        });
+        postar({id: sug, enviado: JSON.stringify(enviado)}).catch(function () {});
+      }, true);
+    }
     Object.keys(r.campos || {}).forEach(function (nome) {
       var valor = r.campos[nome];
       var els = form.querySelectorAll('[name="' + nome + '"]');
@@ -250,7 +267,7 @@
           tentativas += 1;
           return postar({id: r.id}).then(function (s) {
             if (s.status === 'pronta') {
-              preencher(s);
+              preencher(s, r.id);
               texto.value = '';
               terminar('');
             } else if (s.status === 'erro') {

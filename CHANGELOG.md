@@ -5,6 +5,19 @@ O detalhe de cada alteração no código está no histórico do Git (`git log`).
 
 ## [Não publicado]
 
+### Novo (não publicado): medição do assistente e tela "Uso do assistente"
+- Cada sugestão do assistente agora guarda o que a pessoa fez com ela: **usada como veio**, **corrigida** (e quais
+  campos mudou) ou **descartada**. Vale para atendimento, avisos, caderno de campo e contratos/AFs do Estado; as
+  propostas da SMED já tinham aplicada/descartada.
+- Tela **Uso do assistente** (`/assistente/uso/`, menu Administração, para quem vê os números da gestão): pedidos,
+  erros, tempo típico, quanto foi usado como veio/corrigido/descartado e os campos mais corrigidos por tarefa;
+  modelo e versão do llama.cpp no ar; últimos erros e pedidos.
+- A caixa do assistente mostra o tempo típico daquela tarefa (pelos últimos pedidos), avisa no título da aba quando
+  a sugestão fica pronta e lembra que dá para ditar pelo microfone do teclado. Na prévia ou no formulário
+  preenchido, "Não usar esta sugestão" / "Descartar" registram o descarte.
+- `manage.py avaliar_assistente [--url ...]`: bateria com textos reais (abrir solicitação, avisos) contra o modelo
+  de verdade, para comparar versões do llama.cpp, do modelo ou das instruções antes de publicar.
+
 ### Novo (não publicado): assistente local no atendimento, nas atas e na Visão geral
 - **Atendimento:** o cooperado (ou a equipe, por ele) conta o pedido com as próprias palavras e o assistente preenche
   categoria, resumo, descrição e prioridade no formulário "Abrir solicitação". Na solicitação, a equipe diz em poucas
